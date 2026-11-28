@@ -209,9 +209,9 @@ Tests:
 - The effective sales-return and purchase-return RPC wrappers now append a dedicated `audit_logs` CREATE event after the source-linked return and its debt/credit allocation are persisted.
 - Sales-return snapshots include the original invoice ID, invoice-item IDs, quantities, original line values, return conditions, cost snapshots, customer-debt reduction and customer credit created.
 - Purchase-return snapshots include the original purchase ID, purchase-item and receipt-item IDs, quantities, source-line values, supplier-debt reduction and supplier credit created.
-- The audit insert is in the same transaction as the return and accounting journal. Failed operations roll it back; an idempotent replay returns before the audit insert and cannot duplicate the event.
+- The audit insert is in the same transaction as the return and accounting journal. A transaction-local RPC flag suppresses only the generic trigger's intermediate return-header writes while the RPC is constructing the return; the wrapper then emits one complete CREATE snapshot. Ordinary later mutations remain covered by the generic audit trigger. Failed operations roll back the snapshot; an idempotent replay returns before the audit insert and cannot duplicate the event.
 - Updated `tests/phase3-accounting-regression.sql` and `tests/phase3-purchase-return-source-regression.sql` to assert source-linked audit snapshots and purchase-return replay idempotency.
-- **CI on commit `843a5603665076f2d149171679c6aa884a37be35`:** SQL Migration Smoke Test [run 46158154233](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158154233) PASS; Supabase Auth Integration [run 46158154187](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158154187) PASS.
+- **Final CI on commit `4ac674b0080eb90c74189f3ab530290375063ee0`:** SQL Migration Smoke Test [run 46158704522](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158704522) PASS; Supabase Auth Integration [run 46158704526](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158704526) PASS. The return regressions run after audit-event triggers are installed, proving the detailed CREATE snapshot is not duplicated.
 
 ### 7.5 Part A/B — SQLite migration regression root cause and verification
 
