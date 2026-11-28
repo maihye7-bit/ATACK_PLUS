@@ -93,6 +93,9 @@ BEGIN
         WHEN 'journal_entries' THEN 'reports.financial'
         WHEN 'stock' THEN 'inventory.read'
         WHEN 'stock_movements' THEN 'inventory.adjust'
+        WHEN 'stock_transfers' THEN 'inventory.transfer'
+        WHEN 'stock_transfer_items' THEN 'inventory.transfer'
+        WHEN 'stock_transfer_events' THEN 'inventory.transfer'
         WHEN 'locations' THEN 'inventory.read'
         WHEN 'supplier_ledger' THEN 'suppliers.payments'
         WHEN 'supplier_payments' THEN 'suppliers.payments'
@@ -245,6 +248,7 @@ DECLARE
         'return_items','expenses','revenues','purchase_returns','purchase_return_items',
         'stock_adjustments','inventory_batches','stock_alerts','chart_of_accounts',
         'journal_entries','general_ledger','purchase_receipts','purchase_receipt_items',
+        'stock_transfers','stock_transfer_items','stock_transfer_events',
         'purchase_closures','purchase_closure_items','purchase_amendments','tombstones','locations'
     ];
 BEGIN
