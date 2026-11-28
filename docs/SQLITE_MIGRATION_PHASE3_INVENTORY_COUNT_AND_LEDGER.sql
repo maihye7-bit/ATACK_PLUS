@@ -211,9 +211,16 @@ WHEN NEW.status='APPROVED' AND (
                AND m.type='ADJUSTMENT' AND m.location_id=OLD.location_id
                AND m.quantity=a.quantity
           ))))
+  OR EXISTS(SELECT 1 FROM stock_count_items i
+    LEFT JOIN stock s ON s.product_id=i.product_id AND s.store_id=i.store_id AND s.location_id=OLD.location_id
+    WHERE i.session_id=OLD.id AND i.store_id=OLD.store_id
+      AND (COALESCE(s.quantity,0)<>i.counted_quantity
+        OR COALESCE(s.reserved_quantity,0)<>i.reserved_quantity))
   OR EXISTS(SELECT 1 FROM stock_movements m
     WHERE m.store_id=OLD.store_id AND m.location_id=OLD.location_id
       AND m.ledger_sequence>OLD.snapshot_sequence
+      AND EXISTS(SELECT 1 FROM stock_count_items i
+        WHERE i.session_id=OLD.id AND i.store_id=OLD.store_id AND i.product_id=m.product_id)
       AND NOT EXISTS(SELECT 1 FROM stock_count_items i
         WHERE i.session_id=OLD.id AND i.store_id=OLD.store_id
           AND i.approved_adjustment_id=m.reference_id))
