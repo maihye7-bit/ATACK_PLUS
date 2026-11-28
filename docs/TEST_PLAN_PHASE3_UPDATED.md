@@ -740,7 +740,7 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 
 **Acceptance boundary:** PostgreSQL RPC/RLS/ledger behavior and SQLite schema/transaction guards are covered by CI. Flutter count screens, secure-device token storage, restart recovery and real online/offline conflict resolution remain unverified because the repository contains no Flutter application source. Staging acceptance and production database migration are not part of CI.
 
-**CI status:** implementation and regression coverage have been added on `repair/verified-fixes`; mark these tests PASS only after the new SQL migration smoke workflow completes successfully.
+**CI status:** implementation and regression coverage have been added on `repair/verified-fixes`; the SQL migration smoke workflow runs the PostgreSQL and SQLite regressions, and the Supabase Auth workflow applies migrations 012/013 to a real local Supabase stack after the device/Pull dependencies. Mark the tests PASS only after those workflow results are observed. The Auth workflow currently validates migration compatibility and D3.2 real JWT behavior; it does not yet execute the count RPCs with real owner/seller JWTs.
 
 ## D3.2 — Delete Event Contract, Tombstone and Reliable Pull/ACK
 
