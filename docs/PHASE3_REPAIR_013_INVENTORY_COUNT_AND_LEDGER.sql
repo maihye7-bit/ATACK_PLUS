@@ -135,6 +135,8 @@ CREATE TABLE public.stock_count_items (
     REFERENCES public.products(id,store_id) ON DELETE RESTRICT,
   CONSTRAINT uq_stock_count_item_product UNIQUE(session_id,product_id),
   CONSTRAINT uq_stock_count_item_id_store UNIQUE(id,store_id),
+  CONSTRAINT fk_stock_count_item_adjustment FOREIGN KEY(approved_adjustment_id)
+    REFERENCES public.stock_adjustments(id) ON DELETE RESTRICT,
   CHECK(reserved_quantity>=0),
   CHECK(counted_quantity IS NULL OR counted_quantity>=0),
   CHECK(counted_quantity IS NULL OR counted_quantity>=reserved_quantity)
@@ -224,6 +226,14 @@ BEGIN
       RAISE EXCEPTION 'Invalid inventory count transition % -> %',OLD.status,NEW.status USING ERRCODE='23514';
     END IF;
   ELSIF TG_TABLE_NAME='stock_count_items' THEN
+    IF NEW.approved_adjustment_id IS NOT NULL AND NOT EXISTS(
+      SELECT 1 FROM public.stock_adjustments a
+      JOIN public.stock_count_sessions s ON s.id=NEW.session_id AND s.store_id=NEW.store_id
+      WHERE a.id=NEW.approved_adjustment_id AND a.store_id=NEW.store_id
+        AND a.product_id=NEW.product_id AND a.location_id=s.location_id
+    ) THEN
+      RAISE EXCEPTION 'Count adjustment must match the count store, product and warehouse' USING ERRCODE='23514';
+    END IF;
     IF NEW.id IS DISTINCT FROM OLD.id OR NEW.session_id IS DISTINCT FROM OLD.session_id
        OR NEW.store_id IS DISTINCT FROM OLD.store_id OR NEW.product_id IS DISTINCT FROM OLD.product_id
        OR NEW.unit_id IS DISTINCT FROM OLD.unit_id OR NEW.system_quantity IS DISTINCT FROM OLD.system_quantity
