@@ -250,12 +250,14 @@ try:
     raise AssertionError("Warehouse with an in-transit transfer was deactivated")
 except sqlite3.IntegrityError:
     pass
+db.commit()
 # Over-receipt is rejected by the transfer-line aggregate constraint.
 try:
     db.execute("UPDATE stock_transfer_items SET received_quantity=6 WHERE id=?", (item,))
     raise AssertionError("Over-receipt was accepted")
 except sqlite3.IntegrityError:
     pass
+db.commit()
 # Partial receipt of 2 units updates destination only after the receipt movement.
 db.execute("BEGIN IMMEDIATE")
 db.execute("UPDATE stock SET quantity=quantity+2 WHERE product_id=? AND location_id=?",
