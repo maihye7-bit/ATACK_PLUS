@@ -55,6 +55,9 @@ BEGIN
                 SELECT store_id INTO v_store_c FROM purchases WHERE id = NEW.reference_id FOR SHARE;
               WHEN 'adjustment' THEN
                 SELECT store_id INTO v_store_c FROM stock_adjustments WHERE id = NEW.reference_id FOR SHARE;
+              WHEN 'transfer' THEN
+                SELECT store_id INTO v_store_c FROM public.stock_transfers
+                 WHERE id=NEW.reference_id FOR SHARE;
               WHEN 'return' THEN
                 -- The existing business model uses reference_type='return' for
                 -- both sales_returns and purchase_returns. Require exactly one
