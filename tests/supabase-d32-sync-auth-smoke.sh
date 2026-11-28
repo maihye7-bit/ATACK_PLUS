@@ -152,6 +152,36 @@ OWNER_PURCHASE_PAGE="$(rpc_call "${OWNER_TOKEN}" "get_unsynced_records_page" "${
 OWNER_PURCHASE_ACK="$(jq -nc --arg store "${STORE}" --arg device "${OWNER_DEVICE_ID}" --arg delivery "$(jq -r '.delivery_id' <<<"${OWNER_PURCHASE_PAGE}")" --arg token "${OWNER_DEVICE_TOKEN}" '{p_store_id:$store,p_device_id:$device,p_table_name:"purchases",p_delivery_id:$delivery,p_device_token:$token}')"
 rpc_call "${OWNER_TOKEN}" "acknowledge_sync_cursor" "${OWNER_PURCHASE_ACK}" >/dev/null
 
+echo "Testing inventory count lifecycle with real owner/seller JWTs..."
+COUNT_PRODUCT="d8000000-0000-4000-8000-000000000001"
+COUNT_SESSION="d8000000-0000-4000-8000-000000000002"
+COUNT_LOCATION="$(psql "$DB_URL" -Atqc "SELECT id FROM public.locations WHERE store_id = '$STORE'::uuid AND code = 'main' AND is_active")"
+[[ -n "$COUNT_LOCATION" ]] || { echo "Missing active count warehouse" >&2; exit 1; }
+psql "$DB_URL" -v ON_ERROR_STOP=1 -v store_id="$STORE" -v product_id="$COUNT_PRODUCT" <<'SQL'
+INSERT INTO public.products(id,store_id,name,primary_unit_id,cost_price,default_sale_price,is_active)
+VALUES (:'product_id'::uuid,:'store_id'::uuid,'D3.2 Auth Count Product','pcs',0,0,TRUE);
+SQL
+CREATE_ARGS="$(jq -nc --arg store "$STORE" --arg id "$COUNT_SESSION" --arg loc "$COUNT_LOCATION" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" --arg prod "$COUNT_PRODUCT" '{p_store_id:$store,p_operation_id:"d8000000-0000-4000-8000-000000000003",p_payload:{id:$id,location_id:$loc,count_mode:"PARTIAL",count_number:"D32-AUTH-COUNT-001",device_id:$dev,device_token:$tok,product_ids:[$prod]}}')"
+CREATE_RESULT="$(rpc_call "$OWNER_TOKEN" "create_inventory_count_session" "$CREATE_ARGS")"
+[[ "$(jq -r '.status' <<<"$CREATE_RESULT")" == "COUNTING" ]] || { echo "Owner count creation failed: $CREATE_RESULT" >&2; exit 1; }
+COUNT_ITEM="$(psql "$DB_URL" -Atqc "SELECT id FROM public.stock_count_items WHERE session_id = '$COUNT_SESSION'::uuid AND store_id = '$STORE'::uuid")"
+RECORD_ARGS="$(jq -nc --arg store "$STORE" --arg sess "$COUNT_SESSION" --arg item "$COUNT_ITEM" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_operation_id:"d8000000-0000-4000-8000-000000000004",p_payload:{session_id:$sess,item_id:$item,counted_quantity:0,device_id:$dev,device_token:$tok}}')"
+rpc_call "$OWNER_TOKEN" "record_inventory_count" "$RECORD_ARGS" >/dev/null
+SUBMIT_ARGS="$(jq -nc --arg store "$STORE" --arg sess "$COUNT_SESSION" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_operation_id:"d8000000-0000-4000-8000-000000000005",p_payload:{session_id:$sess,device_id:$dev,device_token:$tok}}')"
+SUBMIT_RESULT="$(rpc_call "$OWNER_TOKEN" "submit_inventory_count_session" "$SUBMIT_ARGS")"
+[[ "$(jq -r '.status' <<<"$SUBMIT_RESULT")" == "SUBMITTED" ]] || { echo "Count submission failed: $SUBMIT_RESULT" >&2; exit 1; }
+APPROVE_ARGS="$(jq -nc --arg store "$STORE" --arg sess "$COUNT_SESSION" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_operation_id:"d8000000-0000-4000-8000-000000000006",p_payload:{session_id:$sess,device_id:$dev,device_token:$tok}}')"
+APPROVE_RESULT="$(rpc_call "$OWNER_TOKEN" "approve_inventory_count_session" "$APPROVE_ARGS")"
+[[ "$(jq -r '.status' <<<"$APPROVE_RESULT")" == "APPROVED" ]] || { echo "Count approval failed: $APPROVE_RESULT" >&2; exit 1; }
+OWNER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
+OWNER_COUNT_PAGE="$(rpc_call "$OWNER_TOKEN" "get_unsynced_records_page" "$OWNER_COUNT_ARGS")"
+[[ "$(jq -r '.event_count' <<<"$OWNER_COUNT_PAGE")" == "1" && "$(jq -r '.events[0].record_uuid' <<<"$OWNER_COUNT_PAGE")" == "$COUNT_SESSION" ]] || { echo "Owner count Pull failed: $OWNER_COUNT_PAGE" >&2; exit 1; }
+SELLER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$SELLER_DEVICE_ID" --arg tok "$SELLER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
+SELLER_COUNT_PAGE="$(rpc_call "$SELLER_TOKEN" "get_unsynced_records_page" "$SELLER_COUNT_ARGS")"
+[[ "$(jq -r '.event_count' <<<"$SELLER_COUNT_PAGE")" == "0" ]] || { echo "Seller Pull leaked inventory count data: $SELLER_COUNT_PAGE" >&2; exit 1; }
+SELLER_CREATE_ARGS="$(jq -nc --arg store "$STORE" --arg id "d8000000-0000-4000-8000-000000000007" --arg loc "$COUNT_LOCATION" --arg dev "$SELLER_DEVICE_ID" --arg tok "$SELLER_DEVICE_TOKEN" --arg prod "$COUNT_PRODUCT" '{p_store_id:$store,p_operation_id:"d8000000-0000-4000-8000-000000000008",p_payload:{id:$id,location_id:$loc,count_mode:"PARTIAL",count_number:"D32-AUTH-SELLER-DENIED",device_id:$dev,device_token:$tok,product_ids:[$prod]}}')"
+expect_rpc_error "seller inventory count creation" "$SELLER_TOKEN" "create_inventory_count_session" "$SELLER_CREATE_ARGS" "42501"
+
 echo "Verifying canonical Tombstone DELETE envelope and credential rotation..."
 SOFT_DELETE_ARGS="$(jq -nc --arg record "${CATEGORY_ID}" --arg store "${STORE}" --arg user "${OWNER_ID}" '{p_table_name:"categories",p_record_uuid:$record,p_store_id:$store,p_deleted_by:$user}')"
 rpc_call "${OWNER_TOKEN}" "soft_delete_record" "${SOFT_DELETE_ARGS}" >/dev/null
