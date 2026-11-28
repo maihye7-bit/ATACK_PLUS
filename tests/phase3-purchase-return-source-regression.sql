@@ -77,6 +77,35 @@ BEGIN
     RAISE EXCEPTION 'Initial purchase-item return did not use the original purchase-line value: %',v_result;
   END IF;
 
+  IF (SELECT count(*) FROM public.audit_logs
+       WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE')<>1
+     OR NOT EXISTS(
+       SELECT 1 FROM public.audit_logs
+        WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE'
+          AND new_values_json->>'original_purchase_id'=v_purchase::TEXT
+          AND new_values_json->'items'->0->>'purchase_item_id'=v_purchase_item::TEXT
+     ) THEN
+    RAISE EXCEPTION 'Purchase return audit event is missing its original source-line snapshot';
+  END IF;
+
+  -- A replay returns the original result and must not duplicate its audit event.
+  v_result:=public.process_purchase_return(
+    v_store,'98000000-0000-4000-8000-000000000011',
+    jsonb_build_object(
+      'id',v_return_a,'purchase_id',v_purchase,'return_number','PH3-PR-RETURN-A',
+      'refund_method','CREDIT',
+      'items',jsonb_build_array(jsonb_build_object(
+        'purchase_item_id',v_purchase_item,'product_id',v_product,
+        'quantity',3,'unit_id','pcs'
+      ))
+    )
+  );
+  IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) IS NOT TRUE
+     OR (SELECT count(*) FROM public.audit_logs
+          WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE')<>1 THEN
+    RAISE EXCEPTION 'Purchase return replay duplicated or failed to preserve its audit event';
+  END IF;
+
   -- A receipt-specific second return must count the first purchase-item return too.
   -- The receipt line itself has two accepted units, but the purchase line has only one
   -- unreturned unit left after the first three-unit return.
