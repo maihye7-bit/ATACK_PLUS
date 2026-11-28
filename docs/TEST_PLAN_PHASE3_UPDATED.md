@@ -24,12 +24,12 @@ Precondition:
 - Device A online
 
 Steps:
-1. Call process_sale_return with id, invoice_id="INV-001", and items=[{invoice_item_id, product_id, quantity: 5, unit_id}]
-2. Set return_condition="GOOD" and verify the return item retains the original invoice-line reference
-2. Verify sales_returns row created
+1. Call process_sale_return with id, invoice_id="INV-001", return_condition="GOOD", and items=[{invoice_item_id, product_id, quantity: 5, unit_id}]
+2. Verify sales_returns row and return_items.invoice_item_id source reference
 3. Verify stock increased by 5 units
 4. Verify stock_movements type="RETURN_IN" created
 5. Verify customer_ledgers entry with type="RETURN"
+6. Verify one CREATE audit_logs event contains the original invoice and source-line snapshot
 
 Expected Result:
 - Return created with the original invoice-line unit value; client-supplied price cannot override it
@@ -37,7 +37,7 @@ Expected Result:
 - One CREATE audit_logs event contains the original invoice ID and source-line snapshot
 - Stock = 105 (original 100 + 5 returned)
 - Ledger shows credit for customer
-- Status: SYNCED
+- Business transaction, Change Log event and audit snapshot are committed atomically
 
 Actual Result: [تُملأ أثناء التنفيذ]
 Status: ✅ PASS / ❌ FAIL
