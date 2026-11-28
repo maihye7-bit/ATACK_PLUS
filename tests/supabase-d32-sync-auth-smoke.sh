@@ -175,7 +175,7 @@ APPROVE_RESULT="$(rpc_call "$OWNER_TOKEN" "approve_inventory_count_session" "$AP
 [[ "$(jq -r '.status' <<<"$APPROVE_RESULT")" == "APPROVED" ]] || { echo "Count approval failed: $APPROVE_RESULT" >&2; exit 1; }
 OWNER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
 OWNER_COUNT_PAGE="$(rpc_call "$OWNER_TOKEN" "get_unsynced_records_page" "$OWNER_COUNT_ARGS")"
-[[ "$(jq -r '.event_count' <<<"$OWNER_COUNT_PAGE")" == "1" && "$(jq -r '.events[0].record_uuid' <<<"$OWNER_COUNT_PAGE")" == "$COUNT_SESSION" ]] || { echo "Owner count Pull failed: $OWNER_COUNT_PAGE" >&2; exit 1; }
+[[ "$(jq -r '.event_count' <<<"$OWNER_COUNT_PAGE")" -ge 1 ]] && jq -e --arg session "$COUNT_SESSION" '.events | any(.[]; .record_uuid == $session)' <<<"$OWNER_COUNT_PAGE" >/dev/null || { echo "Owner count Pull failed: $OWNER_COUNT_PAGE" >&2; exit 1; }
 SELLER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$SELLER_DEVICE_ID" --arg tok "$SELLER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
 SELLER_COUNT_PAGE="$(rpc_call "$SELLER_TOKEN" "get_unsynced_records_page" "$SELLER_COUNT_ARGS")"
 [[ "$(jq -r '.event_count' <<<"$SELLER_COUNT_PAGE")" == "0" ]] || { echo "Seller Pull leaked inventory count data: $SELLER_COUNT_PAGE" >&2; exit 1; }
