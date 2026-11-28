@@ -397,7 +397,7 @@ BEGIN
   IF jsonb_typeof(p_payload->'items')<>'array' OR jsonb_array_length(p_payload->'items')=0 THEN
     RAISE EXCEPTION 'At least one transfer item is required';
   END IF;
-  v_number:=COALESCE(NULLIF(BTRIM(p_payload->>'transfer_number'),''),'TR-'||to_char(NOW(),'YYYYMMDD')||'-'||substr(replace(v_id::TEXT,'-',''),1,8));
+  v_number:=COALESCE(NULLIF(BTRIM(p_payload->>'transfer_number'),''),'TR-'||to_char(NOW(),'YYYYMMDD')||'-'||right(replace(v_id::TEXT,'-',''),8));
   INSERT INTO public.stock_transfers(id,store_id,transfer_number,source_location_id,destination_location_id,
     reason,created_by,device_id,operation_id)
   VALUES(v_id,p_store_id,v_number,v_source,v_destination,v_reason,v_user,v_device,p_operation_id);
