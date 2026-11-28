@@ -20,7 +20,7 @@ CREATE TABLE stock_ledger_baselines (
   baseline_sequence INTEGER NOT NULL,
   captured_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY(store_id,product_id,location_id),
-  FOREIGN KEY(product_id,store_id) REFERENCES products(id,store_id) ON DELETE RESTRICT,
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE RESTRICT,
   FOREIGN KEY(location_id,store_id) REFERENCES locations(id,store_id) ON DELETE RESTRICT
 );
 INSERT INTO stock_ledger_baselines(
@@ -91,7 +91,7 @@ CREATE TABLE stock_count_items (
   UNIQUE(session_id,product_id),
   UNIQUE(id,store_id),
   FOREIGN KEY(session_id,store_id) REFERENCES stock_count_sessions(id,store_id) ON DELETE RESTRICT,
-  FOREIGN KEY(product_id,store_id) REFERENCES products(id,store_id) ON DELETE RESTRICT,
+  FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE RESTRICT,
   FOREIGN KEY(unit_id) REFERENCES units(id) ON DELETE RESTRICT
 );
 CREATE INDEX idx_stock_count_items_session ON stock_count_items(store_id,session_id);
@@ -113,6 +113,12 @@ CREATE TABLE stock_count_events (
 CREATE INDEX idx_stock_count_events_session ON stock_count_events(store_id,session_id,created_at);
 
 -- Warehouse and product ownership is enforced for every offline count record.
+CREATE TRIGGER trg_stock_ledger_baseline_scope_ins
+BEFORE INSERT ON stock_ledger_baselines
+WHEN NOT EXISTS(SELECT 1 FROM products p JOIN locations l
+  ON l.id=NEW.location_id AND l.store_id=NEW.store_id
+  WHERE p.id=NEW.product_id AND p.store_id=NEW.store_id)
+BEGIN SELECT RAISE(ABORT,'Stock ledger baseline product/location must belong to the same store'); END;
 CREATE TRIGGER trg_stock_count_session_scope_ins
 BEFORE INSERT ON stock_count_sessions
 WHEN NOT EXISTS(SELECT 1 FROM locations l WHERE l.id=NEW.location_id
