@@ -707,6 +707,8 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 
 **Acceptance boundary:** PostgreSQL CI exercises authenticated RPCs, authorization, device credentials, idempotency, concurrency-safe locking, inventory movements, accounting journals, audit and Change Log. SQLite CI validates the migration and local data invariants; it does not prove the missing Flutter client workflow, UI controls, restart recovery or online/offline reconciliation. Those remain open until Flutter source and device acceptance are available.
 
+**CI evidence:** SQL Migration Smoke Test [run 46163835087](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46163835087) PASS and Supabase Auth Integration [run 46163835092](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46163835092) PASS on commit `7cbe59596c1a6d7da54857eae8ae9bfe7af4a4ac`. The SQL workflow applied the transfer migration, passed the lifecycle and concurrent-send tests, passed owner-only Pull visibility checks, and passed the SQLite existing-database migration regression.
+
 ## D3.2 — Delete Event Contract, Tombstone and Reliable Pull/ACK
 
 This section adds the integrated acceptance suite for the D3.2 server synchronization contract. It complements, and does not replace, the existing Stage 3 regression coverage.
