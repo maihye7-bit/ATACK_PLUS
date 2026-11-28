@@ -8,6 +8,10 @@ DECLARE
   v_store UUID:='a3000000-0000-4000-8000-000000000001';
   v_owner_auth UUID:='a3000000-0000-4000-8000-000000000101';
   v_owner UUID:='a3000000-0000-4000-8000-000000000011';
+  v_seller UUID:='a3000000-0000-4000-8000-000000000251';
+  v_seller_auth UUID:='a3000000-0000-4000-8000-000000000252';
+  v_seller_device UUID:='a3000000-0000-4000-8000-000000000253';
+  v_seller_token TEXT:=repeat('d',64);
   v_product UUID:='a3000000-0000-4000-8000-000000000221';
   v_device UUID:='a3000000-0000-4000-8000-000000000222';
   v_token TEXT:=repeat('c',64);
@@ -168,6 +172,42 @@ BEGIN
   EXCEPTION WHEN serialization_failure THEN v_rejected:=TRUE;
   END;
   IF NOT v_rejected THEN RAISE EXCEPTION 'Count approval accepted a stale inventory snapshot'; END IF;
+
+  -- Owner Pull can receive the count session and its audit events; sellers cannot.
+  SELECT COUNT(*) INTO v_count FROM public.get_unsynced_records(
+    v_store,v_device::TEXT,'stock_count_sessions',0,v_token)
+   WHERE record_uuid=v_session;
+  IF v_count<1 THEN RAISE EXCEPTION 'Owner Pull did not return the inventory count session'; END IF;
+  SELECT COUNT(*) INTO v_count FROM public.get_unsynced_records(
+    v_store,v_device::TEXT,'stock_count_events',0,v_token)
+   WHERE record_uuid IN (SELECT id FROM public.stock_count_events WHERE session_id=v_session);
+  IF v_count<1 THEN RAISE EXCEPTION 'Owner Pull did not return inventory count audit events'; END IF;
+
+  INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
+  VALUES(v_seller,v_seller_auth,v_store,'stage3_count_seller','Count Seller',TRUE);
+  INSERT INTO public.user_roles(user_id,role_id) VALUES(v_seller,'cashier');
+  INSERT INTO public.devices(id,store_id,device_name,device_type,is_online)
+  VALUES(v_seller_device,v_store,'Inventory count seller device','DESKTOP',TRUE);
+  INSERT INTO public.device_credentials(device_id,store_id,user_id,registered_by,token_hash,credential_version,issued_at)
+  VALUES(v_seller_device,v_store,v_seller,v_owner,
+    encode(public.atack_digest(convert_to(v_seller_token,'UTF8'),'sha256'),'hex'),1,NOW());
+  PERFORM set_config('request.jwt.claim.sub',v_seller_auth::TEXT,TRUE);
+  SELECT COUNT(*) INTO v_count FROM public.get_unsynced_records(
+    v_store,v_seller_device::TEXT,'stock_count_sessions',0,v_seller_token)
+   WHERE record_uuid=v_session;
+  IF v_count<>0 THEN RAISE EXCEPTION 'Seller Pull leaked an owner-only inventory count'; END IF;
+  v_rejected:=FALSE;
+  BEGIN
+    PERFORM public.create_inventory_count_session(v_store,
+      'a3000000-0000-4000-8000-000000000254',
+      jsonb_build_object('id','a3000000-0000-4000-8000-000000000255',
+        'location_id',v_location,'count_mode','PARTIAL','count_number','D021-SELLER-DENIED',
+        'device_id',v_seller_device,'device_token',v_seller_token,
+        'product_ids',jsonb_build_array(v_product)));
+  EXCEPTION WHEN insufficient_privilege THEN v_rejected:=TRUE;
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'Seller without inventory.adjust created a count session'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',v_owner_auth::TEXT,TRUE);
 
   -- Ledger quantity must equal baseline plus signed post-baseline movements.
   v_result:=public.reconcile_stock_ledger(v_store);
