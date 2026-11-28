@@ -10,6 +10,8 @@ DECLARE
   v_seller_auth UUID:='a3000000-0000-4000-8000-000000000182';
   v_product UUID:='a3000000-0000-4000-8000-000000000021';
   v_device UUID:='a3000000-0000-4000-8000-000000000183';
+  v_seller_device UUID:='a3000000-0000-4000-8000-000000000208';
+  v_seller_token TEXT:=repeat('d',64);
   v_transfer UUID:='a3000000-0000-4000-8000-000000000184';
   v_item UUID;
   v_source TEXT;
@@ -203,7 +205,25 @@ BEGIN
   INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
   VALUES(v_seller,v_seller_auth,v_store,'stage3_transfer_seller','Transfer Seller',TRUE);
   INSERT INTO public.user_roles(user_id,role_id) VALUES(v_seller,'cashier');
+  INSERT INTO public.devices(id,store_id,device_name,device_type,is_online)
+  VALUES(v_seller_device,v_store,'Seller transfer Pull device','DESKTOP',TRUE);
+  INSERT INTO public.device_credentials(device_id,store_id,user_id,registered_by,token_hash,credential_version,issued_at)
+  VALUES(v_seller_device,v_store,v_seller,v_owner,
+    encode(public.atack_digest(convert_to(v_seller_token,'UTF8'),'sha256'),'hex'),1,NOW());
+
+  -- Owner Pull can see transfer headers; seller Pull cannot see them even
+  -- when the seller has a valid credential for their own registered device.
+  PERFORM set_config('request.jwt.claim.sub',v_owner_auth::TEXT,TRUE);
+  SELECT COUNT(*) INTO v_count FROM public.get_unsynced_records(
+    v_store,v_device::TEXT,'stock_transfers',0,v_token
+  ) WHERE record_uuid=v_transfer;
+  IF v_count<1 THEN RAISE EXCEPTION 'Owner Pull did not return the stock transfer'; END IF;
+
   PERFORM set_config('request.jwt.claim.sub',v_seller_auth::TEXT,TRUE);
+  SELECT COUNT(*) INTO v_count FROM public.get_unsynced_records(
+    v_store,v_seller_device::TEXT,'stock_transfers',0,v_seller_token
+  ) WHERE record_uuid=v_transfer;
+  IF v_count<>0 THEN RAISE EXCEPTION 'Seller Pull leaked an owner-only stock transfer'; END IF;
   v_rejected:=FALSE;
   BEGIN
     PERFORM public.create_stock_transfer(v_store,'a3000000-0000-4000-8000-000000000190',
