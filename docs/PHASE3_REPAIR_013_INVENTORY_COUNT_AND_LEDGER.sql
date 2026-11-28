@@ -76,6 +76,22 @@ SELECT st.id,
 FROM public.stores st
 ON CONFLICT(store_id) DO NOTHING;
 
+-- Stores created after this migration start from a zero delta baseline; all
+-- subsequent stock, purchase-transit and transfer-transit changes are reconciled.
+CREATE OR REPLACE FUNCTION public.initialize_stock_ledger_store_baseline()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $initialize_stock_ledger_store_baseline$
+BEGIN
+  INSERT INTO public.stock_ledger_store_baselines(store_id)
+  VALUES(NEW.id) ON CONFLICT(store_id) DO NOTHING;
+  RETURN NEW;
+END;
+$initialize_stock_ledger_store_baseline$;
+CREATE TRIGGER trg_initialize_stock_ledger_store_baseline
+  AFTER INSERT ON public.stores
+  FOR EACH ROW EXECUTE FUNCTION public.initialize_stock_ledger_store_baseline();
+
 CREATE TABLE public.stock_count_sessions (
   id UUID PRIMARY KEY,
   store_id UUID NOT NULL REFERENCES public.stores(id) ON DELETE RESTRICT,
@@ -724,6 +740,7 @@ $reconcile_stock_ledger$;
 
 -- Grant only trusted RPC entry points.
 REVOKE ALL ON FUNCTION public._assert_inventory_count_device(UUID,JSONB) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.initialize_stock_ledger_store_baseline() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.guard_inventory_count_mutation() FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.create_inventory_count_session(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.record_inventory_count(UUID,UUID,JSONB) FROM PUBLIC,anon;
