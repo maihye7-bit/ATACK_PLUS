@@ -224,9 +224,6 @@ BEGIN SELECT RAISE(ABORT,'Inventory count history cannot be deleted'); END;
 CREATE TRIGGER trg_stock_count_item_no_delete
 BEFORE DELETE ON stock_count_items
 BEGIN SELECT RAISE(ABORT,'Inventory count history cannot be deleted'); END;
-CREATE TRIGGER trg_stock_count_item_no_delete
-BEFORE DELETE ON stock_count_items
-BEGIN SELECT RAISE(ABORT,'Inventory count history cannot be deleted'); END;
 CREATE TRIGGER trg_stock_count_event_immutable_update
 BEFORE UPDATE ON stock_count_events
 BEGIN SELECT RAISE(ABORT,'Inventory count events are immutable'); END;
