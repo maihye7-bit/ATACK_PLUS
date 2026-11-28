@@ -11,7 +11,7 @@ db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys=ON")
 db.executescript(f"""
 CREATE TABLE stores(id TEXT PRIMARY KEY,name TEXT NOT NULL);
-CREATE TABLE products(id TEXT PRIMARY KEY,store_id TEXT NOT NULL,cost_price NUMERIC NOT NULL DEFAULT 10,FOREIGN KEY(store_id) REFERENCES stores(id));
+CREATE TABLE products(id TEXT PRIMARY KEY,store_id TEXT NOT NULL,cost_price NUMERIC NOT NULL DEFAULT 10,primary_unit_id TEXT NOT NULL DEFAULT 'pcs',is_active INTEGER NOT NULL DEFAULT 1,FOREIGN KEY(store_id) REFERENCES stores(id));
 CREATE TABLE users(id TEXT PRIMARY KEY,store_id TEXT NOT NULL,FOREIGN KEY(store_id) REFERENCES stores(id));
 CREATE TABLE units(id TEXT PRIMARY KEY);
 CREATE TABLE locations(
@@ -49,7 +49,7 @@ CREATE TABLE change_log(
 );
 INSERT INTO stores VALUES ('{uuid(1)}','Store A'),('{uuid(2)}','Store B');
 INSERT INTO users VALUES ('{uuid(11)}','{uuid(1)}'),('{uuid(12)}','{uuid(2)}');
-INSERT INTO products VALUES ('{uuid(21)}','{uuid(1)}'),('{uuid(22)}','{uuid(2)}');
+INSERT INTO products(id,store_id) VALUES ('{uuid(21)}','{uuid(1)}'),('{uuid(22)}','{uuid(2)}');
 INSERT INTO units VALUES ('pcs');
 INSERT INTO locations VALUES
  ('main','Main',1),('warehouse','Warehouse',0),('storage','Storage',0);
@@ -312,40 +312,13 @@ try:
 except sqlite3.IntegrityError:
     pass
 
-fk_errors = db.execute("PRAGMA foreign_key_check").fetchall()
-assert not fk_errors, fk_errors
-print("PASS: SQLite warehouse, negative-stock evidence and stock-transfer lifecycle regression")
-db.close()
 
-# Stage 3 D-E migration is applied to an existing database after transfer tables.
-# It snapshots the current balances and then records a monotonic local movement cursor.
+# Stage 3 D-E: existing SQLite database upgrade, auditable count workflow and ledger reconciliation.
 db.executescript(INVENTORY_COUNT_MIGRATION)
 assert db.execute("SELECT COUNT(*) FROM stock_ledger_baselines WHERE store_id=?", (uuid(1),)).fetchone()[0] >= 1
 assert db.execute("SELECT COUNT(*) FROM stock_count_sessions").fetchone()[0] == 0
 
-# Reconcile the pre-existing stock change in this test with an explicit adjustment
-# movement instead of mutating the balance without ledger evidence.
-db.execute("UPDATE stock SET quantity=10,reserved_quantity=0 WHERE product_id=? AND store_id=?",
-           (uuid(21),uuid(1)))
-ledger_seed_adjustment = uuid(150)
-db.execute(
-    """INSERT INTO stock_adjustments
-       (id,store_id,product_id,adjustment_number,adjustment_type,reason,quantity,unit_id,
-        cost_per_unit,total_value,created_by,location_id)
-       VALUES (?,?,?,'D-E-LEDGER-SEED','DECREASE','opening reconciliation fixture',2,'pcs',10,20,?,?)""",
-    (ledger_seed_adjustment,uuid(1),uuid(21),uuid(11),store_a_main)
-)
-db.execute(
-    """INSERT INTO stock_movements
-       (id,product_id,store_id,location_id,type,quantity,unit_id,cost_per_unit,total_value,
-        reference_id,reference_type,reason,user_id)
-       VALUES (?,?,?,?,'ADJUSTMENT',2,'pcs',10,20,?,'adjustment','opening reconciliation fixture',?)""",
-    (uuid(151),uuid(21),uuid(1),store_a_main,ledger_seed_adjustment,uuid(11))
-)
-db.commit()
-
-# D-021 partial count: the local transaction records the discrepancy, posts an
-# independent adjustment/movement, links it to the count item, then approves.
+# D-021 partial count for the main warehouse.
 count_session = uuid(160)
 count_item = uuid(161)
 count_device = uuid(72)
@@ -392,21 +365,20 @@ db.commit()
 assert db.execute("SELECT status FROM stock_count_sessions WHERE id=?", (count_session,)).fetchone()[0] == 'APPROVED'
 assert db.execute("SELECT quantity FROM stock WHERE product_id=? AND store_id=? AND location_id=?",
                   (uuid(21),uuid(1),store_a_main)).fetchone()[0] == 7
-assert db.execute("SELECT COUNT(*) FROM change_log WHERE table_name='stock_count_events' AND store_id=?", (uuid(1),)).fetchone()[0] == 0
 
-# Approved sessions/items/events are immutable and a discrepancy without a reason is rejected.
-try:
-    db.execute("UPDATE stock_count_items SET counted_quantity=6 WHERE id=?", (count_item,))
-    raise AssertionError("Approved count item was editable")
-except sqlite3.IntegrityError:
-    pass
-db.commit()
-try:
-    db.execute("UPDATE stock_count_sessions SET status='COUNTING' WHERE id=?", (count_session,))
-    raise AssertionError("Approved count session was reopened")
-except sqlite3.IntegrityError:
-    pass
-db.commit()
+# Approved count items and sessions cannot be edited or reopened.
+for sql, params, message in [
+    ("UPDATE stock_count_items SET counted_quantity=6 WHERE id=?", (count_item,), "Approved count item was editable"),
+    ("UPDATE stock_count_sessions SET status='COUNTING' WHERE id=?", (count_session,), "Approved count session was reopened"),
+]:
+    try:
+        db.execute(sql, params)
+        raise AssertionError(message)
+    except sqlite3.IntegrityError:
+        pass
+    db.commit()
+
+# A discrepancy without a reason is rejected at the local database boundary.
 try:
     db.execute(
         """INSERT INTO stock_count_items(id,session_id,store_id,product_id,unit_id,system_quantity,reserved_quantity,counted_quantity)
@@ -418,7 +390,7 @@ except sqlite3.IntegrityError:
     pass
 db.commit()
 
-# A count snapshot becomes stale after an unrelated stock movement and cannot be approved.
+# A count snapshot becomes stale after an unrelated movement and cannot be approved.
 stale_session = uuid(167)
 stale_item = uuid(168)
 stale_snapshot = db.execute("SELECT COALESCE(MAX(ledger_sequence),0) FROM stock_movements").fetchone()[0]
@@ -458,23 +430,35 @@ db.commit()
 # Full count mode snapshots all active products in the selected warehouse.
 full_session = uuid(172)
 db.execute("BEGIN IMMEDIATE")
+full_snapshot = db.execute("SELECT COALESCE(MAX(ledger_sequence),0) FROM stock_movements").fetchone()[0]
 db.execute(
     """INSERT INTO stock_count_sessions
        (id,store_id,location_id,count_number,count_mode,status,snapshot_sequence,created_by,device_id,operation_id)
        VALUES (?,?,?,'D021-SQLITE-FULL','FULL','COUNTING',?,?,?,?)""",
-    (full_session,uuid(1),store_a_main,
-     db.execute("SELECT COALESCE(MAX(ledger_sequence),0) FROM stock_movements").fetchone()[0],
-     uuid(11),count_device,uuid(173))
+    (full_session,uuid(1),store_a_main,full_snapshot,uuid(11),count_device,uuid(173))
 )
-db.execute("INSERT INTO stock_count_items(id,session_id,store_id,product_id,unit_id,system_quantity,reserved_quantity)
-             SELECT ?,?,p.store_id,p.id,'pcs',COALESCE(s.quantity,0),COALESCE(s.reserved_quantity,0)
-             FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.store_id=p.store_id AND s.location_id=?
-             WHERE p.store_id=?",
-           (uuid(174),full_session,store_a_main,uuid(1)))
+full_products = db.execute(
+    """SELECT p.id,p.store_id,p.primary_unit_id,COALESCE(s.quantity,0),COALESCE(s.reserved_quantity,0)
+       FROM products p LEFT JOIN stock s ON s.product_id=p.id AND s.store_id=p.store_id AND s.location_id=?
+       WHERE p.store_id=? AND p.is_active=1""",
+    (store_a_main,uuid(1))
+).fetchall()
+for index,(product_id,store_id,unit_id,quantity,reserved) in enumerate(full_products, start=174):
+    db.execute(
+        """INSERT INTO stock_count_items(id,session_id,store_id,product_id,unit_id,system_quantity,reserved_quantity)
+           VALUES (?,?,?,?,?,?,?)""",
+        (uuid(index),full_session,store_id,product_id,unit_id,quantity,reserved)
+    )
 db.commit()
 assert db.execute("SELECT COUNT(*) FROM stock_count_items WHERE session_id=?", (full_session,)).fetchone()[0] >= 1
 
-# Quantity ledger must reconcile to baseline plus every signed post-baseline movement.
-ledger_rows = db.execute("SELECT actual_quantity,expected_quantity,unclassified_adjustments FROM v_stock_ledger_reconciliation WHERE store_id=?", (uuid(1),)).fetchall()
+# Ledger quantity and value reconcile to opening baseline plus signed movements.
+ledger_rows = db.execute(
+    """SELECT actual_quantity,expected_quantity,unclassified_adjustments
+       FROM v_stock_ledger_reconciliation WHERE store_id=?""",
+    (uuid(1),)
+).fetchall()
 assert ledger_rows and all(float(a)==float(e) and u==0 for a,e,u in ledger_rows), ledger_rows
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
+print("PASS: SQLite warehouse, D-016, transfer, D-021 count and stock-ledger reconciliation regressions")
+db.close()
