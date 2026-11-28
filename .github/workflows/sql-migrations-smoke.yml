@@ -189,18 +189,6 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-audit-event-regression.sql"
-      - name: Apply Stage 3 stock transfer lifecycle
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql"
-      - name: Run Stage 3 stock transfer lifecycle regression
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-stock-transfer-lifecycle-regression.sql"
-      - name: Run concurrent Stage 3 stock transfer regression
-        env:
-          PGPASSWORD: postgres
-        run: bash tests/phase3-stock-transfer-concurrency.sh
       - name: Run Phase 3 accounting regression tests
         env:
           PGPASSWORD: postgres
@@ -221,6 +209,18 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-user-role-device-regression.sql"
+      - name: Apply Stage 3 stock transfer lifecycle
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql"
+      - name: Run Stage 3 stock transfer lifecycle regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-stock-transfer-lifecycle-regression.sql"
+      - name: Run concurrent Stage 3 stock transfer regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase3-stock-transfer-concurrency.sh
       - name: Apply Phase 3 user account security
         env:
           PGPASSWORD: postgres
