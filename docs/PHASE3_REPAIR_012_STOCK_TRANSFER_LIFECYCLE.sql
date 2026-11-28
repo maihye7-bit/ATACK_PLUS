@@ -212,6 +212,10 @@ BEGIN
     IF NEW.sent_quantity IS DISTINCT FROM OLD.sent_quantity AND v_status<>'DRAFT' THEN
       RAISE EXCEPTION 'Sent quantity can only be fixed while sending a draft transfer' USING ERRCODE='23514';
     END IF;
+    IF (NEW.cost_per_unit IS DISTINCT FROM OLD.cost_per_unit
+        OR NEW.total_value IS DISTINCT FROM OLD.total_value) AND v_status<>'DRAFT' THEN
+      RAISE EXCEPTION 'Transfer valuation can only be fixed while sending a draft transfer' USING ERRCODE='23514';
+    END IF;
     IF (NEW.received_quantity IS DISTINCT FROM OLD.received_quantity)
        AND v_status NOT IN ('IN_TRANSIT','PARTIALLY_RECEIVED') THEN
       RAISE EXCEPTION 'Receipt quantity can change only while transfer is in transit' USING ERRCODE='23514';
