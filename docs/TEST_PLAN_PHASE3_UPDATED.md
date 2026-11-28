@@ -690,6 +690,22 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 
 ---
 
+## Stage 3 / Phase 2 — Inter-warehouse stock transfer lifecycle
+
+| Test | File / migration | Required result |
+|---|---|---|
+| Transfer schema and movement vocabulary | `docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql` | Store-scoped transfer header, lines and immutable events; same-store product/warehouse/device/operation references; transfer-specific movement types and reference |
+| Owner authorization and device binding | `docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql` | Only an authenticated owner with `inventory.transfer` and a valid device credential can create/send/receive/cancel |
+| Send and in-transit balance | `tests/phase3-stock-transfer-lifecycle-regression.sql` | Source available stock decreases; reserved stock cannot be transferred; destination stock remains unchanged until receipt |
+| Partial/full receipt and idempotency | `tests/phase3-stock-transfer-lifecycle-regression.sql` | Partial receipt updates destination only; aggregate received quantity cannot exceed sent quantity; repeated operation does not duplicate movement, event or journal |
+| Cancellation and valuation | `tests/phase3-stock-transfer-lifecycle-regression.sql` | Draft cancellation has no stock effect; in-transit cancellation returns only unreceived quantity to source; sent, received and returned values post balanced Inventory/Goods-in-Transit journals |
+| Warehouse lifecycle and audit/sync | `tests/phase3-stock-transfer-lifecycle-regression.sql` | A warehouse with unresolved transfer cannot be deactivated; every state transition has an immutable event, Change Log entry and audit record |
+| Owner-only Pull | `docs/PHASE3_REPAIR_005_SYNC_PULL_RBAC.sql` | Transfer entities are allowlisted for incremental Pull but gated by `inventory.transfer`; seller accounts cannot read them |
+| Existing SQLite upgrade | `docs/SQLITE_MIGRATION_PHASE3_STOCK_TRANSFERS.sql` | Expands movement vocabulary while preserving existing movement/evidence rows; creates store-scoped transfer tables, monotonic quantity constraints, immutable events and Change Log triggers |
+| SQLite regression | `tests/sqlite-stage3-warehouse-migration-regression.py` | Migration preserves D-016 evidence; local send/partial-receive/cancel balances reconcile; cross-store references, over-receipt, pending-warehouse deactivation and event deletion are rejected |
+
+**Acceptance boundary:** PostgreSQL CI exercises authenticated RPCs, authorization, device credentials, idempotency, concurrency-safe locking, inventory movements, accounting journals, audit and Change Log. SQLite CI validates the migration and local data invariants; it does not prove the missing Flutter client workflow, UI controls, restart recovery or online/offline reconciliation. Those remain open until Flutter source and device acceptance are available.
+
 ## D3.2 — Delete Event Contract, Tombstone and Reliable Pull/ACK
 
 This section adds the integrated acceptance suite for the D3.2 server synchronization contract. It complements, and does not replace, the existing Stage 3 regression coverage.
