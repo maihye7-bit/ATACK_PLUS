@@ -197,6 +197,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-stock-transfer-lifecycle-regression.sql"
+      - name: Run concurrent Stage 3 stock transfer regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase3-stock-transfer-concurrency.sh
       - name: Run Phase 3 accounting regression tests
         env:
           PGPASSWORD: postgres
