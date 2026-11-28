@@ -165,6 +165,7 @@ CREATE INDEX idx_stock_count_events_session
 
 -- All count records are owner-only read data; all writes go through trusted RPCs.
 ALTER TABLE public.stock_ledger_baselines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stock_ledger_store_baselines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_count_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_count_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_count_events ENABLE ROW LEVEL SECURITY;
@@ -186,8 +187,8 @@ CREATE POLICY stock_count_events_owner_read ON public.stock_count_events
     store_id=public.current_user_store_id()
     AND public.has_store_permission(store_id,'inventory.adjust'));
 
-REVOKE ALL ON public.stock_ledger_baselines,public.stock_count_sessions,
-  public.stock_count_items,public.stock_count_events FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON public.stock_ledger_baselines,public.stock_ledger_store_baselines,
+  public.stock_count_sessions,public.stock_count_items,public.stock_count_events FROM PUBLIC,anon,authenticated;
 GRANT SELECT ON public.stock_ledger_baselines,public.stock_count_sessions,
   public.stock_count_items,public.stock_count_events TO authenticated;
 
@@ -496,9 +497,11 @@ BEGIN
    ORDER BY s.product_id FOR UPDATE OF s;
 
   -- Reject stale counts if any inventory movement occurred after the frozen snapshot.
-  SELECT COUNT(*) INTO v_conflicts FROM public.stock_movements
-   WHERE store_id=p_store_id AND ledger_sequence>v_header.snapshot_sequence
-     AND location_id=v_header.location_id;
+  SELECT COUNT(*) INTO v_conflicts FROM public.stock_movements m
+   JOIN public.stock_count_items i ON i.product_id=m.product_id
+     AND i.session_id=v_session AND i.store_id=p_store_id
+   WHERE m.store_id=p_store_id AND m.ledger_sequence>v_header.snapshot_sequence
+     AND m.location_id=v_header.location_id;
   IF v_conflicts>0 THEN
     RAISE EXCEPTION 'Inventory count is stale: % stock movements occurred after snapshot; create a new count',
       v_conflicts USING ERRCODE='40001';
