@@ -78,10 +78,10 @@ BEGIN
   END IF;
 
   IF (SELECT count(*) FROM public.audit_logs
-       WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE')<>1
+       WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='POST')<>1
      OR NOT EXISTS(
        SELECT 1 FROM public.audit_logs
-        WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE'
+        WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='POST'
           AND new_values_json->>'original_purchase_id'=v_purchase::TEXT
           AND new_values_json->'items'->0->>'purchase_item_id'=v_purchase_item::TEXT
      ) THEN
@@ -102,7 +102,7 @@ BEGIN
   );
   IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) IS NOT TRUE
      OR (SELECT count(*) FROM public.audit_logs
-          WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='CREATE')<>1 THEN
+          WHERE entity_type='purchase_returns' AND entity_id=v_return_a AND action='POST')<>1 THEN
     RAISE EXCEPTION 'Purchase return replay duplicated or failed to preserve its audit event';
   END IF;
 
