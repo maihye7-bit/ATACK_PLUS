@@ -47,6 +47,33 @@ SELECT s.store_id,s.product_id,s.location_id,s.quantity,s.reserved_quantity,
   JOIN public.products p ON p.id=s.product_id AND p.store_id=s.store_id
 ON CONFLICT(store_id,product_id,location_id) DO NOTHING;
 
+-- Store-level value baseline lets reconciliation compare post-migration inventory
+-- and goods-in-transit value changes against the double-entry 1200/1210 accounts.
+CREATE TABLE public.stock_ledger_store_baselines (
+  store_id UUID PRIMARY KEY REFERENCES public.stores(id) ON DELETE RESTRICT,
+  opening_stock_value NUMERIC(18,4) NOT NULL DEFAULT 0,
+  opening_purchase_transit_value NUMERIC(18,4) NOT NULL DEFAULT 0,
+  opening_transfer_transit_value NUMERIC(18,4) NOT NULL DEFAULT 0,
+  opening_inventory_gl_value NUMERIC(18,4) NOT NULL DEFAULT 0,
+  captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO public.stock_ledger_store_baselines(
+  store_id,opening_stock_value,opening_purchase_transit_value,
+  opening_transfer_transit_value,opening_inventory_gl_value
+)
+SELECT st.id,
+  COALESCE((SELECT SUM(b.opening_value) FROM public.stock_ledger_baselines b WHERE b.store_id=st.id),0),
+  COALESCE((SELECT SUM(GREATEST(pi.quantity-pi.received_quantity-pi.closed_quantity,0)*pi.unit_price)
+    FROM public.purchase_items pi JOIN public.purchases p ON p.id=pi.purchase_id
+    WHERE p.store_id=st.id),0),
+  COALESCE((SELECT SUM(GREATEST(i.sent_quantity-i.received_quantity-i.cancelled_quantity,0)*i.cost_per_unit)
+    FROM public.stock_transfer_items i WHERE i.store_id=st.id),0),
+  COALESCE((SELECT SUM(CASE WHEN gl.entry_type='DEBIT' THEN gl.amount ELSE -gl.amount END)
+    FROM public.general_ledger gl JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
+    WHERE gl.store_id=st.id AND coa.account_code IN ('1200','1210')),0)
+FROM public.stores st
+ON CONFLICT(store_id) DO NOTHING;
+
 CREATE TABLE public.stock_count_sessions (
   id UUID PRIMARY KEY,
   store_id UUID NOT NULL REFERENCES public.stores(id) ON DELETE RESTRICT,
@@ -563,7 +590,11 @@ CREATE OR REPLACE FUNCTION public.reconcile_stock_ledger(p_store_id UUID)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER STABLE
 SET search_path=pg_catalog,public,pg_temp
 AS $reconcile_stock_ledger$
-DECLARE v_user UUID; v_rows JSONB; v_mismatch INTEGER; v_unclassified INTEGER;
+DECLARE
+  v_user UUID; v_rows JSONB; v_mismatch INTEGER; v_unclassified INTEGER;
+  v_actual_gl NUMERIC(18,4); v_expected_gl NUMERIC(18,4);
+  v_stock_value NUMERIC(18,4); v_purchase_transit NUMERIC(18,4);
+  v_transfer_transit NUMERIC(18,4); v_value_delta NUMERIC(18,4);
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='28000'; END IF;
   SELECT u.id INTO v_user FROM public.users u
@@ -616,9 +647,63 @@ BEGIN
            ORDER BY location_id,product_id), '[]'::JSONB)
     INTO v_mismatch,v_unclassified,v_rows FROM ledger;
 
+  SELECT COALESCE(SUM(expected_value),0) INTO v_stock_value
+  FROM (
+    SELECT COALESCE(b.opening_value,0)+COALESCE(SUM(CASE
+      WHEN m.type IN ('IN','RETURN_IN','TRANSFER_IN','TRANSFER_RETURN') THEN m.total_value
+      WHEN m.type IN ('OUT','RETURN_OUT','TRANSFER_OUT') THEN -m.total_value
+      WHEN m.type='ADJUSTMENT' AND a.adjustment_type='INCREASE' THEN m.total_value
+      WHEN m.type='ADJUSTMENT' AND a.adjustment_type='DECREASE' THEN -m.total_value
+      ELSE 0 END),0) AS expected_value
+    FROM public.stock_ledger_baselines b
+    LEFT JOIN public.stock_movements m ON m.store_id=b.store_id
+      AND m.product_id=b.product_id AND m.location_id=b.location_id
+      AND m.ledger_sequence>b.baseline_sequence
+    LEFT JOIN public.stock_adjustments a ON m.type='ADJUSTMENT'
+      AND m.reference_type='adjustment' AND a.id=m.reference_id AND a.store_id=m.store_id
+    WHERE b.store_id=p_store_id
+    GROUP BY b.store_id,b.product_id,b.location_id,b.opening_value
+    UNION ALL
+    SELECT COALESCE(SUM(CASE
+      WHEN m.type IN ('IN','RETURN_IN','TRANSFER_IN','TRANSFER_RETURN') THEN m.total_value
+      WHEN m.type IN ('OUT','RETURN_OUT','TRANSFER_OUT') THEN -m.total_value
+      WHEN m.type='ADJUSTMENT' AND a.adjustment_type='INCREASE' THEN m.total_value
+      WHEN m.type='ADJUSTMENT' AND a.adjustment_type='DECREASE' THEN -m.total_value
+      ELSE 0 END),0)
+    FROM public.stock_movements m
+    LEFT JOIN public.stock_adjustments a ON m.type='ADJUSTMENT'
+      AND m.reference_type='adjustment' AND a.id=m.reference_id AND a.store_id=m.store_id
+    WHERE m.store_id=p_store_id AND NOT EXISTS(
+      SELECT 1 FROM public.stock_ledger_baselines b WHERE b.store_id=m.store_id
+        AND b.product_id=m.product_id AND b.location_id=m.location_id)
+  ) stock_values;
+
+  SELECT COALESCE(SUM(GREATEST(pi.quantity-pi.received_quantity-pi.closed_quantity,0)*pi.unit_price),0)
+    INTO v_purchase_transit
+    FROM public.purchase_items pi JOIN public.purchases p ON p.id=pi.purchase_id
+   WHERE p.store_id=p_store_id;
+  SELECT COALESCE(SUM(GREATEST(i.sent_quantity-i.received_quantity-i.cancelled_quantity,0)*i.cost_per_unit),0)
+    INTO v_transfer_transit FROM public.stock_transfer_items i WHERE i.store_id=p_store_id;
+  SELECT COALESCE(SUM(CASE WHEN gl.entry_type='DEBIT' THEN gl.amount ELSE -gl.amount END),0)
+    INTO v_actual_gl
+    FROM public.general_ledger gl JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
+   WHERE gl.store_id=p_store_id AND coa.account_code IN ('1200','1210');
+  SELECT b.opening_inventory_gl_value
+       + (v_stock_value-b.opening_stock_value)
+       + (v_purchase_transit-b.opening_purchase_transit_value)
+       + (v_transfer_transit-b.opening_transfer_transit_value)
+    INTO v_expected_gl
+    FROM public.stock_ledger_store_baselines b WHERE b.store_id=p_store_id;
+  v_expected_gl:=COALESCE(v_expected_gl,0);
+  v_value_delta:=COALESCE(v_actual_gl,0)-v_expected_gl;
+
   RETURN jsonb_build_object('store_id',p_store_id,'reconciled_at',NOW(),
     'mismatch_count',v_mismatch,'unclassified_adjustment_count',v_unclassified,
-    'balanced',v_mismatch=0 AND v_unclassified=0,'rows',v_rows);
+    'actual_inventory_gl_value',COALESCE(v_actual_gl,0),
+    'expected_inventory_gl_value',v_expected_gl,
+    'inventory_gl_value_delta',v_value_delta,
+    'balanced',v_mismatch=0 AND v_unclassified=0 AND abs(v_value_delta)<=0.0001,
+    'rows',v_rows);
 END;
 $reconcile_stock_ledger$;
 
