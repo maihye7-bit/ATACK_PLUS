@@ -106,7 +106,7 @@ CREATE TABLE public.stock_count_items (
     REFERENCES public.products(id,store_id) ON DELETE RESTRICT,
   CONSTRAINT uq_stock_count_item_product UNIQUE(session_id,product_id),
   CONSTRAINT uq_stock_count_item_id_store UNIQUE(id,store_id),
-  CHECK(system_quantity>=0 AND reserved_quantity>=0),
+  CHECK(reserved_quantity>=0),
   CHECK(counted_quantity IS NULL OR counted_quantity>=0),
   CHECK(counted_quantity IS NULL OR counted_quantity>=reserved_quantity)
 );
