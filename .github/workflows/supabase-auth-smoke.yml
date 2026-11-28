@@ -82,6 +82,10 @@ jobs:
           apply_sql docs/PHASE3_REPAIR_007_SYNC_DELIVERY_ACK.sql
           apply_sql docs/PHASE3_REPAIR_008_TOMBSTONE_EVENT_CONTRACT.sql
           apply_sql docs/PHASE3_REPAIR_009_TOMBSTONE_SYNC_STATE_SEMANTICS.sql
+          # Stage 3 Parts C2/D/E: apply transfer, auditable count and ledger contracts
+          # on the real Supabase PostgreSQL stack after device/Pull dependencies.
+          apply_sql docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql
+          apply_sql docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
           sleep 3
 
