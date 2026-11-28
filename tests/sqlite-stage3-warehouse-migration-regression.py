@@ -454,11 +454,12 @@ assert db.execute("SELECT COUNT(*) FROM stock_count_items WHERE session_id=?", (
 
 # Ledger quantity and value reconcile to opening baseline plus signed movements.
 ledger_rows = db.execute(
-    """SELECT actual_quantity,expected_quantity,unclassified_adjustments
+    """SELECT actual_quantity,expected_quantity,unclassified_adjustments,ledger_value
        FROM v_stock_ledger_reconciliation WHERE store_id=?""",
     (uuid(1),)
 ).fetchall()
-assert ledger_rows and all(float(a)==float(e) and u==0 for a,e,u in ledger_rows), ledger_rows
+assert ledger_rows and all(float(a)==float(e) and u==0 and abs(float(value)-float(a)*10)<0.0001
+                           for a,e,u,value in ledger_rows), ledger_rows
 assert not db.execute("PRAGMA foreign_key_check").fetchall()
 print("PASS: SQLite warehouse, D-016, transfer, D-021 count and stock-ledger reconciliation regressions")
 db.close()
