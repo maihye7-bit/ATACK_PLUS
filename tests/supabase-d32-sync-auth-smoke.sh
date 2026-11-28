@@ -174,6 +174,10 @@ APPROVE_ARGS="$(jq -nc --arg store "$STORE" --arg sess "$COUNT_SESSION" --arg de
 APPROVE_RESULT="$(rpc_call "$OWNER_TOKEN" "approve_inventory_count_session" "$APPROVE_ARGS")"
 [[ "$(jq -r '.status' <<<"$APPROVE_RESULT")" == "APPROVED" ]] || { echo "Count approval failed: $APPROVE_RESULT" >&2; exit 1; }
 OWNER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$OWNER_DEVICE_ID" --arg tok "$OWNER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
+[[ "$(jq -r '.p_table_name' <<<"$OWNER_COUNT_ARGS")" == "stock_count_sessions" ]] || { echo "Malformed owner count Pull arguments: $OWNER_COUNT_ARGS" >&2; exit 1; }
+RUNTIME_PULL_DEF="$(psql "$DB_URL" -Atqc "SELECT pg_get_functiondef('public.get_unsynced_records_page(uuid,text,text,text)'::regprocedure)")"
+grep -Fq "'stock_count_sessions'" <<<"$RUNTIME_PULL_DEF" || { echo "Runtime get_unsynced_records_page definition does not allow stock_count_sessions" >&2; printf '%s\\n' "$RUNTIME_PULL_DEF" >&2; exit 1; }
+echo "Owner inventory-count Pull arguments and runtime allowlist verified."
 OWNER_COUNT_PAGE="$(rpc_call "$OWNER_TOKEN" "get_unsynced_records_page" "$OWNER_COUNT_ARGS")"
 [[ "$(jq -r '.event_count' <<<"$OWNER_COUNT_PAGE")" -ge 1 ]] && jq -e --arg session "$COUNT_SESSION" '.events | any(.[]; .record_uuid == $session)' <<<"$OWNER_COUNT_PAGE" >/dev/null || { echo "Owner count Pull failed: $OWNER_COUNT_PAGE" >&2; exit 1; }
 SELLER_COUNT_ARGS="$(jq -nc --arg store "$STORE" --arg dev "$SELLER_DEVICE_ID" --arg tok "$SELLER_DEVICE_TOKEN" '{p_store_id:$store,p_device_id:$dev,p_table_name:"stock_count_sessions",p_device_token:$tok}')"
