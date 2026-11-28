@@ -83,4 +83,15 @@ BEGIN
 END
 \$verify\$;
 SQL
+# Close both fixtures and restore the source balance so later CI suites start clean.
+"${PSQL[@]}" <<SQL
+BEGIN;
+SELECT set_config('request.jwt.claim.sub','$OWNER_AUTH',TRUE);
+SELECT public.cancel_stock_transfer('$STORE','a3000000-0000-4000-8000-000000000208',
+ jsonb_build_object('transfer_id','$TRANSFER_A','device_id','$DEVICE','device_token','$TOKEN'));
+SELECT public.cancel_stock_transfer('$STORE','a3000000-0000-4000-8000-000000000209',
+ jsonb_build_object('transfer_id','$TRANSFER_B','device_id','$DEVICE','device_token','$TOKEN'));
+COMMIT;
+SQL
+
 echo "PASS: concurrent transfer sends serialize; only one consumes the available stock"
