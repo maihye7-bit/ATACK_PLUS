@@ -336,10 +336,18 @@ db.execute(
        VALUES (?,?,?,?, 'pcs',8,0)""",
     (count_item,count_session,uuid(1),uuid(21))
 )
+db.execute("""INSERT INTO stock_count_events
+ (id,session_id,store_id,action,operation_id,device_id,created_by,details_json)
+ VALUES (?,?,?,'CREATED',?,?,?,?)""",
+ (uuid(184),count_session,uuid(1),uuid(185),count_device,uuid(11),'{"mode":"PARTIAL"}'))
 db.execute("UPDATE stock_count_items SET counted_quantity=7,reason='Physical count shortage',counted_by=?,counted_at=datetime('now') WHERE id=?",
            (uuid(11),count_item))
+db.execute("INSERT INTO stock_count_events(id,session_id,store_id,action,operation_id,device_id,created_by,details_json) VALUES (?,?,?,'COUNT_RECORDED',?,?,?,?)",
+           (uuid(186),count_session,uuid(1),uuid(187),count_device,uuid(11),'{"counted_quantity":7,"variance":-1}'))
 db.execute("UPDATE stock_count_sessions SET status='SUBMITTED',submitted_by=? WHERE id=?",
            (uuid(11),count_session))
+db.execute("INSERT INTO stock_count_events(id,session_id,store_id,action,operation_id,device_id,created_by,details_json) VALUES (?,?,?,'SUBMITTED',?,?,?,?)",
+           (uuid(188),count_session,uuid(1),uuid(189),count_device,uuid(11),'{"discrepancies":1}'))
 count_adjustment = uuid(163)
 db.execute(
     """INSERT INTO stock_adjustments
@@ -361,7 +369,11 @@ db.execute("UPDATE stock_count_items SET approved_adjustment_id=? WHERE id=?",
            (count_adjustment,count_item))
 db.execute("UPDATE stock_count_sessions SET status='APPROVED',approved_by=?,approved_at=datetime('now'),approval_operation_id=? WHERE id=?",
            (uuid(11),uuid(165),count_session))
+db.execute("INSERT INTO stock_count_events(id,session_id,store_id,action,operation_id,device_id,created_by,details_json) VALUES (?,?,?,'APPROVED',?,?,?,?)",
+           (uuid(190),count_session,uuid(1),uuid(191),count_device,uuid(11),'{"adjustments_applied":1}'))
 db.commit()
+assert db.execute("SELECT COUNT(*) FROM change_log WHERE table_name='stock_count_events' AND store_id=? AND record_uuid IN (?,?,?,?)",
+                  (uuid(1),uuid(184),uuid(186),uuid(188),uuid(190))).fetchone()[0] == 4
 assert db.execute("SELECT status FROM stock_count_sessions WHERE id=?", (count_session,)).fetchone()[0] == 'APPROVED'
 assert db.execute("SELECT quantity FROM stock WHERE product_id=? AND store_id=? AND location_id=?",
                   (uuid(21),uuid(1),store_a_main)).fetchone()[0] == 7
