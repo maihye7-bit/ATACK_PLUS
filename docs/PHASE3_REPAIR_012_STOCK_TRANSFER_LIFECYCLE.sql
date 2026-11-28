@@ -277,8 +277,8 @@ BEGIN
   SELECT c.app_user_id,c.already_processed INTO v_user,v_replay
     FROM public._claim_business_operation(p_store_id,p_operation_id,'stock_transfer_create',
       v_id,p_payload-'device_token','inventory.transfer') c;
-  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_id); END IF;
   v_device:=public._assert_transfer_device(p_store_id,p_payload);
+  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_id); END IF;
   v_source:=public.resolve_store_location_id(p_store_id,p_payload->>'source_location_id');
   v_destination:=public.resolve_store_location_id(p_store_id,p_payload->>'destination_location_id');
   IF v_source=v_destination THEN RAISE EXCEPTION 'Source and destination warehouses must differ'; END IF;
@@ -329,8 +329,8 @@ BEGIN
   SELECT c.app_user_id,c.already_processed INTO v_user,v_replay
     FROM public._claim_business_operation(p_store_id,p_operation_id,'stock_transfer_send',
       v_transfer,p_payload-'device_token','inventory.transfer') c;
-  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   v_device:=public._assert_transfer_device(p_store_id,p_payload);
+  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   SELECT * INTO v_header FROM public.stock_transfers
    WHERE id=v_transfer AND store_id=p_store_id FOR UPDATE;
   IF NOT FOUND OR v_header.status<>'DRAFT' THEN RAISE EXCEPTION 'Only a draft transfer can be sent'; END IF;
@@ -389,8 +389,8 @@ BEGIN
   SELECT c.app_user_id,c.already_processed INTO v_user,v_replay
     FROM public._claim_business_operation(p_store_id,p_operation_id,'stock_transfer_receive',
       v_transfer,p_payload-'device_token','inventory.transfer') c;
-  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   v_device:=public._assert_transfer_device(p_store_id,p_payload);
+  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   SELECT * INTO v_header FROM public.stock_transfers
    WHERE id=v_transfer AND store_id=p_store_id FOR UPDATE;
   IF NOT FOUND OR v_header.status NOT IN ('IN_TRANSIT','PARTIALLY_RECEIVED') THEN
@@ -467,8 +467,8 @@ BEGIN
   SELECT c.app_user_id,c.already_processed INTO v_user,v_replay
     FROM public._claim_business_operation(p_store_id,p_operation_id,'stock_transfer_cancel',
       v_transfer,p_payload-'device_token','inventory.transfer') c;
-  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   v_device:=public._assert_transfer_device(p_store_id,p_payload);
+  IF v_replay THEN RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'transfer_id',v_transfer); END IF;
   SELECT * INTO v_header FROM public.stock_transfers
    WHERE id=v_transfer AND store_id=p_store_id FOR UPDATE;
   IF NOT FOUND OR v_header.status NOT IN ('DRAFT','IN_TRANSIT','PARTIALLY_RECEIVED') THEN
