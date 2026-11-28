@@ -123,6 +123,21 @@ BEGIN
       AND current_debt=0 AND credit_balance=70) THEN
    RAISE EXCEPTION 'Mixed credit return left incorrect customer debt/credit balances';
  END IF;
+ IF (SELECT count(*) FROM public.audit_logs
+      WHERE entity_type='sales_returns'
+        AND entity_id='91000000-0000-4000-8000-000000000003'
+        AND action='CREATE')<>1
+    OR NOT EXISTS(
+      SELECT 1 FROM public.audit_logs
+       WHERE entity_type='sales_returns'
+         AND entity_id='91000000-0000-4000-8000-000000000003'
+         AND action='CREATE'
+         AND new_values_json->>'original_invoice_id'='80000000-0000-4000-8000-000000000083'
+         AND new_values_json->'items'->0->>'invoice_item_id' IS NOT NULL
+         AND new_values_json->'items'->0->>'return_condition'='GOOD'
+    ) THEN
+   RAISE EXCEPTION 'Sales return audit event is missing its original invoice-line/condition snapshot';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM public.journal_entries je
     JOIN public.general_ledger gl ON gl.journal_entry_id=je.id
     JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
