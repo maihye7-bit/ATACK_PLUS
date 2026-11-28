@@ -118,6 +118,116 @@ CREATE TABLE public.stock_transfer_events (
 );
 CREATE INDEX idx_stock_transfer_events_transfer ON public.stock_transfer_events(store_id,transfer_id,created_at);
 
+-- Extend the existing TRANSFER journal source contract to include both
+-- purchase receipts (legacy accounting source) and immutable stock-transfer events.
+-- Exactly one parent must resolve so a UUID collision cannot cross-link sources.
+CREATE OR REPLACE FUNCTION public.validate_journal_source_same_store()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $validate_transfer_journal_source$
+DECLARE
+  v_store UUID; v_count INTEGER; v_store_count INTEGER;
+BEGIN
+  IF (NEW.source_type IS NULL) <> (NEW.source_id IS NULL) THEN
+    RAISE EXCEPTION 'Journal source type and source ID must both be NULL or both be set';
+  END IF;
+  IF NEW.source_type IS NULL THEN RETURN NEW; END IF;
+  CASE NEW.source_type
+    WHEN 'SALE' THEN
+      SELECT store_id INTO v_store FROM public.invoices WHERE id=NEW.source_id AND type='SALE' FOR SHARE;
+    WHEN 'PURCHASE' THEN
+      SELECT store_id INTO v_store FROM public.purchases WHERE id=NEW.source_id FOR SHARE;
+    WHEN 'EXPENSE' THEN
+      SELECT store_id INTO v_store FROM public.expenses WHERE id=NEW.source_id FOR SHARE;
+    WHEN 'REVENUE' THEN
+      SELECT store_id INTO v_store FROM public.revenues WHERE id=NEW.source_id FOR SHARE;
+    WHEN 'TRANSFER' THEN
+      PERFORM 1 FROM public.purchase_receipts WHERE id=NEW.source_id FOR SHARE;
+      PERFORM 1 FROM public.stock_transfer_events WHERE id=NEW.source_id FOR SHARE;
+      SELECT COUNT(*),COUNT(DISTINCT store_id) INTO v_count,v_store_count
+        FROM (
+          SELECT store_id FROM public.purchase_receipts WHERE id=NEW.source_id
+          UNION ALL
+          SELECT store_id FROM public.stock_transfer_events WHERE id=NEW.source_id
+        ) AS transfer_sources;
+      IF v_count<>1 OR v_store_count<>1 THEN
+        RAISE EXCEPTION 'Journal transfer source must resolve to exactly one receipt or stock-transfer event';
+      END IF;
+      SELECT store_id INTO v_store FROM (
+        SELECT store_id FROM public.purchase_receipts WHERE id=NEW.source_id
+        UNION ALL
+        SELECT store_id FROM public.stock_transfer_events WHERE id=NEW.source_id
+      ) AS transfer_sources LIMIT 1;
+    WHEN 'RETURN' THEN
+      PERFORM 1 FROM public.sales_returns WHERE id=NEW.source_id FOR SHARE;
+      PERFORM 1 FROM public.purchase_returns WHERE id=NEW.source_id FOR SHARE;
+      SELECT COUNT(*),COUNT(DISTINCT store_id) INTO v_count,v_store_count
+        FROM (
+          SELECT store_id FROM public.sales_returns WHERE id=NEW.source_id
+          UNION ALL
+          SELECT store_id FROM public.purchase_returns WHERE id=NEW.source_id
+        ) AS return_sources;
+      IF v_count<>1 OR v_store_count<>1 THEN
+        RAISE EXCEPTION 'Journal return source must resolve to exactly one return record';
+      END IF;
+      SELECT store_id INTO v_store FROM (
+        SELECT store_id FROM public.sales_returns WHERE id=NEW.source_id
+        UNION ALL
+        SELECT store_id FROM public.purchase_returns WHERE id=NEW.source_id
+      ) AS return_sources LIMIT 1;
+    WHEN 'PAYMENT' THEN
+      PERFORM 1 FROM public.customer_payments WHERE id=NEW.source_id FOR SHARE;
+      PERFORM 1 FROM public.supplier_payments WHERE id=NEW.source_id FOR SHARE;
+      SELECT COUNT(*),COUNT(DISTINCT store_id) INTO v_count,v_store_count
+        FROM (
+          SELECT c.store_id FROM public.customer_payments cp JOIN public.customers c ON c.id=cp.customer_id
+           WHERE cp.id=NEW.source_id
+          UNION ALL
+          SELECT s.store_id FROM public.supplier_payments sp JOIN public.suppliers s ON s.id=sp.supplier_id
+           WHERE sp.id=NEW.source_id
+        ) AS payment_sources;
+      IF v_count<>1 OR v_store_count<>1 THEN
+        RAISE EXCEPTION 'Journal payment source must resolve to exactly one payment record';
+      END IF;
+      SELECT store_id INTO v_store FROM (
+        SELECT c.store_id FROM public.customer_payments cp JOIN public.customers c ON c.id=cp.customer_id
+         WHERE cp.id=NEW.source_id
+        UNION ALL
+        SELECT s.store_id FROM public.supplier_payments sp JOIN public.suppliers s ON s.id=sp.supplier_id
+         WHERE sp.id=NEW.source_id
+      ) AS payment_sources LIMIT 1;
+    WHEN 'ADJUSTMENT' THEN
+      PERFORM 1 FROM public.stock_adjustments WHERE id=NEW.source_id FOR SHARE;
+      PERFORM 1 FROM public.purchase_amendments WHERE id=NEW.source_id FOR SHARE;
+      PERFORM 1 FROM public.purchase_closures WHERE id=NEW.source_id FOR SHARE;
+      SELECT COUNT(*),COUNT(DISTINCT store_id) INTO v_count,v_store_count
+        FROM (
+          SELECT store_id FROM public.stock_adjustments WHERE id=NEW.source_id
+          UNION ALL
+          SELECT store_id FROM public.purchase_amendments WHERE id=NEW.source_id
+          UNION ALL
+          SELECT store_id FROM public.purchase_closures WHERE id=NEW.source_id
+        ) AS adjustment_sources;
+      IF v_count<>1 OR v_store_count<>1 THEN
+        RAISE EXCEPTION 'Journal adjustment source must resolve to exactly one adjustment record';
+      END IF;
+      SELECT store_id INTO v_store FROM (
+        SELECT store_id FROM public.stock_adjustments WHERE id=NEW.source_id
+        UNION ALL
+        SELECT store_id FROM public.purchase_amendments WHERE id=NEW.source_id
+        UNION ALL
+        SELECT store_id FROM public.purchase_closures WHERE id=NEW.source_id
+      ) AS adjustment_sources LIMIT 1;
+    ELSE
+      RAISE EXCEPTION 'Unsupported journal source type %',NEW.source_type;
+  END CASE;
+  IF v_store IS NULL OR v_store IS DISTINCT FROM NEW.store_id THEN
+    RAISE EXCEPTION 'Journal source must belong to the journal store';
+  END IF;
+  RETURN NEW;
+END;
+$validate_transfer_journal_source$;
+
 -- Owner-only read model. Mutations are exclusively through SECURITY DEFINER RPCs.
 ALTER TABLE public.stock_transfers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_transfer_items ENABLE ROW LEVEL SECURITY;
