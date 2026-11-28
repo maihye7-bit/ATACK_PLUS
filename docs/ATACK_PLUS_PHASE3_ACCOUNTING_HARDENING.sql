@@ -451,8 +451,12 @@ BEGIN
  -- Read its persisted allocation result only after it completes: taking a
  -- pre-call balance snapshot here can overwrite another concurrent return's
  -- debt/credit update with stale values.
+ PERFORM set_config('app.return_rpc_audit_owned','true',TRUE);
  v_result:=public.process_sale_return_pre_accounting(p_store_id,p_operation_id,p_payload);
- IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) THEN RETURN v_result; END IF;
+ IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) THEN
+   PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
+   RETURN v_result;
+ END IF;
  SELECT created_by,total_amount,applied_to_debt,customer_credit_created
    INTO v_user,v_total,v_applied,v_credit
    FROM public.sales_returns WHERE id=v_id AND store_id=p_store_id;
@@ -467,12 +471,13 @@ BEGIN
  ) ORDER BY ri.id),'[]'::JSONB)
  INTO v_audit_items FROM public.return_items ri WHERE ri.return_id=v_id;
  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
- SELECT p_store_id,v_user,'sales_returns',v_id,'POST',
+ SELECT p_store_id,v_user,'sales_returns',v_id,'CREATE',
    jsonb_build_object('id',sr.id,'store_id',sr.store_id,'return_number',sr.return_number,
      'original_invoice_id',sr.original_invoice_id,'reason',sr.reason,'refund_method',sr.refund_method,
      'total_amount',sr.total_amount,'applied_to_debt',v_applied,
      'customer_credit_created',v_credit,'items',v_audit_items)
  FROM public.sales_returns sr WHERE sr.id=v_id AND sr.store_id=p_store_id;
+ PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
  IF v_total>0 THEN
    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','4010','entry_type','DEBIT','amount',v_total,'description','Sales return'));
  END IF;
@@ -511,8 +516,12 @@ DECLARE
  v_total NUMERIC(18,4); v_applied NUMERIC(18,4); v_credit NUMERIC(18,4);
  v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB; v_audit_items JSONB;
 BEGIN
+ PERFORM set_config('app.return_rpc_audit_owned','true',TRUE);
  v_result:=public.process_purchase_return_pre_accounting(p_store_id,p_operation_id,p_payload);
- IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) THEN RETURN v_result; END IF;
+ IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) THEN
+   PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
+   RETURN v_result;
+ END IF;
  SELECT created_by,total_amount,applied_to_debt,supplier_credit_created
    INTO v_user,v_total,v_applied,v_credit
    FROM public.purchase_returns WHERE id=v_id AND store_id=p_store_id;
@@ -525,12 +534,13 @@ BEGIN
  ) ORDER BY pri.id),'[]'::JSONB)
  INTO v_audit_items FROM public.purchase_return_items pri WHERE pri.return_id=v_id;
  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
- SELECT p_store_id,v_user,'purchase_returns',v_id,'POST',
+ SELECT p_store_id,v_user,'purchase_returns',v_id,'CREATE',
    jsonb_build_object('id',pr.id,'store_id',pr.store_id,'return_number',pr.return_number,
      'original_purchase_id',pr.original_purchase_id,'reason',pr.reason,'refund_method',pr.refund_method,
      'total_amount',pr.total_amount,'applied_to_debt',COALESCE(v_applied,0),
      'supplier_credit_created',COALESCE(v_credit,0),'items',v_audit_items)
  FROM public.purchase_returns pr WHERE pr.id=v_id AND pr.store_id=p_store_id;
+ PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
  IF v_applied>0 THEN
    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','2000','entry_type','DEBIT','amount',v_applied,'description','Supplier payable reduced'));
  END IF;
