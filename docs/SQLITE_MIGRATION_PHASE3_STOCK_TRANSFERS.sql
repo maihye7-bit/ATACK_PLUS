@@ -236,6 +236,15 @@ BEGIN SELECT RAISE(ABORT,'Transfer history cannot be deleted'); END;
 CREATE TRIGGER trg_stock_transfer_items_no_delete BEFORE DELETE ON stock_transfer_items
 BEGIN SELECT RAISE(ABORT,'Transfer line history cannot be deleted'); END;
 
+CREATE TRIGGER trg_locations_no_deactivate_pending_transfer
+BEFORE UPDATE OF is_active ON locations
+WHEN OLD.is_active=1 AND NEW.is_active=0 AND EXISTS(
+ SELECT 1 FROM stock_transfers t WHERE t.store_id=OLD.store_id
+ AND t.status IN ('IN_TRANSIT','PARTIALLY_RECEIVED')
+ AND (t.source_location_id=OLD.id OR t.destination_location_id=OLD.id)
+)
+BEGIN SELECT RAISE(ABORT,'Warehouse has an unresolved stock transfer'); END;
+
 -- All transfer entities and their events enter the per-store Change Log.
 CREATE TRIGGER trg_stock_transfers_log_ins AFTER INSERT ON stock_transfers
 BEGIN
