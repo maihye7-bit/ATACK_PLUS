@@ -334,6 +334,12 @@ BEGIN
   SELECT * INTO v_header FROM public.stock_transfers
    WHERE id=v_transfer AND store_id=p_store_id FOR UPDATE;
   IF NOT FOUND OR v_header.status<>'DRAFT' THEN RAISE EXCEPTION 'Only a draft transfer can be sent'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.locations WHERE id=v_header.source_location_id
+                 AND store_id=p_store_id AND is_active)
+     OR NOT EXISTS(SELECT 1 FROM public.locations WHERE id=v_header.destination_location_id
+                    AND store_id=p_store_id AND is_active) THEN
+    RAISE EXCEPTION 'Both transfer warehouses must remain active at dispatch';
+  END IF;
 
   FOR v_item IN SELECT i.* FROM public.stock_transfer_items i
     WHERE i.transfer_id=v_transfer AND i.store_id=p_store_id ORDER BY i.product_id FOR UPDATE
@@ -398,6 +404,12 @@ BEGIN
   END IF;
   IF jsonb_typeof(p_payload->'items')<>'array' OR jsonb_array_length(p_payload->'items')=0 THEN
     RAISE EXCEPTION 'At least one receipt item is required';
+  END IF;
+  IF EXISTS(
+    SELECT 1 FROM jsonb_array_elements(p_payload->'items') AS x(value)
+     GROUP BY value->>'transfer_item_id' HAVING COUNT(*)>1
+  ) THEN
+    RAISE EXCEPTION 'A transfer item may appear only once in a receipt request';
   END IF;
   FOR v_line IN SELECT value FROM jsonb_array_elements(p_payload->'items')
   LOOP
