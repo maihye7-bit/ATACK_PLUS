@@ -204,6 +204,23 @@ Tests:
 - **CI on commit `a7892b32447c3f36950b09359909b1ad4cb98d8a`:** SQL Migration Smoke Test [run 46157779408](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46157779408) PASS; Supabase Auth Integration [run 46157779426](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46157779426) PASS.
 - No persistent database was modified and no merge to `main` was performed. SQLite return-line parity and Flutter client replay/restart acceptance remain open; this subsection closes only the server-side PostgreSQL return-source aggregate defect.
 
+### 7.4 Part C1 — explicit audit events for business returns (implemented; CI-verified)
+
+- The effective sales-return and purchase-return RPC wrappers now append a dedicated `audit_logs` CREATE event after the source-linked return and its debt/credit allocation are persisted.
+- Sales-return snapshots include the original invoice ID, invoice-item IDs, quantities, original line values, return conditions, cost snapshots, customer-debt reduction and customer credit created.
+- Purchase-return snapshots include the original purchase ID, purchase-item and receipt-item IDs, quantities, source-line values, supplier-debt reduction and supplier credit created.
+- The audit insert is in the same transaction as the return and accounting journal. Failed operations roll it back; an idempotent replay returns before the audit insert and cannot duplicate the event.
+- Updated `tests/phase3-accounting-regression.sql` and `tests/phase3-purchase-return-source-regression.sql` to assert source-linked audit snapshots and purchase-return replay idempotency.
+- **CI on commit `843a5603665076f2d149171679c6aa884a37be35`:** SQL Migration Smoke Test [run 46158154233](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158154233) PASS; Supabase Auth Integration [run 46158154187](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46158154187) PASS.
+
+### 7.5 Part A/B — SQLite migration regression root cause and verification
+
+- The earlier `no such table: stage3_location_map` failure was caused by `SQLITE_MIGRATION_PHASE3_NEGATIVE_STOCK.sql` attempting to drop the temporary warehouse-mapping tables a second time. `SQLITE_MIGRATION_PHASE3_WAREHOUSES.sql` already owns and drops those temporary tables.
+- Removed the duplicate `DROP TABLE stage3_location_map` / `DROP TABLE stage3_old_locations` statements from the negative-stock migration in commit `dc60babbb70b43190858afc89bc584fc962237c8`.
+- Re-running the old pre-fix commit reproduced the failure; the current branch run then passed the SQLite warehouse/negative-stock migration regression.
+- **CI on commit `0f92a0ea863e8da31743ecbed0f918a1d2d959b2`:** SQL Migration Smoke Test [run 46156354939](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46156354939) PASS; Supabase Auth Integration [run 46156354908](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46156354908) PASS.
+- The later diagnostic-only trace in the SQLite regression test remains as failure context; it does not alter migration behavior.
+
 ## 8. Stage 4 — Device lifecycle and cursor integrity
 
 **Findings:** F-06, F-07.  
