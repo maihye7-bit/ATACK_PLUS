@@ -222,6 +222,7 @@ db.execute(
 db.execute("INSERT INTO stock(id,product_id,store_id,location_id,quantity,reserved_quantity) VALUES (?,?,?,?,0,0)",
            (uuid(83),uuid(21),uuid(1),store_a_warehouse))
 # A send is one atomic local transaction: source down, movement out, transfer state/event.
+db.commit()
 db.execute("BEGIN IMMEDIATE")
 db.execute("UPDATE stock SET quantity=quantity-5 WHERE product_id=? AND store_id=? AND location_id=? AND quantity-reserved_quantity>=5",
            (uuid(21),uuid(1),store_a_main))
