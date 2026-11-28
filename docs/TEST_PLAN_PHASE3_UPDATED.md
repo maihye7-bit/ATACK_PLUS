@@ -724,7 +724,7 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 | Immutability | `guard_inventory_count_mutation()` | Approved/cancelled sessions and count events cannot be edited or physically deleted; correction requires a new adjustment/count |
 | Stale snapshot | `tests/phase3-inventory-count-and-ledger-regression.sql` | Any unrelated movement after snapshot rejects approval with a serialization conflict; no stock overwrite |
 | Owner/Seller isolation | D3.2 Pull allowlist and count regression | Owner with `inventory.adjust` can Pull count sessions/items/events; seller cannot read or create count sessions |
-| Real Supabase Auth count lifecycle | `tests/supabase-d32-sync-auth-smoke.sh` | Owner JWT creates, records, submits and approves a count using a registered device; owner Pull sees the session; seller Pull is empty and seller create is denied; pending CI execution |
+| Real Supabase Auth count lifecycle | `tests/supabase-d32-sync-auth-smoke.sh` | PASS — real owner JWT/device creates, records, submits and approves a count; owner Pull sees the session; seller Pull is empty and seller create is denied (Auth run [46180149641](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46180149641)) |
 | Existing SQLite database | `docs/SQLITE_MIGRATION_PHASE3_INVENTORY_COUNT_AND_LEDGER.sql` | Preserve existing stock and movement rows; enforce local count state transitions, reason, immutable approval and Change Log writes |
 
 ## Stage 3 / Part E — stock ledger, valuation and accounting reconciliation
@@ -782,3 +782,12 @@ When the Flutter client is added, it must:
 - Flutter local transaction and restart tests: not executable because the repository does not yet contain the Flutter application source.
 - Staging/production migration acceptance: not performed.
 - No persistent user database has been modified and no merge to `main` has been performed.
+
+
+### Stage 3 / Parts D–E — real Auth and SQL CI confirmation (2026-11-28)
+
+- SQL Migration Smoke Test [run 46180149491](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46180149491) — completed / success on commit `0ff29037080e4fa52c256f22c9a28545e982f43a`.
+- Supabase Auth Integration [run 46180149641](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46180149641) — completed / success on the same commit. The real-JWT count lifecycle, owner Pull visibility, seller Pull isolation and seller write denial all passed.
+- The Auth Pull failure preceding this run was traced to Migration 008 recreating the page function with an outdated table allowlist after Migration 007. Migration 008 now preserves the inventory count, transfer and location table entries; the final runtime function is validated by the Auth smoke test.
+- This closes the CI evidence gap for the server-side count RPC authorization and Pull path. It does not close Stage 3/G3: Flutter client behavior, local atomic apply/ACK, secure token storage, restart recovery, real online/offline replay and staging acceptance remain open.
+- CI used disposable/local test databases only. No persistent database migration and no merge to `main` occurred.
