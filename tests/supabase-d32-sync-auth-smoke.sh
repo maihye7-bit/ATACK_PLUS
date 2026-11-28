@@ -217,4 +217,4 @@ rpc_call "${OWNER_TOKEN}" "revoke_sync_device" "${REVOKE_ARGS}" >/dev/null
 expect_rpc_error "revoked device credential" "${SELLER_TOKEN}" "get_unsynced_records_page" \
   "$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" '{p_store_id:$store,p_device_id:$device,p_table_name:"tombstones",p_device_token:$token}')" "P0001"
 
-echo "PASS: real Supabase Auth/PostgREST D3.2 owner/seller Pull, device credentials, delivery ACK and Tombstone contract"
+echo "PASS: real Supabase Auth/PostgREST owner/seller Pull, device credentials, delivery ACK, Tombstones and inventory count lifecycle/authorization"
