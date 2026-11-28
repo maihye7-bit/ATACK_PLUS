@@ -24,14 +24,17 @@ Precondition:
 - Device A online
 
 Steps:
-1. Call process_sale_return with id, invoice_id="INV-001", items=[{product_id, quantity: 5}], return_condition="GOOD"
+1. Call process_sale_return with id, invoice_id="INV-001", and items=[{invoice_item_id, product_id, quantity: 5, unit_id}]
+2. Set return_condition="GOOD" and verify the return item retains the original invoice-line reference
 2. Verify sales_returns row created
 3. Verify stock increased by 5 units
 4. Verify stock_movements type="RETURN_IN" created
 5. Verify customer_ledgers entry with type="RETURN"
 
 Expected Result:
-- Return created with total_amount = 5 * unit_price
+- Return created with the original invoice-line unit value; client-supplied price cannot override it
+- return_items.invoice_item_id identifies the exact original invoice item
+- One CREATE audit_logs event contains the original invoice ID and source-line snapshot
 - Stock = 105 (original 100 + 5 returned)
 - Ledger shows credit for customer
 - Status: SYNCED
@@ -51,7 +54,8 @@ Steps:
 1. Return 3 units from INV-002
 2. Verify stock increased by 3 units
 3. Verify customer_ledgers debt reduced by 3*unit_price
-4. Verify stock.movements.quantity = 3
+4. Verify stock_movements.quantity = 3
+5. Verify the return audit snapshot retains invoice_item_id and the original line value
 
 Expected Result:
 - Partial return processed correctly
@@ -72,13 +76,13 @@ Precondition:
 Steps:
 1. Process return with return_condition="DEFECTIVE"
 2. Verify stock NOT increased
-3. Verify movement still logged
-4. Verify ledger entry created
+3. Verify no saleable-stock movement is created for DEFECTIVE/UNSALEABLE goods
+4. Verify the return item, customer credit/ledger and audit snapshot record the condition
 
 Expected Result:
-- Stock unchanged (or could be special handling)
-- Return recorded for accounting
-- Movement shows reason for no stock increase
+- Saleable stock is unchanged and no RETURN_IN movement is posted
+- Return is recorded for customer credit and accounting
+- Audit snapshot records DEFECTIVE/UNSALEABLE condition
 
 Actual Result: [تُملأ أثناء التنفيذ]
 Status: ✅ PASS / ❌ FAIL
@@ -88,16 +92,17 @@ Status: ✅ PASS / ❌ FAIL
 
 ```
 Precondition:
-- Invoice INV-003 has 3 units returned already
-- Attempt to return 4 more units from same invoice
+- Invoice INV-003 source line quantity = 3
+- All 3 units have already been returned
+- Attempt to return 1 additional unit from that same invoice line
 
 Steps:
-1. Try to return 4 units when only 3 were sold (or less available)
-2. Verify error raised
+1. Try to return 1 additional unit when no unreturned quantity remains
+2. Verify the original invoice-line quantity cap rejects the operation, regardless of current stock balance
 
 Expected Result:
-- Exception: "Insufficient stock available for product % to return"
-- No return record created
+- Exception: "Return quantity exceeds sold quantity for invoice item"
+- No return record, stock movement, ledger entry, or audit event is committed
 
 Actual Result: [تُملأ أثناء التنفيذ]
 Status: ✅ PASS / ❌ FAIL
@@ -118,6 +123,7 @@ Expected Result:
 - No duplicate stock movement
 - No duplicate ledger entry
 - Return count unchanged
+- Audit event count remains exactly one
 
 Actual Result: [تُملأ أثناء التنفيذ]
 Status: ✅ PASS / ❌ FAIL
@@ -147,28 +153,28 @@ Status: ✅ PASS / ❌ FAIL
 
 ```
 Precondition:
-- Purchase PUR-001 received 50 units at cost 100 DZD/unit
+- Purchase PUR-001 has a source purchase item and accepted receipt line for 50 units at 100 DZD/unit
 - Supplier debt = 5000 DZD
 - Device online
 
 Steps:
-1. Call process_purchase_return with items=[{product_id, quantity: 10}]
+1. Call process_purchase_return with items=[{purchase_item_id, purchase_receipt_item_id, product_id, quantity: 10, unit_id}]
 2. Verify purchase_returns row created
 3. Verify stock reduced by 10 units
 4. Verify supplier_ledger entry with negative amount
 5. Verify supplier.current_debt reduced by 1000 DZD
 
 Expected Result:
-- Return record created
-- Stock = original - 10
-- Supplier debt reduced
-- Credit method keeps debt reduction
+- Return item is linked to the exact original purchase/receipt line
+- Stock in the selected warehouse decreases by 10
+- Supplier debt decreases by the return value; any excess becomes supplier credit
+- One CREATE audit_logs event records the original purchase and receipt-line snapshot
 
 Actual Result: [تُملأ أثناء التنفيط]
 Status: ✅ PASS / ❌ FAIL
 ```
 
-### Test Case PRR-02: Purchase return with cash refund
+### Test Case PRR-02: Reject automatic cash refund for purchase return
 
 ```
 Precondition:
@@ -176,14 +182,13 @@ Precondition:
 
 Steps:
 1. Call with refund_method="CASH"
-2. Verify supplier_payments row created
-3. Verify supplier_ledger PAYMENT entry
-4. Verify supplier.current_debt updated
+2. Verify the RPC rejects the request before creating a return or payment
+3. Verify no supplier_payments row, stock movement, or return audit event is committed
 
 Expected Result:
-- Payment record created
-- Debt reduced by returned amount
-- Proper accounting entries
+- Exception: "Automatic cash/bank refunds are disabled"
+- No cash payout is generated; the approved settlement is supplier debt reduction/supplier credit
+- No partial return or accounting entry remains
 
 Actual Result: [تُملأ أثناء التنفيذ]
 Status: ✅ PASS / ❌ FAIL
@@ -193,18 +198,41 @@ Status: ✅ PASS / ❌ FAIL
 
 ```
 Precondition:
-- Only 5 units received in purchase
-- Attempt to return 10 units
+- Only 5 units were accepted on the original purchase/receipt line
+- Attempt to return 6 units
 
 Steps:
-1. Call process_purchase_return with quantity=10
+1. Call process_purchase_return with quantity=6 and the exact original purchase/receipt line
 2. Verify error
 
 Expected Result:
-- Exception: "Insufficient stock available for product % to return"
+- Exception: "Purchase return exceeds accepted received quantity" (source-line cap)
+- A separate attempt exceeding available, unreserved stock in the selected warehouse is also rejected
 
 Actual Result: [تُملأ أثناء التنفيط]
 Status: ✅ PASS / ❌ FAIL
+```
+
+### Test Case PRR-04: Prevent cross-path purchase over-return and verify audit idempotency
+
+```
+Precondition:
+- One purchase item has 4 accepted units split across two receipt lines of 2 units each
+- A first return of 3 units was submitted through purchase_item_id without a receipt ID
+
+Steps:
+1. Submit a second return of 2 units against one of the receipt lines
+2. Verify the purchase-item aggregate rejects the combined 5-unit return
+3. Verify the failed return, stock movement, supplier ledger and audit event all roll back
+4. Replay the first operation with the same operation_id and payload
+
+Expected Result:
+- The total returned quantity across receipt-specific and compatibility paths cannot exceed 4 accepted units
+- Rejected attempt leaves no business, inventory, ledger, journal or audit residue
+- Replay returns replayed=true and does not duplicate the return or audit event
+
+Actual Result: [تُملأ أثناء التنفيذ]
+Status: PASS / FAIL
 ```
 
 ## 4. Stock Adjustment Tests (RPC: process_stock_adjustment)
