@@ -73,7 +73,9 @@ DECLARE
         'return_items','expenses','revenues','purchase_returns','purchase_return_items',
         'stock_adjustments','inventory_batches','stock_alerts','chart_of_accounts',
         'journal_entries','general_ledger','purchase_receipts','purchase_receipt_items',
-        'purchase_closures','purchase_closure_items','purchase_amendments','tombstones'
+        'stock_transfers','stock_transfer_items','stock_transfer_events',
+        'stock_count_sessions','stock_count_items','stock_count_events',
+        'purchase_closures','purchase_closure_items','purchase_amendments','tombstones','locations'
     ];
 BEGIN
     IF auth.uid() IS NULL THEN
