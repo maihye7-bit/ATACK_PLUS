@@ -210,7 +210,7 @@ WHEN NEW.status='APPROVED' AND (
                                          THEN 'INCREASE' ELSE 'DECREASE' END
                AND m.type='ADJUSTMENT' AND m.location_id=OLD.location_id
                AND m.quantity=a.quantity
-          ))))
+          )))))
   OR EXISTS(SELECT 1 FROM stock_count_items i
     LEFT JOIN stock s ON s.product_id=i.product_id AND s.store_id=i.store_id AND s.location_id=OLD.location_id
     WHERE i.session_id=OLD.id AND i.store_id=OLD.store_id
