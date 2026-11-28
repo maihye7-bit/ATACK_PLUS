@@ -724,6 +724,7 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 | Immutability | `guard_inventory_count_mutation()` | Approved/cancelled sessions and count events cannot be edited or physically deleted; correction requires a new adjustment/count |
 | Stale snapshot | `tests/phase3-inventory-count-and-ledger-regression.sql` | Any unrelated movement after snapshot rejects approval with a serialization conflict; no stock overwrite |
 | Owner/Seller isolation | D3.2 Pull allowlist and count regression | Owner with `inventory.adjust` can Pull count sessions/items/events; seller cannot read or create count sessions |
+| Real Supabase Auth count lifecycle | `tests/supabase-d32-sync-auth-smoke.sh` | Owner JWT creates, records, submits and approves a count using a registered device; owner Pull sees the session; seller Pull is empty and seller create is denied; pending CI execution |
 | Existing SQLite database | `docs/SQLITE_MIGRATION_PHASE3_INVENTORY_COUNT_AND_LEDGER.sql` | Preserve existing stock and movement rows; enforce local count state transitions, reason, immutable approval and Change Log writes |
 
 ## Stage 3 / Part E — stock ledger, valuation and accounting reconciliation
@@ -740,7 +741,7 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 
 **Acceptance boundary:** PostgreSQL RPC/RLS/ledger behavior and SQLite schema/transaction guards are covered by CI. Flutter count screens, secure-device token storage, restart recovery and real online/offline conflict resolution remain unverified because the repository contains no Flutter application source. Staging acceptance and production database migration are not part of CI.
 
-**CI status:** implementation and regression coverage have been added on `repair/verified-fixes`; the SQL migration smoke workflow runs the PostgreSQL and SQLite regressions, and the Supabase Auth workflow applies migrations 012/013 to a real local Supabase stack after the device/Pull dependencies. Mark the tests PASS only after those workflow results are observed. The Auth workflow validates migration compatibility and D3.2 real JWT behavior. Inventory count RPCs are being added to the real owner/seller JWT path; acceptance remains pending until the workflow passes.
+**CI status:** implementation and regression coverage have been added on `repair/verified-fixes`; the SQL migration smoke workflow runs the PostgreSQL and SQLite regressions, and the Supabase Auth workflow applies migrations 012/013 to a real local Supabase stack after the device/Pull dependencies. Mark the tests PASS only after those workflow results are observed. The Auth workflow now invokes `create_inventory_count_session`, `record_inventory_count`, `submit_inventory_count_session` and `approve_inventory_count_session` through PostgREST with real owner JWT/device credentials; it also checks owner Pull visibility, seller Pull isolation and seller write denial. This coverage is pending workflow execution and must not be marked PASS until the updated Auth workflow succeeds.
 
 ## D3.2 — Delete Event Contract, Tombstone and Reliable Pull/ACK
 
