@@ -7,7 +7,9 @@ BEGIN;
 SELECT pg_advisory_xact_lock(hashtext('atack_plus:stage3:inventory_count_and_ledger'));
 
 LOCK TABLE public.stock, public.stock_movements, public.products,
-           public.locations, public.stock_adjustments
+           public.locations, public.stock_adjustments, public.purchase_items,
+           public.purchases, public.stock_transfer_items, public.stock_transfers,
+           public.general_ledger, public.chart_of_accounts
   IN SHARE ROW EXCLUSIVE MODE;
 
 -- A monotonic sequence makes the count snapshot boundary exact even when several
