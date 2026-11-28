@@ -34,7 +34,7 @@ Steps:
 Expected Result:
 - Return created with the original invoice-line unit value; client-supplied price cannot override it
 - return_items.invoice_item_id identifies the exact original invoice item
-- One CREATE audit_logs event contains the original invoice ID and source-line snapshot
+- One POST audit_logs event contains the original invoice ID and source-line snapshot
 - Stock = 105 (original 100 + 5 returned)
 - Ledger shows credit for customer
 - Business transaction, Change Log event and audit snapshot are committed atomically
@@ -168,7 +168,7 @@ Expected Result:
 - Return item is linked to the exact original purchase/receipt line
 - Stock in the selected warehouse decreases by 10
 - Supplier debt decreases by the return value; any excess becomes supplier credit
-- One CREATE audit_logs event records the original purchase and receipt-line snapshot
+- One POST audit_logs event records the original purchase and receipt-line snapshot
 
 Actual Result: [تُملأ أثناء التنفيط]
 Status: ✅ PASS / ❌ FAIL
