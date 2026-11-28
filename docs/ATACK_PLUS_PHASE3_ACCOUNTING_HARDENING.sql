@@ -429,7 +429,7 @@ AS $sale_return_accounting$
 DECLARE
  v_result JSONB; v_id UUID:=(p_payload->>'id')::UUID; v_user UUID;
  v_total NUMERIC(18,4); v_applied NUMERIC(18,4); v_credit NUMERIC(18,4);
- v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB;
+ v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB; v_audit_items JSONB;
 BEGIN
   -- A seller may return only invoices attributed to that seller. The owner,
   -- identified by users.manage, retains store-wide return authority.
@@ -459,6 +459,20 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Sales return missing after successful RPC'; END IF;
  v_applied:=COALESCE(v_applied,0);
  v_credit:=COALESCE(v_credit,0);
+ SELECT COALESCE(jsonb_agg(jsonb_build_object(
+   'return_item_id',ri.id,'invoice_item_id',ri.invoice_item_id,'product_id',ri.product_id,
+   'quantity',ri.quantity,'quantity_unit_id',ri.quantity_unit_id,'unit_price',ri.unit_price,
+   'line_total',ri.line_total,'cost_per_unit',ri.cost_per_unit,
+   'return_condition',ri.return_condition,'batch_number',ri.batch_number,'expiry_date',ri.expiry_date
+ ) ORDER BY ri.id),'[]'::JSONB)
+ INTO v_audit_items FROM public.return_items ri WHERE ri.return_id=v_id;
+ INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
+ SELECT p_store_id,v_user,'sales_returns',v_id,'CREATE',
+   jsonb_build_object('id',sr.id,'store_id',sr.store_id,'return_number',sr.return_number,
+     'original_invoice_id',sr.original_invoice_id,'reason',sr.reason,'refund_method',sr.refund_method,
+     'total_amount',sr.total_amount,'applied_to_debt',v_applied,
+     'customer_credit_created',v_credit,'items',v_audit_items)
+ FROM public.sales_returns sr WHERE sr.id=v_id AND sr.store_id=p_store_id;
  IF v_total>0 THEN
    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','4010','entry_type','DEBIT','amount',v_total,'description','Sales return'));
  END IF;
@@ -495,7 +509,7 @@ AS $purchase_return_accounting$
 DECLARE
  v_result JSONB; v_id UUID:=(p_payload->>'id')::UUID; v_user UUID;
  v_total NUMERIC(18,4); v_applied NUMERIC(18,4); v_credit NUMERIC(18,4);
- v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB;
+ v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB; v_audit_items JSONB;
 BEGIN
  v_result:=public.process_purchase_return_pre_accounting(p_store_id,p_operation_id,p_payload);
  IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) THEN RETURN v_result; END IF;
@@ -503,6 +517,20 @@ BEGIN
    INTO v_user,v_total,v_applied,v_credit
    FROM public.purchase_returns WHERE id=v_id AND store_id=p_store_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Purchase return missing after successful RPC'; END IF;
+ SELECT COALESCE(jsonb_agg(jsonb_build_object(
+   'return_item_id',pri.id,'purchase_item_id',pri.purchase_item_id,
+   'purchase_receipt_item_id',pri.purchase_receipt_item_id,'product_id',pri.product_id,
+   'quantity',pri.quantity,'quantity_unit_id',pri.quantity_unit_id,'unit_price',pri.unit_price,
+   'line_total',pri.line_total,'batch_number',pri.batch_number,'expiry_date',pri.expiry_date
+ ) ORDER BY pri.id),'[]'::JSONB)
+ INTO v_audit_items FROM public.purchase_return_items pri WHERE pri.return_id=v_id;
+ INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
+ SELECT p_store_id,v_user,'purchase_returns',v_id,'CREATE',
+   jsonb_build_object('id',pr.id,'store_id',pr.store_id,'return_number',pr.return_number,
+     'original_purchase_id',pr.original_purchase_id,'reason',pr.reason,'refund_method',pr.refund_method,
+     'total_amount',pr.total_amount,'applied_to_debt',COALESCE(v_applied,0),
+     'supplier_credit_created',COALESCE(v_credit,0),'items',v_audit_items)
+ FROM public.purchase_returns pr WHERE pr.id=v_id AND pr.store_id=p_store_id;
  IF v_applied>0 THEN
    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','2000','entry_type','DEBIT','amount',v_applied,'description','Supplier payable reduced'));
  END IF;
