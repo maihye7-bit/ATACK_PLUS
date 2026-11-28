@@ -236,7 +236,7 @@ Tests:
 - **Status:** Part C2 server/schema/migration and CI regression are verified. No persistent database was migrated and no merge to `main` was performed.
 - **Known client boundary:** Flutter source is absent. SQLite tests validate schema and transaction invariants, not Flutter UI, restart recovery or server/client replay acceptance.
 
-### 7.6 Part D — D-021 inventory count sessions and approval (implementation added; CI pending)
+### 7.6 Part D — D-021 inventory count sessions and approval (implementation and CI verified)
 
 - Preserved the approved D-021 rules: full or partial warehouse count; selected products for partial count; snapshot system quantity; record physical quantity; calculate shortage/surplus/match; require a reason for discrepancies; require `inventory.adjust` for approval; create an independent stock adjustment/movement for every discrepancy; retain before/after evidence, user, date and reason; approved/cancelled sessions are immutable and corrections require a new adjustment.
 - Added `docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql` with store-scoped `stock_count_sessions`, `stock_count_items` and append-only `stock_count_events`; owner-only RLS reads; trusted SECURITY DEFINER create/record/submit/approve/cancel RPCs; device credential binding; idempotency; Change Log and audit coverage.
@@ -245,13 +245,15 @@ Tests:
 - Added owner-only Pull visibility for `stock_count_sessions`, `stock_count_items` and `stock_count_events` under `inventory.adjust` in `docs/PHASE3_REPAIR_005_SYNC_PULL_RBAC.sql`. These tables are not added to generic client Push; count writes use trusted RPC operations.
 - Added `tests/phase3-inventory-count-and-ledger-regression.sql` for full/partial snapshots, discrepancy reason, approval, per-difference adjustment/movement/journal, immutability, stale snapshot rejection, owner Pull and seller denial.
 
-### 7.7 Part E — stock ledger, cost and accounting reconciliation (implementation added; CI pending)
+### 7.7 Part E — stock ledger, cost and accounting reconciliation (implementation and CI verified)
 
 - Added a monotonic `stock_movements.ledger_sequence` and per-product/per-warehouse opening baselines under write locks, avoiding timestamp ambiguity at the baseline boundary.
 - Added store-level opening baselines for inventory GL (1200/1210), purchase goods-in-transit and stock-transfer goods-in-transit. This allows reconciliation to include inventory, unreceived purchases and partially received transfers rather than comparing only on-hand stock.
 - Added owner-only read RPC `reconcile_stock_ledger(store_id)`. It compares current warehouse quantity with opening quantity plus signed movements, classifies adjustment direction through its same-store adjustment record, reports unclassified adjustments, and compares inventory/transit value deltas with the combined 1200/1210 General Ledger movement.
 - Extended the existing SQLite Stage 3 migration regression to validate the offline count lifecycle, immutable approval, reason enforcement, stale snapshot rejection and the post-baseline quantity/value ledger view.
-- **CI status:** migration, SQL regression, SQLite migration regression and Pull authorization coverage are wired into `.github/workflows/sql-migrations-smoke.yml`. `.github/workflows/supabase-auth-smoke.yml` applies migrations 012/013 and `tests/supabase-d32-sync-auth-smoke.sh` now exercises the count create/record/submit/approve lifecycle through real owner JWTs and registered device credentials, verifies owner Pull visibility, seller Pull isolation and seller write denial. The updated Auth workflow result is pending; do not mark the real-JWT count gate PASS until that workflow succeeds.
+- **CI evidence (2026-11-28):** SQL Migration Smoke Test [run 46180149491](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46180149491) and Supabase Auth Integration [run 46180149641](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46180149641) both completed / success on commit `0ff29037080e4fa52c256f22c9a28545e982f43a`. The Auth workflow exercised create/record/submit/approve through real owner JWTs and registered device credentials, verified owner Pull visibility, seller Pull isolation and seller write denial. The SQL workflow passed migration, PostgreSQL regression and SQLite migration regression coverage.
+
+- **Pull allowlist correction:** the first Auth run exposed that Migration 008 replaced the function created by Migration 007 with an older `v_allowed_tables` list. Migration 008 was updated to retain `stock_transfers`, `stock_transfer_items`, `stock_transfer_events`, `stock_count_sessions`, `stock_count_items`, `stock_count_events` and `locations`. The subsequent Auth and SQL runs above passed.
 - **Client/staging boundary:** no Flutter source is present. Flutter count UI, secure device token storage, restart recovery, actual offline/online replay and staging/production acceptance remain open. No persistent database was migrated and no merge to `main` was performed.
 
 ## 8. Stage 4 — Device lifecycle and cursor integrity
