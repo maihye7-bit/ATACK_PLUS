@@ -7,6 +7,8 @@ PRAGMA foreign_keys=OFF;
 BEGIN IMMEDIATE;
 
 -- Expand the stock movement vocabulary while preserving D-016 evidence and all rows.
+DROP TRIGGER IF EXISTS trg_stock_negative_authorization_ins;
+DROP TRIGGER IF EXISTS trg_stock_negative_authorization_upd;
 DROP TRIGGER IF EXISTS trg_stock_movements_negative_evidence_ins;
 DROP TRIGGER IF EXISTS trg_stock_movements_negative_evidence_upd;
 DROP TRIGGER IF EXISTS trg_stock_movements_store_location_ins;
@@ -59,6 +61,28 @@ CREATE INDEX idx_stock_movements_product ON stock_movements(product_id);
 CREATE INDEX idx_stock_movements_date ON stock_movements(created_at);
 CREATE INDEX idx_stock_movements_reference ON stock_movements(reference_type,reference_id);
 CREATE INDEX idx_stock_movements_sync ON stock_movements(sync_status);
+
+-- Recreate stock balance guards after the movement table has been rebuilt.
+CREATE TRIGGER trg_stock_negative_authorization_ins
+BEFORE INSERT ON stock
+WHEN NEW.quantity<0 AND NOT EXISTS (
+ SELECT 1 FROM stock_movements m
+ WHERE m.store_id=NEW.store_id AND m.product_id=NEW.product_id
+   AND m.location_id=NEW.location_id AND m.operation_id=NEW.last_operation_id
+   AND m.negative_stock_authorized=1 AND m.shortage_quantity>0
+   AND m.device_id IS NOT NULL AND length(trim(m.reason))>0
+)
+BEGIN SELECT RAISE(ABORT,'Negative stock requires an authorized movement in the same transaction'); END;
+CREATE TRIGGER trg_stock_negative_authorization_upd
+BEFORE UPDATE OF quantity,last_operation_id ON stock
+WHEN NEW.quantity<0 AND NOT EXISTS (
+ SELECT 1 FROM stock_movements m
+ WHERE m.store_id=NEW.store_id AND m.product_id=NEW.product_id
+   AND m.location_id=NEW.location_id AND m.operation_id=NEW.last_operation_id
+   AND m.negative_stock_authorized=1 AND m.shortage_quantity>0
+   AND m.device_id IS NOT NULL AND length(trim(m.reason))>0
+)
+BEGIN SELECT RAISE(ABORT,'Negative stock requires an authorized movement in the same transaction'); END;
 
 CREATE TRIGGER trg_stock_movements_negative_evidence_ins
 BEFORE INSERT ON stock_movements
