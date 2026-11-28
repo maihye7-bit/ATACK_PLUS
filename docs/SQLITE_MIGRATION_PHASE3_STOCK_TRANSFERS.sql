@@ -207,6 +207,20 @@ WHEN NOT EXISTS(SELECT 1 FROM products p JOIN stock_transfers t
  ON t.id=NEW.transfer_id AND t.store_id=NEW.store_id
  WHERE p.id=NEW.product_id AND p.store_id=NEW.store_id)
 BEGIN SELECT RAISE(ABORT,'Transfer product and header must belong to the same store'); END;
+CREATE TRIGGER trg_stock_transfers_owner_ins BEFORE INSERT ON stock_transfers
+WHEN NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.created_by AND u.store_id=NEW.store_id)
+BEGIN SELECT RAISE(ABORT,'Transfer creator must belong to the transfer store'); END;
+CREATE TRIGGER trg_stock_transfers_status_upd BEFORE UPDATE OF status ON stock_transfers
+WHEN NOT (
+ (OLD.status='DRAFT' AND NEW.status IN ('IN_TRANSIT','CANCELLED'))
+ OR (OLD.status='IN_TRANSIT' AND NEW.status IN ('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))
+ OR (OLD.status='PARTIALLY_RECEIVED' AND NEW.status IN ('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))
+ OR OLD.status=NEW.status
+)
+BEGIN SELECT RAISE(ABORT,'Invalid stock transfer state transition'); END;
+CREATE TRIGGER trg_stock_transfer_items_owner_ins BEFORE INSERT ON stock_transfer_items
+WHEN NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.created_by AND u.store_id=NEW.store_id)
+BEGIN SELECT RAISE(ABORT,'Transfer line creator must belong to the transfer store'); END;
 CREATE TRIGGER trg_stock_transfer_items_progress_upd BEFORE UPDATE OF sent_quantity,received_quantity,cancelled_quantity ON stock_transfer_items
 WHEN NEW.sent_quantity<OLD.sent_quantity OR NEW.received_quantity<OLD.received_quantity
  OR NEW.cancelled_quantity<OLD.cancelled_quantity
@@ -267,5 +281,5 @@ BEGIN
  'device_id',NEW.device_id,'created_by',NEW.created_by,'details_json',NEW.details_json));
 END;
 
-PRAGMA foreign_keys=ON;
 COMMIT;
+PRAGMA foreign_keys=ON;
