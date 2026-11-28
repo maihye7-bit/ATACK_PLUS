@@ -126,12 +126,12 @@ BEGIN
  IF (SELECT count(*) FROM public.audit_logs
       WHERE entity_type='sales_returns'
         AND entity_id='91000000-0000-4000-8000-000000000003'
-        AND action='CREATE')<>1
+        AND action='POST')<>1
     OR NOT EXISTS(
       SELECT 1 FROM public.audit_logs
        WHERE entity_type='sales_returns'
          AND entity_id='91000000-0000-4000-8000-000000000003'
-         AND action='CREATE'
+         AND action='POST'
          AND new_values_json->>'original_invoice_id'='80000000-0000-4000-8000-000000000083'
          AND new_values_json->'items'->0->>'invoice_item_id' IS NOT NULL
          AND new_values_json->'items'->0->>'return_condition'='GOOD'
