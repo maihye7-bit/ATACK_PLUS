@@ -221,6 +221,19 @@ BEGIN SELECT RAISE(ABORT,'Invalid stock transfer state transition'); END;
 CREATE TRIGGER trg_stock_transfer_items_owner_ins BEFORE INSERT ON stock_transfer_items
 WHEN NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.created_by AND u.store_id=NEW.store_id)
 BEGIN SELECT RAISE(ABORT,'Transfer line creator must belong to the transfer store'); END;
+CREATE TRIGGER trg_stock_transfer_events_owner_ins BEFORE INSERT ON stock_transfer_events
+WHEN NOT EXISTS(SELECT 1 FROM users u WHERE u.id=NEW.created_by AND u.store_id=NEW.store_id)
+BEGIN SELECT RAISE(ABORT,'Transfer event creator must belong to the transfer store'); END;
+CREATE TRIGGER trg_stock_transfer_items_state_upd BEFORE UPDATE OF sent_quantity,received_quantity,cancelled_quantity,cost_per_unit,total_value ON stock_transfer_items
+WHEN
+ (NEW.sent_quantity IS NOT OLD.sent_quantity AND
+  (SELECT status FROM stock_transfers WHERE id=OLD.transfer_id AND store_id=OLD.store_id)<>'DRAFT')
+ OR ((NEW.received_quantity IS NOT OLD.received_quantity OR NEW.cancelled_quantity IS NOT OLD.cancelled_quantity)
+  AND (SELECT status FROM stock_transfers WHERE id=OLD.transfer_id AND store_id=OLD.store_id)
+      NOT IN ('IN_TRANSIT','PARTIALLY_RECEIVED'))
+ OR ((NEW.cost_per_unit IS NOT OLD.cost_per_unit OR NEW.total_value IS NOT OLD.total_value)
+  AND (SELECT status FROM stock_transfers WHERE id=OLD.transfer_id AND store_id=OLD.store_id)<>'DRAFT')
+BEGIN SELECT RAISE(ABORT,'Transfer line update is not valid for the current transfer state'); END;
 CREATE TRIGGER trg_stock_transfer_items_progress_upd BEFORE UPDATE OF sent_quantity,received_quantity,cancelled_quantity ON stock_transfer_items
 WHEN NEW.sent_quantity<OLD.sent_quantity OR NEW.received_quantity<OLD.received_quantity
  OR NEW.cancelled_quantity<OLD.cancelled_quantity
