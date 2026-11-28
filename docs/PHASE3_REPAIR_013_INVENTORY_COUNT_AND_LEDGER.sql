@@ -304,10 +304,24 @@ BEGIN
     WHERE p.id IS NULL
   ) THEN RAISE EXCEPTION 'Partial count contains an inactive or cross-store product'; END IF;
 
-  -- Freeze the snapshot boundary while stock rows and movements are locked.
-  PERFORM 1 FROM public.stock
-   WHERE store_id=p_store_id AND location_id=v_location
-   ORDER BY product_id FOR UPDATE;
+  -- Materialize zero-balance rows for the selected scope before locking. This
+  -- closes the missing-row race with a concurrent first sale/receipt for a product.
+  INSERT INTO public.stock(product_id,store_id,location_id,quantity,reserved_quantity)
+  SELECT p.id,p_store_id,v_location,0,0
+    FROM public.products p
+   WHERE p.store_id=p_store_id AND p.is_active AND p.deleted_at IS NULL
+     AND (v_mode='FULL' OR p.id IN (
+       SELECT value::UUID FROM jsonb_array_elements_text(p_payload->'product_ids')
+     ))
+  ON CONFLICT(product_id,location_id) DO NOTHING;
+  -- Freeze the snapshot boundary while every selected stock row and the movement
+  -- cursor are locked. Later inventory writers serialize behind these row locks.
+  PERFORM 1 FROM public.stock s
+   WHERE s.store_id=p_store_id AND s.location_id=v_location
+     AND (v_mode='FULL' OR s.product_id IN (
+       SELECT value::UUID FROM jsonb_array_elements_text(p_payload->'product_ids')
+     ))
+   ORDER BY s.product_id FOR UPDATE;
   SELECT COALESCE(MAX(ledger_sequence),0) INTO v_sequence
     FROM public.stock_movements WHERE store_id=p_store_id;
   v_number:=COALESCE(NULLIF(BTRIM(p_payload->>'count_number'),''),
@@ -438,6 +452,19 @@ BEGIN
   SELECT * INTO v_header FROM public.stock_count_sessions
    WHERE id=v_session AND store_id=p_store_id AND status='SUBMITTED' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Only a submitted inventory count can be approved'; END IF;
+
+  -- Lock every stock row in stable product order before checking the movement
+  -- cursor. All trusted stock writers lock these same rows before posting movements.
+  INSERT INTO public.stock(product_id,store_id,location_id,quantity,reserved_quantity)
+  SELECT i.product_id,p_store_id,v_header.location_id,0,0
+    FROM public.stock_count_items i
+   WHERE i.session_id=v_session AND i.store_id=p_store_id
+  ON CONFLICT(product_id,location_id) DO NOTHING;
+  PERFORM 1 FROM public.stock s
+   JOIN public.stock_count_items i ON i.product_id=s.product_id
+    AND i.session_id=v_session AND i.store_id=p_store_id
+   WHERE s.store_id=p_store_id AND s.location_id=v_header.location_id
+   ORDER BY s.product_id FOR UPDATE OF s;
 
   -- Reject stale counts if any inventory movement occurred after the frozen snapshot.
   SELECT COUNT(*) INTO v_conflicts FROM public.stock_movements
