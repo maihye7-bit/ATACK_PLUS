@@ -330,13 +330,13 @@ CREATE TABLE stock_movements (
     product_id TEXT NOT NULL CHECK(length(product_id) = 36),
     store_id TEXT NOT NULL CHECK(length(store_id) = 36),
     location_id TEXT NOT NULL,
-    type TEXT NOT NULL CHECK(type IN ('IN', 'OUT', 'ADJUSTMENT', 'RETURN_IN', 'RETURN_OUT')),
+    type TEXT NOT NULL CHECK(type IN ('IN', 'OUT', 'ADJUSTMENT', 'RETURN_IN', 'RETURN_OUT', 'TRANSFER_OUT', 'TRANSFER_IN', 'TRANSFER_RETURN')),
     quantity NUMERIC(18,4) NOT NULL CHECK(quantity > 0),
     unit_id TEXT NOT NULL CHECK(unit_id IN ('pcs', 'g', 'kg', 'liter', 'box', 'carton')),
     cost_per_unit NUMERIC(18,4) NOT NULL CHECK(cost_per_unit >= 0),
     total_value NUMERIC(18,4) NOT NULL CHECK(total_value >= 0),
     reference_id TEXT CHECK(length(reference_id) = 36),
-    reference_type TEXT CHECK(reference_type IN ('invoice', 'purchase', 'adjustment', 'return')),
+    reference_type TEXT CHECK(reference_type IN ('invoice', 'purchase', 'adjustment', 'return', 'transfer')),
     batch_number TEXT,
     expiry_date TEXT,
     reason TEXT,
@@ -419,6 +419,54 @@ CREATE INDEX idx_stock_movements_sync ON stock_movements(sync_status);
 ```
 
 ---
+
+## 8.1 stock transfer lifecycle (Stage 3 / Phase 2)
+
+The transfer aggregate is store-scoped and append-audited. Sending reduces source stock and records `TRANSFER_OUT`; destination stock is not increased until an explicit receipt records `TRANSFER_IN`. Cancellation returns only the outstanding unreceived quantity using `TRANSFER_RETURN`.
+
+```sql
+CREATE TABLE stock_transfers (
+ id TEXT PRIMARY KEY, store_id TEXT NOT NULL, transfer_number TEXT NOT NULL,
+ source_location_id TEXT NOT NULL, destination_location_id TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('DRAFT','IN_TRANSIT','PARTIALLY_RECEIVED','RECEIVED','CANCELLED')),
+ reason TEXT NOT NULL, created_by TEXT NOT NULL, sent_by TEXT, completed_by TEXT,
+ device_id TEXT, operation_id TEXT NOT NULL, sent_at TEXT, completed_at TEXT,
+ cancelled_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ CHECK(source_location_id<>destination_location_id),
+ UNIQUE(store_id,transfer_number), UNIQUE(id,store_id),
+ FOREIGN KEY(store_id) REFERENCES stores(id) ON DELETE RESTRICT,
+ FOREIGN KEY(source_location_id,store_id) REFERENCES locations(id,store_id) ON DELETE RESTRICT,
+ FOREIGN KEY(destination_location_id,store_id) REFERENCES locations(id,store_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE RESTRICT
+);
+CREATE TABLE stock_transfer_items (
+ id TEXT PRIMARY KEY, transfer_id TEXT NOT NULL, store_id TEXT NOT NULL,
+ product_id TEXT NOT NULL, unit_id TEXT NOT NULL, quantity NUMERIC(18,4) NOT NULL CHECK(quantity>0),
+ sent_quantity NUMERIC(18,4) NOT NULL DEFAULT 0,
+ received_quantity NUMERIC(18,4) NOT NULL DEFAULT 0,
+ cancelled_quantity NUMERIC(18,4) NOT NULL DEFAULT 0,
+ cost_per_unit NUMERIC(18,4) NOT NULL DEFAULT 0, total_value NUMERIC(18,4) NOT NULL DEFAULT 0,
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+ CHECK(sent_quantity<=quantity AND received_quantity<=sent_quantity
+   AND cancelled_quantity<=sent_quantity-received_quantity),
+ UNIQUE(transfer_id,product_id), UNIQUE(id,store_id),
+ FOREIGN KEY(transfer_id,store_id) REFERENCES stock_transfers(id,store_id) ON DELETE RESTRICT,
+ FOREIGN KEY(product_id,store_id) REFERENCES products(id,store_id) ON DELETE RESTRICT,
+ FOREIGN KEY(unit_id) REFERENCES units(id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE RESTRICT
+);
+CREATE TABLE stock_transfer_events (
+ id TEXT PRIMARY KEY, transfer_id TEXT NOT NULL, store_id TEXT NOT NULL,
+ action TEXT NOT NULL CHECK(action IN ('CREATED','SENT','RECEIVED','CANCELLED')),
+ operation_id TEXT NOT NULL, device_id TEXT NOT NULL, created_by TEXT NOT NULL,
+ details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
+ UNIQUE(store_id,operation_id),
+ FOREIGN KEY(transfer_id,store_id) REFERENCES stock_transfers(id,store_id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE RESTRICT
+);
+```
+
+For existing offline databases, apply `SQLITE_MIGRATION_PHASE3_STOCK_TRANSFERS.sql` after warehouse and negative-stock migrations. The Flutter client must execute each transfer transition in one `BEGIN IMMEDIATE` transaction and synchronize the immutable transfer events and stock movement references. The server remains authoritative for permission, device credential, concurrency, valuation and journal posting.
 
 ## 8. customers و customer_ledgers و payments
 
