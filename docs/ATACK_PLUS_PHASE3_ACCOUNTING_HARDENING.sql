@@ -467,7 +467,7 @@ BEGIN
  ) ORDER BY ri.id),'[]'::JSONB)
  INTO v_audit_items FROM public.return_items ri WHERE ri.return_id=v_id;
  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
- SELECT p_store_id,v_user,'sales_returns',v_id,'CREATE',
+ SELECT p_store_id,v_user,'sales_returns',v_id,'POST',
    jsonb_build_object('id',sr.id,'store_id',sr.store_id,'return_number',sr.return_number,
      'original_invoice_id',sr.original_invoice_id,'reason',sr.reason,'refund_method',sr.refund_method,
      'total_amount',sr.total_amount,'applied_to_debt',v_applied,
@@ -525,7 +525,7 @@ BEGIN
  ) ORDER BY pri.id),'[]'::JSONB)
  INTO v_audit_items FROM public.purchase_return_items pri WHERE pri.return_id=v_id;
  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
- SELECT p_store_id,v_user,'purchase_returns',v_id,'CREATE',
+ SELECT p_store_id,v_user,'purchase_returns',v_id,'POST',
    jsonb_build_object('id',pr.id,'store_id',pr.store_id,'return_number',pr.return_number,
      'original_purchase_id',pr.original_purchase_id,'reason',pr.reason,'refund_method',pr.refund_method,
      'total_amount',pr.total_amount,'applied_to_debt',COALESCE(v_applied,0),
