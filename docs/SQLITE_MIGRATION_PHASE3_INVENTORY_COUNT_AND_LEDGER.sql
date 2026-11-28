@@ -140,6 +140,10 @@ WHEN NEW.counted_quantity IS NOT NULL AND NEW.counted_quantity<>NEW.system_quant
  AND (NEW.reason IS NULL OR length(trim(NEW.reason))=0)
 BEGIN SELECT RAISE(ABORT,'Inventory count discrepancy requires a reason'); END;
 
+CREATE TRIGGER trg_stock_count_item_identity
+BEFORE UPDATE OF id,session_id,store_id,product_id,unit_id,system_quantity,reserved_quantity ON stock_count_items
+BEGIN SELECT RAISE(ABORT,'Inventory count item identity and snapshot are immutable'); END;
+
 CREATE TRIGGER trg_stock_count_item_edit_state
 BEFORE UPDATE ON stock_count_items
 WHEN (SELECT status FROM stock_count_sessions WHERE id=OLD.session_id AND store_id=OLD.store_id)<>'COUNTING'
@@ -154,6 +158,17 @@ WHEN (SELECT status FROM stock_count_sessions WHERE id=OLD.session_id AND store_
 )
 BEGIN SELECT RAISE(ABORT,'Submitted or approved inventory count items are immutable'); END;
 
+CREATE TRIGGER trg_stock_ledger_baseline_immutable_update
+BEFORE UPDATE ON stock_ledger_baselines
+BEGIN SELECT RAISE(ABORT,'Stock ledger opening baseline is immutable'); END;
+CREATE TRIGGER trg_stock_ledger_baseline_immutable_delete
+BEFORE DELETE ON stock_ledger_baselines
+BEGIN SELECT RAISE(ABORT,'Stock ledger opening baseline is immutable'); END;
+
+CREATE TRIGGER trg_stock_count_session_identity
+BEFORE UPDATE OF id,store_id,location_id,count_number,count_mode,reason,snapshot_at,
+  snapshot_sequence,created_by,device_id,operation_id ON stock_count_sessions
+BEGIN SELECT RAISE(ABORT,'Inventory count identity and snapshot are immutable'); END;
 CREATE TRIGGER trg_stock_count_session_transition
 BEFORE UPDATE OF status ON stock_count_sessions
 WHEN NOT (
@@ -183,6 +198,7 @@ WHEN NEW.status='APPROVED' AND (
               ON m.reference_id=a.id AND m.reference_type='adjustment'
              WHERE a.id=i.approved_adjustment_id AND a.store_id=i.store_id
                AND a.product_id=i.product_id AND a.location_id=OLD.location_id
+               AND m.store_id=a.store_id AND m.product_id=a.product_id
                AND a.quantity=ABS(i.counted_quantity-i.system_quantity)
                AND a.adjustment_type=CASE WHEN i.counted_quantity>i.system_quantity
                                          THEN 'INCREASE' ELSE 'DECREASE' END
@@ -204,6 +220,9 @@ WHEN OLD.status IN ('APPROVED','CANCELLED')
 BEGIN SELECT RAISE(ABORT,'Approved or cancelled inventory count is immutable'); END;
 CREATE TRIGGER trg_stock_count_session_no_delete
 BEFORE DELETE ON stock_count_sessions
+BEGIN SELECT RAISE(ABORT,'Inventory count history cannot be deleted'); END;
+CREATE TRIGGER trg_stock_count_item_no_delete
+BEFORE DELETE ON stock_count_items
 BEGIN SELECT RAISE(ABORT,'Inventory count history cannot be deleted'); END;
 CREATE TRIGGER trg_stock_count_item_no_delete
 BEFORE DELETE ON stock_count_items
