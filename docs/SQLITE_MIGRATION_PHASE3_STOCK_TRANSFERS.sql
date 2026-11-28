@@ -164,6 +164,7 @@ CREATE TABLE stock_transfers (
  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
  CHECK(source_location_id<>destination_location_id),
  UNIQUE(store_id,transfer_number),
+ UNIQUE(store_id,operation_id),
  UNIQUE(id,store_id),
  FOREIGN KEY(store_id) REFERENCES stores(id) ON DELETE RESTRICT,
  FOREIGN KEY(source_location_id,store_id) REFERENCES locations(id,store_id) ON DELETE RESTRICT,
