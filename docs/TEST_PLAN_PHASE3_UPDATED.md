@@ -709,6 +709,39 @@ Scope note: the database/RPC/RLS role correction is verified in CI, but this rep
 
 **CI evidence:** SQL Migration Smoke Test [run 46163835087](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46163835087) PASS and Supabase Auth Integration [run 46163835092](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46163835092) PASS on commit `7cbe59596c1a6d7da54857eae8ae9bfe7af4a4ac`. The SQL workflow applied the transfer migration, passed the lifecycle and concurrent-send tests, passed owner-only Pull visibility checks, and passed the SQLite existing-database migration regression.
 
+
+## Stage 3 / Part D — D-021 auditable inventory count sessions
+
+| Test | File / migration | Required result |
+|---|---|---|
+| Full warehouse count | `docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql` | Snapshot every active product in one active store-owned warehouse, including zero-balance products |
+| Partial product count | `tests/phase3-inventory-count-and-ledger-regression.sql` | Snapshot only the selected active products; reject duplicate, inactive or cross-store product references |
+| Snapshot evidence | `stock_count_sessions`, `stock_count_items` | Preserve snapshot quantity, reserved quantity, warehouse, unit, snapshot cursor, creator, device and timestamp |
+| Count entry | `record_inventory_count` RPC | Counted quantity is non-negative; discrepancy requires a reason; count entries are editable only while COUNTING |
+| Submission | `submit_inventory_count_session` RPC | Every item must be counted; every shortage/surplus must have a reason |
+| Approval | `approve_inventory_count_session` RPC | Requires `inventory.adjust`; rechecks snapshot against current stock and post-snapshot movement cursor; creates one independent stock adjustment per discrepancy |
+| Accounting and audit | `tests/phase3-inventory-count-and-ledger-regression.sql` | Every applied adjustment creates a stock movement and balanced journal; session/item/event evidence enters Change Log and audit |
+| Immutability | `guard_inventory_count_mutation()` | Approved/cancelled sessions and count events cannot be edited or physically deleted; correction requires a new adjustment/count |
+| Stale snapshot | `tests/phase3-inventory-count-and-ledger-regression.sql` | Any unrelated movement after snapshot rejects approval with a serialization conflict; no stock overwrite |
+| Owner/Seller isolation | D3.2 Pull allowlist and count regression | Owner with `inventory.adjust` can Pull count sessions/items/events; seller cannot read or create count sessions |
+| Existing SQLite database | `docs/SQLITE_MIGRATION_PHASE3_INVENTORY_COUNT_AND_LEDGER.sql` | Preserve existing stock and movement rows; enforce local count state transitions, reason, immutable approval and Change Log writes |
+
+## Stage 3 / Part E — stock ledger, valuation and accounting reconciliation
+
+| Test | File / migration | Required result |
+|---|---|---|
+| Ledger baseline | `docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql` | Capture current per-product/per-warehouse stock quantities and values plus store-level inventory/transit GL baseline under write locks |
+| Movement sequence | `stock_movements.ledger_sequence` | Every existing and future movement has a unique monotonic ledger sequence; count snapshot boundaries are not timestamp-dependent |
+| Quantity reconciliation | `reconcile_stock_ledger(UUID)` | Current warehouse quantity equals baseline plus signed post-baseline movements for IN/OUT, returns, adjustments and transfers |
+| Valuation reconciliation | `reconcile_stock_ledger(UUID)` | Inventory value, purchase goods-in-transit and transfer goods-in-transit deltas reconcile to GL accounts 1200/1210 |
+| Adjustment classification | `tests/phase3-inventory-count-and-ledger-regression.sql` | An adjustment movement without a matching same-store adjustment source is reported as unclassified and prevents a balanced result |
+| Concurrency and idempotency | Existing stock adjustment and transfer concurrency suites plus count approval row locks | Competing stock writes serialize; duplicate operation replay cannot duplicate count approval, movements or journals |
+| Offline SQLite ledger | `v_stock_ledger_reconciliation` and `tests/sqlite-stage3-warehouse-migration-regression.py` | Existing-database migration preserves the opening baseline; local count adjustment, stock movement and balance commit atomically and reconcile |
+
+**Acceptance boundary:** PostgreSQL RPC/RLS/ledger behavior and SQLite schema/transaction guards are covered by CI. Flutter count screens, secure-device token storage, restart recovery and real online/offline conflict resolution remain unverified because the repository contains no Flutter application source. Staging acceptance and production database migration are not part of CI.
+
+**CI status:** implementation and regression coverage have been added on `repair/verified-fixes`; mark these tests PASS only after the new SQL migration smoke workflow completes successfully.
+
 ## D3.2 — Delete Event Contract, Tombstone and Reliable Pull/ACK
 
 This section adds the integrated acceptance suite for the D3.2 server synchronization contract. It complements, and does not replace, the existing Stage 3 regression coverage.
