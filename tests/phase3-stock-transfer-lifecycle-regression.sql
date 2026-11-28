@@ -155,6 +155,50 @@ BEGIN
     RAISE EXCEPTION 'Transfer event audit trail is missing';
   END IF;
 
+  -- Direct PostgREST DML cannot bypass the trusted transfer RPC contract.
+  IF has_table_privilege('authenticated','public.stock_transfers','INSERT')
+     OR has_table_privilege('authenticated','public.stock_transfers','UPDATE')
+     OR has_table_privilege('authenticated','public.stock_transfer_items','INSERT')
+     OR has_table_privilege('authenticated','public.stock_transfer_events','DELETE') THEN
+    RAISE EXCEPTION 'Authenticated role retains direct transfer DML privileges';
+  END IF;
+
+  -- A draft can be cancelled without inventory or accounting effects.
+  v_result:=public.create_stock_transfer(v_store,'a3000000-0000-4000-8000-000000000194',
+    jsonb_build_object('id','a3000000-0000-4000-8000-000000000195',
+      'source_location_id',v_source,'destination_location_id',v_destination,'reason','draft cancellation',
+      'device_id',v_device,'device_token',v_token,
+      'items',jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1,'unit_id','pcs'))));
+  v_item:= (SELECT id FROM public.stock_transfer_items WHERE transfer_id='a3000000-0000-4000-8000-000000000195');
+  v_result:=public.cancel_stock_transfer(v_store,'a3000000-0000-4000-8000-000000000196',
+    jsonb_build_object('transfer_id','a3000000-0000-4000-8000-000000000195',
+      'device_id',v_device,'device_token',v_token));
+  IF v_result->>'status'<>'CANCELLED'
+     OR EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id='a3000000-0000-4000-8000-000000000195')
+     OR EXISTS(SELECT 1 FROM public.journal_entries je JOIN public.stock_transfer_events e ON e.id=je.source_id
+                WHERE e.transfer_id='a3000000-0000-4000-8000-000000000195') THEN
+    RAISE EXCEPTION 'Draft cancellation changed inventory or accounting';
+  END IF;
+
+  -- Sending more than unreserved stock is rejected and rolls back the complete send.
+  v_result:=public.create_stock_transfer(v_store,'a3000000-0000-4000-8000-000000000197',
+    jsonb_build_object('id','a3000000-0000-4000-8000-000000000198',
+      'source_location_id',v_source,'destination_location_id',v_destination,'reason','excess send rejection',
+      'device_id',v_device,'device_token',v_token,
+      'items',jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',9,'unit_id','pcs'))));
+  v_rejected:=FALSE;
+  BEGIN
+    PERFORM public.send_stock_transfer(v_store,'a3000000-0000-4000-8000-000000000199',
+      jsonb_build_object('transfer_id','a3000000-0000-4000-8000-000000000198',
+        'device_id',v_device,'device_token',v_token));
+  EXCEPTION WHEN check_violation THEN v_rejected:=TRUE;
+  END;
+  IF NOT v_rejected
+     OR (SELECT status FROM public.stock_transfers WHERE id='a3000000-0000-4000-8000-000000000198')<>'DRAFT'
+     OR EXISTS(SELECT 1 FROM public.stock_movements WHERE reference_id='a3000000-0000-4000-8000-000000000198') THEN
+    RAISE EXCEPTION 'Over-available send was not rejected atomically';
+  END IF;
+
   -- Seller must not create or manage transfers.
   INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
   VALUES(v_seller,v_seller_auth,v_store,'stage3_transfer_seller','Transfer Seller',TRUE);
