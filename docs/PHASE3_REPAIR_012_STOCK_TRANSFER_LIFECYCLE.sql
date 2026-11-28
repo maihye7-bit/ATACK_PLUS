@@ -171,6 +171,79 @@ CREATE TRIGGER trg_guard_transfer_warehouse_deactivation
 BEFORE UPDATE OF is_active ON public.locations
 FOR EACH ROW EXECUTE FUNCTION public.guard_transfer_warehouse_deactivation();
 
+-- Guard immutable transfer identity, legal lifecycle transitions and append-only history.
+CREATE OR REPLACE FUNCTION public.guard_stock_transfer_mutation()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $guard_transfer_mutation$
+DECLARE v_status TEXT;
+BEGIN
+  IF TG_OP='DELETE' THEN
+    RAISE EXCEPTION 'Stock transfer business history cannot be physically deleted' USING ERRCODE='23514';
+  END IF;
+  IF TG_TABLE_NAME='stock_transfer_events' THEN
+    RAISE EXCEPTION 'Stock transfer events are immutable' USING ERRCODE='23514';
+  ELSIF TG_TABLE_NAME='stock_transfers' THEN
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.store_id IS DISTINCT FROM OLD.store_id
+       OR NEW.transfer_number IS DISTINCT FROM OLD.transfer_number
+       OR NEW.source_location_id IS DISTINCT FROM OLD.source_location_id
+       OR NEW.destination_location_id IS DISTINCT FROM OLD.destination_location_id
+       OR NEW.reason IS DISTINCT FROM OLD.reason OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.device_id IS DISTINCT FROM OLD.device_id OR NEW.operation_id IS DISTINCT FROM OLD.operation_id THEN
+      RAISE EXCEPTION 'Transfer identity and source/destination are immutable after creation' USING ERRCODE='23514';
+    END IF;
+    IF NOT (
+      (OLD.status='DRAFT' AND NEW.status IN ('IN_TRANSIT','CANCELLED'))
+      OR (OLD.status='IN_TRANSIT' AND NEW.status IN ('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))
+      OR (OLD.status='PARTIALLY_RECEIVED' AND NEW.status IN ('PARTIALLY_RECEIVED','RECEIVED','CANCELLED'))
+      OR OLD.status=NEW.status
+    ) THEN
+      RAISE EXCEPTION 'Invalid stock transfer state transition % -> %',OLD.status,NEW.status USING ERRCODE='23514';
+    END IF;
+  ELSIF TG_TABLE_NAME='stock_transfer_items' THEN
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.transfer_id IS DISTINCT FROM OLD.transfer_id
+       OR NEW.store_id IS DISTINCT FROM OLD.store_id OR NEW.product_id IS DISTINCT FROM OLD.product_id
+       OR NEW.unit_id IS DISTINCT FROM OLD.unit_id OR NEW.quantity IS DISTINCT FROM OLD.quantity
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+      RAISE EXCEPTION 'Transfer item identity and requested quantity are immutable' USING ERRCODE='23514';
+    END IF;
+    SELECT status INTO v_status FROM public.stock_transfers
+     WHERE id=OLD.transfer_id AND store_id=OLD.store_id;
+    IF NEW.sent_quantity IS DISTINCT FROM OLD.sent_quantity AND v_status<>'DRAFT' THEN
+      RAISE EXCEPTION 'Sent quantity can only be fixed while sending a draft transfer' USING ERRCODE='23514';
+    END IF;
+    IF (NEW.received_quantity IS DISTINCT FROM OLD.received_quantity)
+       AND v_status NOT IN ('IN_TRANSIT','PARTIALLY_RECEIVED') THEN
+      RAISE EXCEPTION 'Receipt quantity can change only while transfer is in transit' USING ERRCODE='23514';
+    END IF;
+    IF (NEW.cancelled_quantity IS DISTINCT FROM OLD.cancelled_quantity)
+       AND v_status NOT IN ('IN_TRANSIT','PARTIALLY_RECEIVED') THEN
+      RAISE EXCEPTION 'Cancelled quantity can change only while transfer is in transit' USING ERRCODE='23514';
+    END IF;
+    IF NEW.sent_quantity<OLD.sent_quantity OR NEW.received_quantity<OLD.received_quantity
+       OR NEW.cancelled_quantity<OLD.cancelled_quantity
+       OR NEW.sent_quantity>NEW.quantity OR NEW.received_quantity>NEW.sent_quantity
+       OR NEW.cancelled_quantity>NEW.sent_quantity-NEW.received_quantity THEN
+      RAISE EXCEPTION 'Transfer quantities must be monotonic and within sent quantity' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$guard_transfer_mutation$;
+CREATE TRIGGER trg_guard_stock_transfers_update BEFORE UPDATE ON public.stock_transfers
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+CREATE TRIGGER trg_guard_stock_transfers_delete BEFORE DELETE ON public.stock_transfers
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+CREATE TRIGGER trg_guard_stock_transfer_items_update BEFORE UPDATE ON public.stock_transfer_items
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+CREATE TRIGGER trg_guard_stock_transfer_items_delete BEFORE DELETE ON public.stock_transfer_items
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+CREATE TRIGGER trg_guard_stock_transfer_events_update BEFORE UPDATE ON public.stock_transfer_events
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+CREATE TRIGGER trg_guard_stock_transfer_events_delete BEFORE DELETE ON public.stock_transfer_events
+  FOR EACH ROW EXECUTE FUNCTION public.guard_stock_transfer_mutation();
+REVOKE ALL ON FUNCTION public.guard_stock_transfer_mutation() FROM PUBLIC,anon,authenticated;
+
 CREATE OR REPLACE FUNCTION public._assert_transfer_device(p_store_id UUID,p_payload JSONB)
 RETURNS UUID LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
