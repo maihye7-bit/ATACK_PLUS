@@ -17,6 +17,14 @@ DECLARE
   v_entity_id UUID;
   v_action TEXT;
 BEGIN
+  -- The return RPC wrappers emit one complete CREATE snapshot after all
+  -- source lines and debt/credit allocations are persisted. Suppress only
+  -- their intermediate header writes; ordinary later mutations remain audited.
+  IF TG_TABLE_NAME IN ('sales_returns','purchase_returns')
+     AND current_setting('app.return_rpc_audit_owned',TRUE)='true' THEN
+    IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
+  END IF;
+
   v_row := CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;
   v_entity_id := NULLIF(v_row->>'id','')::UUID;
 
