@@ -508,28 +508,33 @@ deployment or change the acceptance gates above.
 
 ### 17.3 Current next step
 
-Stage 6's limited server-side metadata conflict resolver, SQL/Auth regression,
-concurrency retry test and SQLite schema migration test are verified on
-`repair/verified-fixes`. G6 remains partial because no production conflict
-producer/ingestion path or dedicated inventory/financial conflict-resolution
-workflows are evidenced, and Flutter/staging acceptance is deferred. After
-the user's approval, continue with Stage 7 — RLS, grants, function hardening
-and audit — while keeping G6 explicitly open. Do not re-open completed Stages
-1–5, do not enable generic inventory/financial conflict overwrites, and do not
-apply migrations to persistent databases without separate approval.
+Stage 7 server-side R1–R7 security, pricing, RLS, function-grant and audit
+hardening is implemented and CI-verified on commit
+`90c530a007e33d0422e87d1df1e94f54daba995e`. The next formal phase is Stage 8
+— full regression and staging acceptance — subject to the user's approval.
+G6 remains partial because no production conflict producer/ingestion path or
+dedicated inventory/financial conflict-resolution workflows are evidenced;
+Flutter conflict UI/local-state integration remains deferred. Do not re-open
+completed Stages 1–7, do not enable generic inventory/financial conflict
+overwrites, and do not apply migrations to persistent databases without
+separate approval.
 
 
-## Stage 7 — First implementation slice (2026-11-29)
+## Stage 7 — Owner/seller security, pricing, function hardening and audit (2026-11-29)
 
-Approved scope: R1–R7 security, grants, function hardening and audit review. This commit implements the first verified-target slice for owner/seller privilege boundaries and price enforcement; it does not claim the entire Stage 7 gate is closed.
+<badge>Server-side implementation and CI verified</badge>
 
-- `docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql` adds server-only per-product seller discount ceilings and invoice-specific owner approvals. The policy tables are excluded from product sync payloads to avoid changing the existing offline SQLite product contract.
-- `set_product_seller_discount_limit` is owner-only. A seller's effective unit price (including line discount) is checked against the product's configured maximum discount inside a database trigger, including when invoked through the SECURITY DEFINER sale RPC.
-- An exceptional discount requires an owner approval bound to the exact future invoice, seller and product; the approval is audited. Seller self-approval and direct table writes are denied.
-- `product_units` sale and purchase price changes receive explicit before/after audit events. Product-level `default_sale_price` and `cost_price` remain covered by the existing product audit trigger.
-- `manage_store_user_role` can no longer grant or revoke the `owner` role; initial owner provisioning remains the only owner-role creation path.
-- Seller read access to customer payments and customer ledger rows is restricted to records created by that seller; payment allocations are visible only when attached to an invoice created by that seller. The owner retains store-wide visibility.
-- A scoped RPC exposes the seller's configured discount ceiling for a product without exposing the owner-only policy table.
-- sale_price_audit_snapshots stores immutable original list price, actual unit price, effective unit price, line discount, discount percentage, seller, invoice and invoice-line identity. It is mirrored into the append-only audit_logs; legacy rows without an original snapshot are not assigned a guessed historical list price.
-- CI includes a Stage 7 regression and reruns the complete security catalog after the new functions and tables are installed. SQL Migration Smoke Test passed on run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953196. Real Supabase Auth integration is still running on run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953217.
-- The first slice is not the complete Stage 7 gate: remaining table/sequence/function privilege matrix and broader audit coverage require follow-up review, and staging/client acceptance remains separate. No persistent database migration or merge is authorized.
+Approved scope R1–R7 is implemented on `repair/verified-fixes`. The server-side
+Stage 7 gate is verified; staging and client acceptance remain separate Stage 8 work.
+
+- **RLS and seller visibility:** owner retains store-wide visibility. Seller financial reads are bounded to the seller's own customer payments and ledger rows and allocations attached to the seller's invoices. Owner-only policy/evidence tables are protected by RLS; sellers can retrieve only their product discount ceiling through a scoped RPC.
+- **Price authority:** only the owner can set per-product seller discount ceilings. The server checks the effective unit price after line discounts in the invoice-item trigger, including calls through the SECURITY DEFINER sale RPC. A seller cannot modify the product's base sale price or purchase cost.
+- **Exceptional discounts:** owner approval is bound to the exact invoice, seller and product and expires after 15 minutes. Seller self-approval and direct table writes are denied.
+- **Price evidence:** immutable `sale_price_audit_snapshots` records original list price at sale time, actual and effective unit prices, line discount, discount percentage, invoice/item identity and seller. The owner can review it; seller reads are denied. Each snapshot is also written to the append-only central audit log in the same transaction.
+- **Legacy boundary:** historical list prices are not reconstructed from today's product price. Existing invoice lines without a snapshot are not given an invented historical price; seller repricing of such legacy lines fails closed.
+- **Product price audit:** changes to `product_units.sale_price` and `purchase_price` receive before/after audit events. Product-level `default_sale_price` and `cost_price` remain covered by the existing product audit trigger.
+- **Owner-role protection:** `manage_store_user_role` blocks owner-role delegation; the owner-created user profile path cannot create a second owner. First-store provisioning remains the initial owner creation path.
+- **Function and schema hardening:** SECURITY DEFINER functions have trusted ownership and fixed search paths. PUBLIC/anon execution is revoked across public/extension functions; extension functions remain available to authenticated/service_role only. Internal trigger functions are not directly executable. Untrusted roles cannot CREATE in public/extensions; default function ACLs deny PUBLIC execution.
+- **Privilege inventory:** final CI catalog found all 65 public tables have RLS; anon has no public table reads or writes; authenticated has no direct table DML grants; public sequences have no anon/authenticated privileges; no PUBLIC/anon function execution remains.
+- **CI evidence:** SQL Migration Smoke Test [46259953196](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953196) and Supabase Auth Integration [46259953217](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953217) passed on commit `90c530a007e33d0422e87d1df1e94f54daba995e`. The real Auth/PostgREST workflow also reran the D3.2 synchronization integration successfully.
+- **Deployment boundary:** tests ran on disposable PostgreSQL/Supabase/SQLite environments only. No persistent local, staging or production database was migrated; no merge to `main` occurred. Flutter UI and owner/seller price-management screens remain deferred.
