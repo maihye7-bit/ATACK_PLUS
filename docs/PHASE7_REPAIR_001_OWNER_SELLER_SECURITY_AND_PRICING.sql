@@ -314,6 +314,7 @@ BEGIN
     v_discount_percent:=NULL;
   END IF;
   v_new_json:=jsonb_build_object(
+    'invoice_id',NEW.invoice_id,'invoice_item_id',NEW.id,
     'list_unit_price',v_list_price,'actual_unit_price',NEW.unit_price,
     'line_discount_amount',COALESCE(NEW.discount_amount,0),
     'effective_unit_price',v_effective_price,'discount_percent',v_discount_percent,
