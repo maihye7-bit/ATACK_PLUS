@@ -9,7 +9,10 @@ BEGIN
      OR has_table_privilege('authenticated','public.product_seller_discount_limits','DELETE')
      OR has_table_privilege('authenticated','public.sale_discount_approvals','INSERT')
      OR has_table_privilege('authenticated','public.sale_discount_approvals','UPDATE')
-     OR has_table_privilege('authenticated','public.sale_discount_approvals','DELETE') THEN
+     OR has_table_privilege('authenticated','public.sale_discount_approvals','DELETE')
+     OR has_table_privilege('authenticated','public.sale_price_audit_snapshots','INSERT')
+     OR has_table_privilege('authenticated','public.sale_price_audit_snapshots','UPDATE')
+     OR has_table_privilege('authenticated','public.sale_price_audit_snapshots','DELETE') THEN
     RAISE EXCEPTION 'Authenticated clients have direct write access to server-only discount policy tables';
   END IF;
 END
@@ -32,7 +35,11 @@ BEGIN
      OR has_function_privilege('authenticated',
        'public.enforce_seller_sale_discount()','EXECUTE')
      OR has_function_privilege('authenticated',
-       'public.audit_product_unit_price_change()','EXECUTE') THEN
+       'public.audit_product_unit_price_change()','EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.capture_sale_price_audit_snapshot()','EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.reject_sale_price_snapshot_mutation()','EXECUTE') THEN
     RAISE EXCEPTION 'Stage 7 function execute privileges are broader than intended';
   END IF;
   IF has_schema_privilege('anon','public','CREATE')
@@ -304,5 +311,60 @@ BEGIN
   END IF;
 END
 $approval_audit$;
+
+-- Seller cannot read price audit evidence; the owner can see the exact list
+-- price, actual price, discount and seller recorded at transaction time.
+SELECT set_config('request.jwt.claim.sub','20300000-0000-4000-8000-000000000001',TRUE);
+DO $seller_price_snapshot_hidden$
+BEGIN
+  IF (SELECT count(*) FROM public.sale_price_audit_snapshots
+       WHERE invoice_id='80300000-0000-4000-8000-000000000001')<>0 THEN
+    RAISE EXCEPTION 'Seller can read owner-only sale price audit snapshots';
+  END IF;
+END
+$seller_price_snapshot_hidden$;
+
+SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',TRUE);
+DO $owner_price_snapshot_visible$
+DECLARE v_row RECORD;
+BEGIN
+  SELECT list_unit_price,actual_unit_price,effective_unit_price,
+         line_discount_amount,discount_percent,seller_user_id
+    INTO v_row
+    FROM public.sale_price_audit_snapshots
+   WHERE invoice_id='80300000-0000-4000-8000-000000000001'
+     AND event_type='CREATE';
+  IF NOT FOUND OR v_row.list_unit_price IS DISTINCT FROM 100::NUMERIC
+     OR v_row.actual_unit_price IS DISTINCT FROM 80::NUMERIC
+     OR v_row.effective_unit_price IS DISTINCT FROM 80::NUMERIC
+     OR v_row.line_discount_amount IS DISTINCT FROM 0::NUMERIC
+     OR v_row.discount_percent IS DISTINCT FROM 20::NUMERIC
+     OR v_row.seller_user_id IS DISTINCT FROM '99300000-0000-4000-8000-000000000001'::UUID THEN
+    RAISE EXCEPTION 'Owner price audit snapshot does not preserve list/actual/discount/seller details';
+  END IF;
+END
+$owner_price_snapshot_visible$;
+
+-- Even the database owner cannot rewrite or delete the append-only snapshot.
+RESET ROLE;
+DO $snapshot_immutability$
+DECLARE v_denied BOOLEAN;
+BEGIN
+  v_denied:=FALSE;
+  BEGIN
+    UPDATE public.sale_price_audit_snapshots SET actual_unit_price=1
+     WHERE invoice_id='80300000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Sale price audit snapshot UPDATE was not blocked'; END IF;
+  v_denied:=FALSE;
+  BEGIN
+    DELETE FROM public.sale_price_audit_snapshots
+     WHERE invoice_id='80300000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Sale price audit snapshot DELETE was not blocked'; END IF;
+END
+$snapshot_immutability$;
 
 ROLLBACK;
