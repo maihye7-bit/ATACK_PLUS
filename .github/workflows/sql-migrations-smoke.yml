@@ -174,14 +174,6 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-push-regression.sql"
-      - name: Run Stage 6 safe conflict resolution regression
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase6-safe-conflict-resolution-regression.sql"
-      - name: Run Stage 6 concurrent conflict resolution regression
-        env:
-          PGPASSWORD: postgres
-        run: bash tests/phase6-conflict-resolution-concurrency.sh
       - name: Run authenticated Push and Outbox regression
         env:
           PGPASSWORD: postgres
@@ -254,6 +246,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-rbac-role-matrix-regression.sql"
+      # Stage 6 tests need the final owner/seller identity fixtures above.
+      - name: Run Stage 6 safe conflict resolution regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase6-safe-conflict-resolution-regression.sql"
+      - name: Run Stage 6 concurrent conflict resolution regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase6-conflict-resolution-concurrency.sh
       - name: Run offline SQLite owner/seller role migration regression
         run: python tests/sqlite-owner-seller-role-regression.py
 
