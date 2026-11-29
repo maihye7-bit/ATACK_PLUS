@@ -791,3 +791,25 @@ When the Flutter client is added, it must:
 - The Auth Pull failure preceding this run was traced to Migration 008 recreating the page function with an outdated table allowlist after Migration 007. Migration 008 now preserves the inventory count, transfer and location table entries; the final runtime function is validated by the Auth smoke test.
 - This closes the CI evidence gap for the server-side count RPC authorization and Pull path. It does not close Stage 3/G3: Flutter client behavior, local atomic apply/ACK, secure token storage, restart recovery, real online/offline replay and staging acceptance remain open.
 - CI used disposable/local test databases only. No persistent database migration and no merge to `main` occurred.
+
+---
+
+## Stage 4 — Device lifecycle and cursor integrity
+
+| Test | Migration / test | Required result |
+|---|---|---|
+| Existing-state preflight | `docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql` | Invalid, cross-store or orphaned device references fail before constraints are installed; ambiguous legacy cursor values fail for manual review |
+| Device credential ownership | `device_credentials` | Device, assigned user and registering actor must reference the same store through composite FKs |
+| Cursor identity | `sync_cursors.device_uuid` | Legacy TEXT device key is normalized to UUID and backed by a composite same-store FK to `devices(id,store_id)` |
+| Canonical checkpoint | `sync_cursors.last_pull_seq` | Non-negative BIGINT is authoritative; `cursor_value` is a trigger-maintained compatibility mirror and cannot diverge |
+| Delivery ownership | `sync_delivery_pages` | Delivery evidence is bound to the issuing device and same store; device deletion cannot orphan it |
+| Registration and approval | `register_sync_device` | Only an authenticated user with `sync.manage` can register/approve a device for an active user in the same store; raw token is returned once and only its hash is stored |
+| Revocation | `revoke_sync_device` | Revocation is audited and idempotent; revoked credentials cannot Pull, create Push/Outbox entries, apply pending Outbox work or ACK an issued page |
+| Rotation and replacement | `rotate_sync_device_credential` | Rotation invalidates the old token; revoked credentials cannot be reactivated; replacement receives a new device identity and independent cursor |
+| Telemetry separation | `devices.is_online` | An offline telemetry flag does not authorize or block sync; credential state is authoritative |
+| End-to-end lifecycle regression | `tests/phase4-device-lifecycle-cursor-regression.sql` | Invalid UUID, negative cursor, cross-store references, orphan deletion, revocation, replacement and audit assertions pass |
+| Real Auth/PostgREST regression | `tests/supabase-d32-sync-auth-smoke.sh` | Real owner/seller JWTs prove revoked-device Pull, Push creation, pending Outbox apply and ACK are denied |
+
+**CI status:** migration and SQL regression are wired into SQL Migration Smoke Test; migration and real-JWT lifecycle assertions are wired into Supabase Auth Integration. Mark PASS only after observing the workflow results on the current branch commit.
+
+**Acceptance boundary:** CI uses disposable/local test databases. No persistent local, staging or production database has been migrated. The repository still has no Flutter source, so secure device-token storage, client restart recovery and actual online/offline replay remain unverified.
