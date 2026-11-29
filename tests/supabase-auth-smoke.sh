@@ -45,6 +45,9 @@ CUSTOMER_PAYMENT_OPERATION="a5000000-0000-4000-8000-000000000008"
 OWNER_CUSTOMER_PAYMENT_ID="a5000000-0000-4000-8000-000000000014"
 SELLER_OWN_PAYMENT_ID="a5000000-0000-4000-8000-000000000018"
 SELLER_OWN_PAYMENT_OPERATION="a5000000-0000-4000-8000-000000000019"
+PRICE_INVOICE_ID="a9000000-0000-4000-8000-000000000001"
+PRICE_ITEM_ID="a9000000-0000-4000-8000-000000000002"
+PRICE_OPERATION_ID="a9000000-0000-4000-8000-000000000003"
 SYNC_DEVICE_A="a7000000-0000-4000-8000-000000000001"
 OUTBOX_CATEGORY_ID="a7000000-0000-4000-8000-000000000002"
 OUTBOX_IDEMPOTENCY_KEY="a7000000-0000-4000-8000-000000000003"
@@ -296,6 +299,49 @@ if [[ "$(jq -r '.success' <<<"${SALE_RESULT}")" != "true" ]]; then
   echo "Seller's permitted sale RPC did not succeed: ${SALE_RESULT}" >&2
   exit 1
 fi
+
+echo "Verifying owner-controlled seller discount ceiling and invoice-specific approval with real JWTs..."
+LIMIT_ARGS="$(jq -nc --arg product "${PRODUCT_A}" '{p_product_id:$product,p_max_discount_percent:10}')"
+LIMIT_RESULT="$(rpc_call "${OWNER_TOKEN}" "set_product_seller_discount_limit" "${LIMIT_ARGS}")"
+[[ "$(jq -r '.success' <<<"${LIMIT_RESULT}")" == "true" ]] || {
+  echo "Owner could not set product seller discount ceiling: ${LIMIT_RESULT}" >&2; exit 1;
+}
+expect_rpc_denied "seller changing product discount ceiling" "${SELLER_TOKEN}" "set_product_seller_discount_limit" \
+  "$(jq -nc --arg product "${PRODUCT_A}" '{p_product_id:$product,p_max_discount_percent:50}')"
+OWNER_LIMITS="$(curl --fail-with-body --silent --show-error \
+  "${API_URL}/rest/v1/product_seller_discount_limits?product_id=eq.${PRODUCT_A}&select=max_discount_percent" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${OWNER_TOKEN}")"
+SELLER_LIMITS="$(curl --fail-with-body --silent --show-error \
+  "${API_URL}/rest/v1/product_seller_discount_limits?product_id=eq.${PRODUCT_A}&select=max_discount_percent" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${SELLER_TOKEN}")"
+[[ "$(jq 'length' <<<"${OWNER_LIMITS}")" -eq 1 \
+   && "$(jq -r '.[0].max_discount_percent|tonumber' <<<"${OWNER_LIMITS}")" == "10" ]] || {
+  echo "Owner cannot read the configured discount ceiling: ${OWNER_LIMITS}" >&2; exit 1;
+}
+[[ "$(jq 'length' <<<"${SELLER_LIMITS}")" -eq 0 ]] || {
+  echo "Seller can read owner-only discount policy rows: ${SELLER_LIMITS}" >&2; exit 1;
+}
+
+PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
+  --arg product "${PRODUCT_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
+  '{id:$id,invoice_number:$number,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
+PRICE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${PRICE_OPERATION_ID}" \
+  --argjson payload "${PRICE_PAYLOAD}" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+expect_rpc_denied "seller sale discount above owner ceiling" "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}"
+expect_rpc_denied "seller self-approving exceptional discount" "${SELLER_TOKEN}" "approve_sale_discount" \
+  "$(jq -nc --arg invoice "${PRICE_INVOICE_ID}" --arg seller "${SELLER_USER}" --arg product "${PRODUCT_A}" \
+    '{p_invoice_id:$invoice,p_seller_user_id:$seller,p_product_id:$product,p_approved_max_discount_percent:20,p_reason:"Seller self approval attempt"}')"
+APPROVAL_ARGS="$(jq -nc --arg invoice "${PRICE_INVOICE_ID}" --arg seller "${SELLER_USER}" --arg product "${PRODUCT_A}" \
+  '{p_invoice_id:$invoice,p_seller_user_id:$seller,p_product_id:$product,p_approved_max_discount_percent:20,p_reason:"Owner approved one-time customer discount"}')"
+APPROVAL_RESULT="$(rpc_call "${OWNER_TOKEN}" "approve_sale_discount" "${APPROVAL_ARGS}")"
+[[ "$(jq -r '.success' <<<"${APPROVAL_RESULT}")" == "true" ]] || {
+  echo "Owner exceptional discount approval failed: ${APPROVAL_RESULT}" >&2; exit 1;
+}
+PRICE_RESULT="$(rpc_call "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}")"
+[[ "$(jq -r '.success' <<<"${PRICE_RESULT}")" == "true" ]] || {
+  echo "Owner-approved seller discount was rejected: ${PRICE_RESULT}" >&2; exit 1;
+}
+
 expect_rpc_denied "owner invoking a business RPC for another store" "${OWNER_TOKEN}" "process_sale_invoice" \
   "$(jq -nc --arg store "${STORE_B}" --arg op "b5000000-0000-4000-8000-000000000005" --argjson payload "${SALE_PAYLOAD}" \
     '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
