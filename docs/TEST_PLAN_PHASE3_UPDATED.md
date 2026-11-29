@@ -832,4 +832,20 @@ The Auth smoke test's revoked-device Push fixture uses `customers`, one of the f
 
 Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL Migration Smoke Test. The test deliberately writes a Change Log event inside a savepoint, rolls the write back, then verifies both that the event is absent and that the per-store transactional cursor counter returned to its prior committed value. This proves rollback does not leave a phantom event or consume a committed cursor.
 
-**Status:** implementation and CI wiring added; mark PASS only after observing the SQL workflow on the resulting branch commit. This remains server-side evidence only. The client-side rule — apply the complete page and persist its Delivery ID in one local transaction before ACK — remains deferred until Flutter source is available. No persistent database migration and no merge to `main` were performed.
+**Status: PASS for the server-side rollback/cursor atomicity regression.** SQL Migration Smoke Test [run 46250616852](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46250616852) passed on commit `fdc929a79206ee50c446afcbcc5e7f4f34c2a1a8`. This remains server-side evidence only. The client-side rule — apply the complete page and persist its Delivery ID in one local transaction before ACK — remains deferred until Flutter source is available. No persistent database migration and no merge to `main` were performed.
+
+
+## Stage 5 — immutable pending-page replay and Change Log source coverage (2026-11-29)
+
+**Finding and correction:** the prior Pull implementation recalculated the event page on every retry. A new event arriving while a page was still pending could therefore change the payload, page hash and delivery ID before ACK. This violated the intended stable-delivery retry contract.
+
+**Implementation:** `docs/PHASE5_REPAIR_001_STABLE_DELIVERY_REPLAY.sql` adds a server-side JSONB snapshot of each issued page. Pull now returns the same stored payload, delivery ID and hash while that page remains unacknowledged, regardless of later Change Log writes. A partial unique index enforces at most one pending page for a device/table/cursor/credential-version. The migration deliberately fails closed if legacy pending delivery rows exist; they must be drained or explicitly resolved before applying the migration.
+
+**Regression coverage:**
+- `tests/phase3-sync-delivery-ack-regression.sql` appends a later Change Log event between Pull and retry, proves the pending page identity/hash/content remain stable, ACKs it, then proves the later event is delivered on the next page.
+- `tests/phase5-change-log-atomicity-regression.sql` proves a rolled-back Change Log write leaves neither an event nor a committed cursor increment.
+- The same Stage 5 regression verifies every table in the final Pull allowlist has an enabled AFTER ROW Change Log trigger, and that each trigger-backed entity remains in the final Pull allowlist.
+
+**CI evidence:** SQL Migration Smoke Test [run 46250616852](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46250616852) and Supabase Auth Integration [run 46250616874](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46250616874) both completed successfully on commit `fdc929a79206ee50c446afcbcc5e7f4f34c2a1a8`. SQL CI includes the immutable replay, 499/500/501 boundaries, multi-page delivery, concurrency, Change Log rollback and complete Pull-trigger coverage. Auth CI applies the migration and exercises the real JWT/PostgREST synchronization path.
+
+**Acceptance boundary:** Stage 5 server-side migration, SQL regression and real Auth/PostgREST CI checks are verified. Flutter local transaction atomicity, durable Delivery ID persistence, failed-apply/no-ACK behavior, secure token storage, restart recovery, true offline replay and staging acceptance remain deferred. No persistent local/staging/production database was migrated and no merge to `main` was performed.
