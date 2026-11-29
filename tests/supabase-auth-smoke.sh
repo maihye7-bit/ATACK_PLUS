@@ -672,12 +672,12 @@ SELLER_LIMIT_RPC="$(rpc_call "${SELLER_TOKEN}" "get_seller_product_discount_limi
 }
 
 psql "$DB_URL" -v ON_ERROR_STOP=1 -v product_a="$PRODUCT_A" <<'SQL'
-INSERT INTO public.stock(product_id,store_id,location_id,quantity,reserved_quantity)
+INSERT INTO public.stock AS st(product_id,store_id,location_id,quantity,reserved_quantity)
 SELECT p.id,p.store_id,public.resolve_store_location_id(p.store_id,'main'),100,0
   FROM public.products p WHERE p.id=:'product_a'::uuid
 ON CONFLICT(product_id,location_id)
-DO UPDATE SET quantity=GREATEST(public.stock.quantity,100),
-              reserved_quantity=LEAST(public.stock.reserved_quantity,public.stock.quantity);
+DO UPDATE SET quantity=GREATEST(st.quantity,100),
+              reserved_quantity=LEAST(st.reserved_quantity,st.quantity);
 SQL
 
 PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
