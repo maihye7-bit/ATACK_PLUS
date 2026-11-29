@@ -16,8 +16,9 @@ cleanup() {
   "${PSQL[@]}" >/dev/null <<SQL || true
 DELETE FROM public.categories WHERE id='${RECORD}'::uuid AND store_id='${STORE}'::uuid;
 DELETE FROM public.change_log WHERE store_id='${STORE}'::uuid AND record_uuid='${RECORD}'::uuid;
-DELETE FROM public.audit_logs WHERE store_id='${STORE}'::uuid AND entity_type='sync_conflicts' AND entity_id='${CONFLICT}'::uuid;
 DELETE FROM public.sync_conflicts WHERE id='${CONFLICT}'::uuid;
+-- audit_logs is intentionally append-only; its single CI fixture event remains
+-- in the disposable database and is removed when the workflow database exits.
 SQL
   rm -f "${FIRST_LOG}" "${SECOND_LOG}"
 }
