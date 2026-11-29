@@ -331,8 +331,7 @@ BEGIN
          )
          AND v_final ? a.attname;
 
-      IF v_insert_cols IS NULL OR NOT (v_final ? 'name')
-         AND v_conflict.table_name IN ('categories','brands','products') THEN
+      IF v_insert_cols IS NULL OR NOT (v_final ? 'name') THEN
         RAISE EXCEPTION 'Insert resolution is missing required metadata fields';
       END IF;
 
