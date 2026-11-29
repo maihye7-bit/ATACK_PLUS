@@ -46,17 +46,52 @@ BEGIN
        OR has_schema_privilege('service_role','extensions','CREATE')) THEN
     RAISE EXCEPTION 'Untrusted API roles can CREATE objects in extensions schema';
   END IF;
-  IF EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM pg_default_acl d
     WHERE d.defaclrole='postgres'::regrole AND d.defaclnamespace=0
       AND d.defaclobjtype='f'
-      AND EXISTS(SELECT 1 FROM aclexplode(d.defaclacl) a
-        WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'Global default function ACL hardening was not recorded';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+    WHERE d.defaclrole='postgres'::regrole AND d.defaclnamespace=0
+      AND d.defaclobjtype='f'
+      AND a.grantee=0 AND a.privilege_type='EXECUTE'
   ) THEN
     RAISE EXCEPTION 'Postgres default function ACL still grants PUBLIC EXECUTE';
   END IF;
 END
 $stage7_function_acl$;
+
+DO $function_owner_inventory$
+DECLARE
+  r RECORD;
+  v_inventory TEXT;
+BEGIN
+  FOR r IN
+    SELECT p.oid,p.proname,pg_get_function_identity_arguments(p.oid) AS args,
+           pg_get_userbyid(p.proowner) AS owner_name
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname='public' AND p.prosecdef
+  LOOP
+    IF r.owner_name IN ('anon','authenticated','service_role','authenticator') THEN
+      RAISE EXCEPTION 'SECURITY DEFINER function public.%(%) has untrusted owner %',
+        r.proname,r.args,r.owner_name;
+    END IF;
+  END LOOP;
+  SELECT string_agg(format('%I(%s)',p.proname,
+      pg_get_function_identity_arguments(p.oid)),'; ' ORDER BY p.proname)
+    INTO v_inventory
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.prosecdef
+     AND (has_function_privilege('authenticated',p.oid,'EXECUTE')
+       OR has_function_privilege('service_role',p.oid,'EXECUTE'));
+  RAISE NOTICE 'SECURITY DEFINER RPC grant inventory (authenticated/service_role): %',
+    COALESCE(v_inventory,'<none>');
+END
+$function_owner_inventory$;
 
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
 VALUES ('99300000-0000-4000-8000-000000000001','20300000-0000-4000-8000-000000000001',
