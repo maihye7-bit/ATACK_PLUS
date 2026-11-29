@@ -516,6 +516,7 @@ BEGIN
       JOIN pg_extension e ON e.oid=d.refobjid
       JOIN pg_namespace n ON n.oid=p.pronamespace
      WHERE n.nspname IN ('public','extensions')
+       AND p.prokind IN ('f','w')
   LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated,service_role',r.signature);
   END LOOP;
