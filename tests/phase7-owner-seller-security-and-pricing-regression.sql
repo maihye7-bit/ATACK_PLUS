@@ -35,6 +35,15 @@ BEGIN
        'public.audit_product_unit_price_change()','EXECUTE') THEN
     RAISE EXCEPTION 'Stage 7 function execute privileges are broader than intended';
   END IF;
+  IF has_schema_privilege('anon','public','CREATE')
+     OR has_schema_privilege('authenticated','public','CREATE') THEN
+    RAISE EXCEPTION 'Untrusted API roles can CREATE objects in public schema';
+  END IF;
+  IF EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname='extensions')
+     AND (has_schema_privilege('anon','extensions','CREATE')
+       OR has_schema_privilege('authenticated','extensions','CREATE')) THEN
+    RAISE EXCEPTION 'Untrusted API roles can CREATE objects in extensions schema';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM pg_default_acl d
     WHERE d.defaclrole='postgres'::regrole AND d.defaclnamespace=0
