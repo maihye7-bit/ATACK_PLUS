@@ -36,12 +36,14 @@ BEGIN
     RAISE EXCEPTION 'Stage 7 function execute privileges are broader than intended';
   END IF;
   IF has_schema_privilege('anon','public','CREATE')
-     OR has_schema_privilege('authenticated','public','CREATE') THEN
+     OR has_schema_privilege('authenticated','public','CREATE')
+     OR has_schema_privilege('service_role','public','CREATE') THEN
     RAISE EXCEPTION 'Untrusted API roles can CREATE objects in public schema';
   END IF;
   IF EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname='extensions')
      AND (has_schema_privilege('anon','extensions','CREATE')
-       OR has_schema_privilege('authenticated','extensions','CREATE')) THEN
+       OR has_schema_privilege('authenticated','extensions','CREATE')
+       OR has_schema_privilege('service_role','extensions','CREATE')) THEN
     RAISE EXCEPTION 'Untrusted API roles can CREATE objects in extensions schema';
   END IF;
   IF EXISTS (
