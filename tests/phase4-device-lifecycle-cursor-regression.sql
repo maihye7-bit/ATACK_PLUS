@@ -192,9 +192,13 @@ DECLARE
   v_replacement_page JSONB;
 BEGIN
   v_page:=public.get_unsynced_records_page(v_store,v_device_id::TEXT,'stock_count_sessions',v_token);
-  IF COALESCE((v_page->>'event_count')::INTEGER,0)<>1
-     OR v_page->>'delivery_id' IS NULL THEN
-    RAISE EXCEPTION 'Active offline device could not Pull a page: %',v_page;
+  IF COALESCE((v_page->>'event_count')::INTEGER,0)<1
+     OR v_page->>'delivery_id' IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_page->'events') e
+        WHERE e->>'record_uuid'=v_record::TEXT
+     ) THEN
+    RAISE EXCEPTION 'Active offline device could not Pull the expected page: %',v_page;
   END IF;
   v_delivery:=(v_page->>'delivery_id')::UUID;
   PERFORM set_config('atack_test.stage4_delivery',v_delivery::TEXT,TRUE);
@@ -287,7 +291,11 @@ BEGIN
   v_replacement_page:=public.get_unsynced_records_page(
     v_store,v_replacement->>'device_id','stock_count_sessions',v_replacement->>'device_token'
   );
-  IF COALESCE((v_replacement_page->>'event_count')::INTEGER,0)<>1 THEN
+  IF COALESCE((v_replacement_page->>'event_count')::INTEGER,0)<1
+     OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_replacement_page->'events') e
+        WHERE e->>'record_uuid'=v_record::TEXT
+     ) THEN
     RAISE EXCEPTION 'Replacement device did not start an independent Pull stream: %',v_replacement_page;
   END IF;
   RAISE NOTICE 'PASS: revoked device denied Pull/Push/ACK and replacement starts a new independent stream';
