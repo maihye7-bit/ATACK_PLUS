@@ -109,6 +109,35 @@ $set_discount_limit$;
 REVOKE ALL ON FUNCTION public.set_product_seller_discount_limit(UUID,NUMERIC) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.set_product_seller_discount_limit(UUID,NUMERIC) TO authenticated;
 
+-- Sellers can read only the ceiling for a product they can already read in
+-- their own store; the policy table itself remains owner-select-only.
+CREATE OR REPLACE FUNCTION public.get_seller_product_discount_limit(p_product_id UUID)
+RETURNS NUMERIC(5,2)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $get_seller_discount_limit$
+DECLARE v_store_id UUID; v_cap NUMERIC(5,2);
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='42501'; END IF;
+  v_store_id:=public.current_user_store_id();
+  IF v_store_id IS NULL OR NOT public.has_store_permission(v_store_id,'products.read')
+     OR NOT EXISTS(SELECT 1 FROM public.users u
+       WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE) THEN
+    RAISE EXCEPTION 'Active store product access is required' USING ERRCODE='42501';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.products p WHERE p.id=p_product_id
+      AND p.store_id=v_store_id AND p.is_active=TRUE AND p.deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'Product not found in the current store' USING ERRCODE='42501';
+  END IF;
+  SELECT l.max_discount_percent INTO v_cap
+    FROM public.product_seller_discount_limits l
+   WHERE l.product_id=p_product_id AND l.store_id=v_store_id;
+  RETURN COALESCE(v_cap,0);
+END;
+$get_seller_discount_limit$;
+REVOKE ALL ON FUNCTION public.get_seller_product_discount_limit(UUID)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.get_seller_product_discount_limit(UUID) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.approve_sale_discount(
   p_invoice_id UUID,p_seller_user_id UUID,p_product_id UUID,
   p_approved_max_discount_percent NUMERIC,p_reason TEXT
