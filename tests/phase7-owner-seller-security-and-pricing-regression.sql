@@ -108,6 +108,23 @@ BEGIN
 END
 $function_owner_inventory$;
 
+DO $seller_financial_read_policy_catalog$
+DECLARE v_policy TEXT;
+BEGIN
+  FOREACH v_policy IN ARRAY ARRAY[
+    'rbac_owner_or_creator_customer_payments',
+    'rbac_owner_or_creator_customer_ledgers',
+    'rbac_owner_or_creator_payment_allocations'
+  ] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_policies
+      WHERE schemaname='public' AND policyname=v_policy
+        AND permissive='RESTRICTIVE' AND cmd='SELECT') THEN
+      RAISE EXCEPTION 'Missing owner-or-creator financial read policy %',v_policy;
+    END IF;
+  END LOOP;
+END
+$seller_financial_read_policy_catalog$;
+
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
 VALUES ('99300000-0000-4000-8000-000000000001','20300000-0000-4000-8000-000000000001',
  '10000000-0000-4000-8000-000000000001','stage7_discount_seller','Stage 7 Discount Seller',TRUE)
