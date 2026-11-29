@@ -267,6 +267,7 @@ DECLARE
   v_store_id UUID; v_seller_id UUID; v_invoice_type TEXT;
   v_list_price NUMERIC(18,4); v_effective_price NUMERIC(18,4);
   v_discount_percent NUMERIC(8,4); v_old_json JSONB; v_new_json JSONB;
+  v_snapshot_id UUID;
 BEGIN
   SELECT i.store_id,i.created_by,i.type
     INTO v_store_id,v_seller_id,v_invoice_type
@@ -329,6 +330,13 @@ BEGIN
     NEW.quantity,NEW.quantity_unit_id,v_list_price,NEW.unit_price,
     COALESCE(NEW.discount_amount,0),v_effective_price,v_discount_percent,
     v_old_json,v_new_json
+  ) RETURNING id INTO v_snapshot_id;
+
+  INSERT INTO public.audit_logs(
+    store_id,user_id,entity_type,entity_id,action,old_values_json,new_values_json
+  ) VALUES (
+    v_store_id,v_seller_id,'sale_price_audit_snapshots',v_snapshot_id,
+    CASE WHEN TG_OP='INSERT' THEN 'CREATE' ELSE 'UPDATE' END,v_old_json,v_new_json
   );
   RETURN NEW;
 END;
