@@ -824,3 +824,12 @@ When the Flutter client is added, it must:
 The Auth smoke test's revoked-device Push fixture uses `customers`, one of the five tables explicitly enabled by the generic Push contract; it does not broaden the production allowlist. Earlier failed Auth attempts were test-fixture mistakes (unsupported Push tables), corrected before these successful runs.
 
 **Acceptance boundary:** this is disposable/local CI evidence only. No persistent local, staging or production database was migrated. Flutter secure token storage, restart recovery, actual online/offline replay and device acceptance remain unverified because the repository has no Flutter source. Stage 4 server-side CI gate is satisfied; broader client/staging acceptance is not closed.
+
+
+---
+
+## Stage 5 — additional server-side atomicity regression (2026-11-29)
+
+Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL Migration Smoke Test. The test deliberately writes a Change Log event inside a savepoint, rolls the write back, then verifies both that the event is absent and that the per-store transactional cursor counter returned to its prior committed value. This proves rollback does not leave a phantom event or consume a committed cursor.
+
+**Status:** implementation and CI wiring added; mark PASS only after observing the SQL workflow on the resulting branch commit. This remains server-side evidence only. The client-side rule — apply the complete page and persist its Delivery ID in one local transaction before ACK — remains deferred until Flutter source is available. No persistent database migration and no merge to `main` were performed.
