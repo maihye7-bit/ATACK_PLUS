@@ -122,6 +122,7 @@ DECLARE
   v_device_id UUID := current_setting('atack_test.stage4_device')::UUID;
   v_device_uuid UUID;
   v_cursor BIGINT;
+  v_record UUID := 'a4400000-0000-4000-8000-000000000001';
   v_mirror TEXT;
   v_denied BOOLEAN;
   v_error TEXT;
@@ -171,6 +172,10 @@ BEGIN
     v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Cross-store cursor/device reference was accepted'; END IF;
+  PERFORM public.log_change(
+    v_store,'products',v_record,'INSERT',NULL,
+    jsonb_build_object('id',v_record,'store_id',v_store,'name','Stage 4 device lifecycle fixture')
+  );
   RAISE NOTICE 'PASS: canonical numeric cursor, legacy mirror, UUID parsing and same-store FK';
 END
 $cursor_integrity$;
@@ -191,11 +196,6 @@ DECLARE
   v_replacement JSONB;
   v_replacement_page JSONB;
 BEGIN
-  PERFORM public.log_change(
-    v_store,'products',v_record,'INSERT',NULL,
-    jsonb_build_object('id',v_record,'store_id',v_store,'name','Stage 4 device lifecycle fixture')
-  );
-
   v_page:=public.get_unsynced_records_page(v_store,v_device_id::TEXT,'products',v_token);
   IF COALESCE((v_page->>'event_count')::INTEGER,0)<>1
      OR v_page->>'delivery_id' IS NULL THEN
@@ -297,7 +297,7 @@ BEGIN
   END IF;
   RAISE NOTICE 'PASS: revoked device denied Pull/Push/ACK and replacement starts a new independent stream';
 END
-$register_device$;
+$device_sync$;
 RESET ROLE;
 
 -- The cursor FK prevents device deletion from silently orphaning per-device progress.
