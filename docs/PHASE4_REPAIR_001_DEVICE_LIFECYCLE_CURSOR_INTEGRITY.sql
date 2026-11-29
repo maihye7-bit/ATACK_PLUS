@@ -73,7 +73,7 @@ $preflight$;
 
 -- Composite unique keys are required as FK targets. UUID primary keys already
 -- guarantee uniqueness; these indexes make the store pairing enforceable.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_devices_id_store_stage4
+CREATE UNIQUE INDEX IF NOT EXISTS uq_devices_id_store_repair
     ON public.devices(id,store_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_id_store_stage4
     ON public.users(id,store_id);
