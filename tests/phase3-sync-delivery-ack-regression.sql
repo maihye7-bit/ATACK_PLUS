@@ -54,6 +54,23 @@ BEGIN
     SET last_pull_seq=EXCLUDED.last_pull_seq,cursor_value=EXCLUDED.cursor_value;
 
   SELECT COALESCE(MAX(sync_cursor),0) INTO v_base
+    FROM public.change_log WHERE store_id=v_store AND table_name='brands';
+  INSERT INTO public.sync_cursors(store_id,device_id,table_name,last_pull_seq,cursor_value)
+  VALUES(v_store,v_device,'brands',v_base,v_base::TEXT)
+  ON CONFLICT (store_id,device_id,table_name) DO UPDATE
+    SET last_pull_seq=EXCLUDED.last_pull_seq,cursor_value=EXCLUDED.cursor_value;
+
+  PERFORM public.log_change(
+      v_store, 'brands',
+      '99500000-0000-4000-8000-000000000051',
+      'INSERT', NULL,
+      jsonb_build_object(
+        'id','99500000-0000-4000-8000-000000000051',
+        'store_id',v_store,'name','D3.2 R3 stable replay original'
+      )
+  );
+
+  SELECT COALESCE(MAX(sync_cursor),0) INTO v_base
     FROM public.change_log WHERE store_id=v_store AND table_name='purchases';
   PERFORM set_config('atack_test.d32_r3_purchase_base',v_base::TEXT,TRUE);
   INSERT INTO public.sync_cursors(store_id,device_id,table_name,last_pull_seq,cursor_value)
@@ -88,6 +105,7 @@ DECLARE
   v_token TEXT := current_setting('atack_test.d32_r3_token_a');
   v_page JSONB;
   v_retry JSONB;
+  v_brand_page JSONB;
   v_delivery UUID;
   v_error TEXT;
   v_denied BOOLEAN;
@@ -127,6 +145,17 @@ BEGIN
     RAISE EXCEPTION 'Pull retry did not return the same delivery page';
   END IF;
 
+  -- Capture a short final page; a new Change Log event will be appended while
+  -- this page remains unacknowledged, and must not alter its replay snapshot.
+  v_brand_page := public.get_unsynced_records_page(v_store,v_device,'brands',v_token);
+  IF (v_brand_page->>'event_count')::INTEGER <> 1
+     OR (v_brand_page->'events'->0->>'record_uuid')::UUID
+          <> '99500000-0000-4000-8000-000000000051'::UUID THEN
+    RAISE EXCEPTION 'Initial stable-replay fixture page is invalid: %',v_brand_page;
+  END IF;
+  PERFORM set_config('atack_test.d32_r3_brand_delivery',v_brand_page->>'delivery_id',TRUE);
+  PERFORM set_config('atack_test.d32_r3_brand_hash',v_brand_page->>'page_hash',TRUE);
+
   -- A cursor/event without a server-issued delivery ID cannot be acknowledged.
   v_denied := FALSE;
   BEGIN
@@ -141,6 +170,61 @@ BEGIN
   RAISE NOTICE 'PASS: first page is recorded, replay-stable and cannot be ACKed with a fabricated ID';
 END
 $seller_page_delivery$;
+RESET ROLE;
+
+-- Append a later event after the server has issued the one-event page.
+DO $append_during_pending_delivery$
+BEGIN
+  PERFORM public.log_change(
+      '10000000-0000-4000-8000-000000000001',
+      'brands',
+      '99500000-0000-4000-8000-000000000052',
+      'INSERT', NULL,
+      jsonb_build_object(
+        'id','99500000-0000-4000-8000-000000000052',
+        'store_id','10000000-0000-4000-8000-000000000001',
+        'name','D3.2 R3 stable replay later event'
+      )
+  );
+END
+$append_during_pending_delivery$;
+
+SELECT set_config('request.jwt.claim.sub','20400000-0000-4000-8000-000000000032',TRUE);
+SET LOCAL ROLE authenticated;
+DO $stable_pending_replay$
+DECLARE
+  v_store UUID := '10000000-0000-4000-8000-000000000001';
+  v_device TEXT := current_setting('atack_test.d32_r3_device_a');
+  v_token TEXT := current_setting('atack_test.d32_r3_token_a');
+  v_page JSONB;
+  v_next JSONB;
+  v_delivery UUID := current_setting('atack_test.d32_r3_brand_delivery')::UUID;
+BEGIN
+  v_page := public.get_unsynced_records_page(v_store,v_device,'brands',v_token);
+  IF v_page->>'delivery_id' IS DISTINCT FROM v_delivery::TEXT
+     OR v_page->>'page_hash' IS DISTINCT FROM current_setting('atack_test.d32_r3_brand_hash')
+     OR (v_page->>'event_count')::INTEGER <> 1
+     OR (v_page->'events'->0->>'record_uuid')::UUID
+          <> '99500000-0000-4000-8000-000000000051'::UUID THEN
+    RAISE EXCEPTION 'Pending page changed after a later event was appended: %',v_page;
+  END IF;
+  IF NOT public.acknowledge_sync_cursor(v_store,v_device,'brands',v_delivery,v_token) THEN
+    RAISE EXCEPTION 'Stable replay page ACK failed';
+  END IF;
+
+  v_next := public.get_unsynced_records_page(v_store,v_device,'brands',v_token);
+  IF (v_next->>'event_count')::INTEGER <> 1
+     OR (v_next->'events'->0->>'record_uuid')::UUID
+          <> '99500000-0000-4000-8000-000000000052'::UUID THEN
+    RAISE EXCEPTION 'Event appended during pending delivery was not deferred to next page: %',v_next;
+  END IF;
+  IF NOT public.acknowledge_sync_cursor(
+      v_store,v_device,'brands',(v_next->>'delivery_id')::UUID,v_token) THEN
+    RAISE EXCEPTION 'Follow-up page ACK failed';
+  END IF;
+  RAISE NOTICE 'PASS: pending Pull replay is byte-stable across later Change Log writes; new event follows ACK';
+END
+$stable_pending_replay$;
 RESET ROLE;
 
 -- A different seller/device cannot acknowledge Seller A's page.
