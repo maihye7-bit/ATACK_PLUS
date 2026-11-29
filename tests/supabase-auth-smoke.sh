@@ -323,8 +323,8 @@ SELLER_LIMITS="$(curl --fail-with-body --silent --show-error \
 }
 
 PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
-  --arg product "${PRODUCT_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
-  '{id:$id,invoice_number:$number,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
+  --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
+  '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
 PRICE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${PRICE_OPERATION_ID}" \
   --argjson payload "${PRICE_PAYLOAD}" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
 expect_rpc_denied "seller sale discount above owner ceiling" "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}"
