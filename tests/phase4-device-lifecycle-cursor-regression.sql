@@ -39,6 +39,15 @@ BEGIN
      WHERE conrelid='public.device_credentials'::regclass
        AND conname='fk_device_credentials_user_store_stage4' AND contype='f'
   ) THEN RAISE EXCEPTION 'Device credentials lack the same-store user FK'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid='public.device_credentials'::regclass
+       AND conname='fk_device_credentials_device_store_stage4' AND contype='f'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid='public.device_credentials'::regclass
+       AND conname='fk_device_credentials_registrar_store_stage4' AND contype='f'
+  ) THEN RAISE EXCEPTION 'Device credentials lack same-store device/registrar FKs'; END IF;
 
   IF has_table_privilege('authenticated','public.devices','INSERT')
      OR has_table_privilege('authenticated','public.devices','UPDATE')
@@ -106,6 +115,19 @@ BEGIN
   END IF;
   PERFORM set_config('atack_test.stage4_device',v_device_id::TEXT,TRUE);
   PERFORM set_config('atack_test.stage4_token',v_token,TRUE);
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.register_sync_device(
+      'a4300000-0000-4000-8000-000000000002',
+      'Stage 4 Cross Store Device','PHONE'
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%active in this store%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Owner registered a device for a user in another store'; END IF;
 
 END
 $register_device$;
@@ -191,6 +213,9 @@ DECLARE
   v_replacement JSONB;
   v_replacement_page JSONB;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.devices WHERE id=v_device_id AND is_online=FALSE) THEN
+    RAISE EXCEPTION 'Test device must remain offline before Pull to prove is_online is not authorization';
+  END IF;
   v_page:=public.get_unsynced_records_page(v_store,v_device_id::TEXT,'stock_count_sessions',v_token);
   IF COALESCE((v_page->>'event_count')::INTEGER,0)<1
      OR v_page->>'delivery_id' IS NULL
@@ -215,7 +240,12 @@ BEGIN
   IF NOT public.revoke_sync_device(v_device_id) THEN
     RAISE EXCEPTION 'Owner could not revoke the device';
   END IF;
-  RAISE NOTICE 'PASS: owner-controlled registration, active credential and audited revocation';
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_logs
+     WHERE entity_type='device' AND entity_id=v_device_id AND action='UPDATE'
+       AND new_values_json->>'credential_state'='REVOKED'
+  ) THEN RAISE EXCEPTION 'Device revocation did not create the required audit event'; END IF;
+  RAISE NOTICE 'PASS: owner-controlled registration, same-store assignment, offline sync and audited revocation';
 
   -- Every authenticated sync entry point must reject the revoked device, including
   -- an ACK for a page issued before revocation and an Outbox row created before it.
