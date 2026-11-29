@@ -41,8 +41,7 @@ BEGIN
     'store_sync_counters','sync_outbox','sync_conflicts','tombstones','sync_log',
     'audit_logs','user_roles','users','roles','permissions','role_permissions','units','locations',
     -- Master records use the dedicated soft-delete RPC; REST DELETE is never allowed.
-    'categories','brands','products','customers','suppliers',
-    'product_seller_discount_limits','sale_discount_approvals'
+    'categories','brands','products','customers','suppliers'
   ] LOOP
     IF has_table_privilege('authenticated', format('public.%I',v_table), 'INSERT')
        OR has_table_privilege('authenticated', format('public.%I',v_table), 'UPDATE')
