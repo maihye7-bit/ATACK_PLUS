@@ -20,6 +20,10 @@ $policy_table_privileges$;
 
 DO $stage7_function_acl$
 BEGIN
+  IF position('Legacy sale line has no original price snapshot' IN
+      pg_get_functiondef('public.enforce_seller_sale_discount()'::regprocedure))=0 THEN
+    RAISE EXCEPTION 'Seller repricing of legacy lines without historical price evidence is not fail-closed';
+  END IF;
   IF NOT has_function_privilege('authenticated',
        'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
      OR NOT has_function_privilege('authenticated',
