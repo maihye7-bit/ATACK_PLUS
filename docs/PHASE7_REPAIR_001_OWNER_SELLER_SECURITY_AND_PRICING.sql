@@ -455,6 +455,49 @@ $manage_role$;
 REVOKE ALL ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) TO authenticated;
 
+-- Seller financial visibility is row-scoped, not merely store-scoped.
+-- Owners retain full store visibility; sellers see only payments/ledger rows
+-- they created and allocations attached to their own invoices.
+DROP POLICY IF EXISTS rbac_owner_or_creator_customer_payments ON public.customer_payments;
+CREATE POLICY rbac_owner_or_creator_customer_payments ON public.customer_payments
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (
+    public.has_store_permission(public.current_user_store_id(),'users.manage')
+    OR created_by=(SELECT u.id FROM public.users u
+       WHERE u.auth_user_id=auth.uid()
+         AND u.store_id=public.current_user_store_id()
+         AND u.is_active=TRUE)
+  );
+
+DROP POLICY IF EXISTS rbac_owner_or_creator_customer_ledgers ON public.customer_ledgers;
+CREATE POLICY rbac_owner_or_creator_customer_ledgers ON public.customer_ledgers
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (
+    public.has_store_permission(public.current_user_store_id(),'users.manage')
+    OR created_by=(SELECT u.id FROM public.users u
+       WHERE u.auth_user_id=auth.uid()
+         AND u.store_id=public.current_user_store_id()
+         AND u.is_active=TRUE)
+  );
+
+DROP POLICY IF EXISTS rbac_owner_or_creator_payment_allocations ON public.payment_allocations;
+CREATE POLICY rbac_owner_or_creator_payment_allocations ON public.payment_allocations
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.invoices i
+       WHERE i.id=payment_allocations.invoice_id
+         AND i.store_id=public.current_user_store_id()
+         AND (
+           public.has_store_permission(i.store_id,'users.manage')
+           OR i.created_by=(SELECT u.id FROM public.users u
+             WHERE u.auth_user_id=auth.uid()
+               AND u.store_id=i.store_id
+               AND u.is_active=TRUE)
+         )
+    )
+  );
+
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
