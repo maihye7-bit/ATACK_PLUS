@@ -151,7 +151,7 @@ BEGIN
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Seller changed the owner discount ceiling'; END IF;
   IF (SELECT count(*) FROM public.product_seller_discount_limits)<>0 THEN
-    RAISE EXCEPTION 'Seller can read another user's product discount policy';
+    RAISE EXCEPTION 'Seller can read another user''s product discount policy';
   END IF;
 
   -- The seller cannot directly alter either unit sale price or purchase cost.
