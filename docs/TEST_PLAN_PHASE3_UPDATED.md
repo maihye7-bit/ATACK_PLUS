@@ -849,3 +849,28 @@ Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL M
 **CI evidence:** SQL Migration Smoke Test [run 46250616852](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46250616852) and Supabase Auth Integration [run 46250616874](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46250616874) both completed successfully on commit `fdc929a79206ee50c446afcbcc5e7f4f34c2a1a8`. SQL CI includes the immutable replay, 499/500/501 boundaries, multi-page delivery, concurrency, Change Log rollback and complete Pull-trigger coverage. Auth CI applies the migration and exercises the real JWT/PostgREST synchronization path.
 
 **Acceptance boundary:** Stage 5 server-side migration, SQL regression and real Auth/PostgREST CI checks are verified. Flutter local transaction atomicity, durable Delivery ID persistence, failed-apply/no-ACK behavior, secure token storage, restart recovery, true offline replay and staging acceptance remain deferred. No persistent local/staging/production database was migrated and no merge to `main` was performed.
+
+
+## Stage 6 — Safe conflict resolution (2026-11-29)
+
+**Server-side contract implemented:** `docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql`.
+
+- Generic resolution is limited to `DUPLICATE` metadata conflicts on categories, brands, products, customers and suppliers.
+- ACCEPT_LOCAL / ACCEPT_REMOTE / MERGE require exact `id` and `store_id`; MERGE requires a non-null JSON object. Per-table allowlists prevent price/cost/tax, audit, creator, deletion, derived and immutable-field changes.
+- An absent-target INSERT candidate is accepted only for a fully identified metadata DUPLICATE; same-store trigger validation remains in force. Existing cross-store targets are rejected.
+- UPDATE locks conflict then target, validates store ownership, checks category hierarchy cycles and protects product primary-unit identity.
+- ACCEPT_DELETE uses `soft_delete_record` and Tombstones; no generic physical DELETE.
+- Every decision requires an authenticated `sync.manage` actor and a 5–500 character reason. Before/after, actor, reason and outcome are audited. A request hash makes identical retries idempotent; different retries are rejected. Only one pending conflict per store/table/record is allowed.
+- `docs/SQLITE_MIGRATION_PHASE6_CONFLICT_RESOLUTION.sql` updates the local schema for ACCEPT_DELETE and request-hash persistence. It preserves legacy rows and fails closed on duplicate pending targets.
+
+**Regression coverage:**
+- `tests/phase6-safe-conflict-resolution-regression.sql`: INSERT, UPDATE, MERGE, logical DELETE, same-store trigger, seller denial, protected financial/lifecycle/immutable fields, missing merge payload, category cycle, required reason, audit evidence and exact idempotent retry.
+- `tests/phase6-conflict-resolution-concurrency.sh`: two concurrent identical requests serialize; one applies and the second returns duplicate success; exactly one decision audit is emitted.
+- `tests/sqlite-stage6-conflict-migration-regression.py`: legacy row preservation, ACCEPT_DELETE/hash constraints, pending-target uniqueness and fail-closed legacy preflight.
+- Real Supabase Auth/PostgREST smoke test uses owner and seller JWTs; owner resolution/replay succeeds and seller resolution without sync.manage is denied.
+
+**CI evidence:** SQL Migration Smoke Test [46253490997](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46253490997) and Supabase Auth Integration [46253490993](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46253490993) both passed on commit `ec0c73908dffc72eda01f36784f8a357a8a49243`.
+
+**Important remaining boundary:** no production conflict producer/ingestion path was found in the reviewed SQL/RPC code; Outbox failures remain FAILED rather than being classified into `sync_conflicts`. Dedicated inventory/financial/returns/price/debt/ledger conflict-resolution workflows are not implemented and remain blocked from generic resolution. Flutter conflict UI/local-state integration and staging acceptance are deferred. Therefore the limited server-side metadata resolver is verified, but G6/general end-to-end conflict resolution is not closed.
+
+**Deployment boundary:** all CI used disposable PostgreSQL/Supabase/SQLite databases. No persistent local, staging or production database was migrated; no merge to `main` occurred.
