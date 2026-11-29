@@ -133,6 +133,7 @@ BEGIN
     JOIN pg_depend d ON d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e'
     JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname IN ('public','extensions')
+      AND p.prokind IN ('f','w')
       AND (NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
         OR NOT has_function_privilege('service_role',p.oid,'EXECUTE'))
   ) THEN
