@@ -165,10 +165,19 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_SYNC_PUSH_HARDENING.sql"
+      # Stage 6: restrict conflict decisions to audited, idempotent metadata operations.
+      - name: Apply Stage 6 safe conflict resolution
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql"
       - name: Run Phase 3 sync Push regression tests
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-push-regression.sql"
+      - name: Run Stage 6 safe conflict resolution regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase6-safe-conflict-resolution-regression.sql"
       - name: Run authenticated Push and Outbox regression
         env:
           PGPASSWORD: postgres
