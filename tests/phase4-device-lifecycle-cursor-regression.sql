@@ -75,7 +75,7 @@ SET LOCAL ROLE authenticated;
 
 DO $register_device$
 DECLARE
-  v_store UUID := 'a4100000-0000-4000-8000-000000000001';
+  v_store UUID := '10000000-0000-4000-8000-000000000001';
   v_device JSONB;
   v_device_id UUID;
   v_token TEXT;
@@ -113,7 +113,7 @@ RESET ROLE;
 
 DO $cursor_integrity$
 DECLARE
-  v_store UUID := 'a4100000-0000-4000-8000-000000000001';
+  v_store UUID := '10000000-0000-4000-8000-000000000001';
   v_device_id UUID := current_setting('atack_test.stage4_device')::UUID;
   v_device_uuid UUID;
   v_cursor BIGINT;
@@ -160,7 +160,7 @@ BEGIN
   v_denied:=FALSE;
   BEGIN
     INSERT INTO public.sync_cursors(store_id,device_id,table_name,last_pull_seq)
-    VALUES('a4100000-0000-4000-8000-000000000002',v_device_id::TEXT,'stage4-cross-store',0);
+    VALUES('10000000-0000-4000-8000-000000000002',v_device_id::TEXT,'stage4-cross-store',0);
   EXCEPTION WHEN OTHERS THEN
     GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
     IF v_error NOT ILIKE '%store%' AND SQLSTATE<>'23503' THEN RAISE; END IF;
@@ -178,7 +178,7 @@ $cursor_integrity$;
 SET LOCAL ROLE authenticated;
 DO $device_sync$
 DECLARE
-  v_store UUID := 'a4100000-0000-4000-8000-000000000001';
+  v_store UUID := '10000000-0000-4000-8000-000000000001';
   v_device_id UUID := current_setting('atack_test.stage4_device')::UUID;
   v_token TEXT := current_setting('atack_test.stage4_token');
   v_page JSONB;
