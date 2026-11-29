@@ -301,9 +301,11 @@ SELLER_CREATE_ARGS="$(jq -nc --arg auth "${SECOND_OWNER_AUTH_ID}" \
 expect_rpc_error "seller attempting to create another seller profile" "${SELLER_TOKEN}" \
   "create_store_user_profile" "${SELLER_CREATE_ARGS}" "P0001"
 psql "$DB_URL" -v ON_ERROR_STOP=1 -v auth_id="$SECOND_OWNER_AUTH_ID" <<'SQL'
+SELECT set_config('atack.stage7.auth_id', :'auth_id', false);
 DO $second_owner_not_created$
 BEGIN
-  IF EXISTS(SELECT 1 FROM public.users WHERE auth_user_id=:'auth_id'::uuid) THEN
+  IF EXISTS(SELECT 1 FROM public.users
+    WHERE auth_user_id=current_setting('atack.stage7.auth_id')::uuid) THEN
     RAISE EXCEPTION 'Unauthorized create_store_user_profile attempt left an application user';
   END IF;
 END
