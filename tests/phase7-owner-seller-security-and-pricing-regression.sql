@@ -111,6 +111,33 @@ $function_owner_inventory$;
 DO $invoker_and_anon_grant_inventory$
 DECLARE v_functions TEXT; v_anon_tables TEXT;
 BEGIN
+  IF EXISTS(
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname IN ('public','extensions')
+       AND (EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+         OR has_function_privilege('anon',p.oid,'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC/anon can execute one or more functions in public/extensions';
+  END IF;
+  IF EXISTS(
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname IN ('public','extensions')
+       AND p.prorettype='trigger'::regtype
+       AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'authenticated can directly execute an internal trigger function';
+  END IF;
+  IF EXISTS(
+    SELECT 1 FROM pg_proc p
+    JOIN pg_depend d ON d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e'
+    JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname IN ('public','extensions')
+      AND (NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+        OR NOT has_function_privilege('service_role',p.oid,'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'An installed extension function lost authenticated/service_role execution';
+  END IF;
   SELECT string_agg(format('%I(%s)[public=%s,anon=%s,authenticated=%s,service_role=%s]',
       p.proname,pg_get_function_identity_arguments(p.oid),
       EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
