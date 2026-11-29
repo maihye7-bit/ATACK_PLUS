@@ -165,6 +165,56 @@ BEGIN
 END
 $invoker_and_anon_grant_inventory$;
 
+DO $table_sequence_grant_inventory$
+DECLARE v_table_writes TEXT; v_sequence_grants TEXT;
+BEGIN
+  SELECT string_agg(format('%I[I=%s,U=%s,D=%s,T=%s]',c.relname,
+      has_table_privilege('authenticated',c.oid,'INSERT'),
+      has_table_privilege('authenticated',c.oid,'UPDATE'),
+      has_table_privilege('authenticated',c.oid,'DELETE'),
+      has_table_privilege('authenticated',c.oid,'TRUNCATE')),
+      '; ' ORDER BY c.relname)
+    INTO v_table_writes
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='public' AND c.relkind IN ('r','p')
+     AND (has_table_privilege('authenticated',c.oid,'INSERT')
+       OR has_table_privilege('authenticated',c.oid,'UPDATE')
+       OR has_table_privilege('authenticated',c.oid,'DELETE')
+       OR has_table_privilege('authenticated',c.oid,'TRUNCATE'));
+  IF EXISTS(
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+     WHERE n.nspname='public' AND c.relkind='S'
+       AND (has_sequence_privilege('anon',c.oid,'USAGE')
+         OR has_sequence_privilege('anon',c.oid,'SELECT')
+         OR has_sequence_privilege('anon',c.oid,'UPDATE'))
+  ) THEN
+    RAISE EXCEPTION 'anon has privileges on one or more public sequences';
+  END IF;
+  SELECT string_agg(format('%I[anon=%s/%s/%s,authenticated=%s/%s/%s]',
+      c.relname,
+      has_sequence_privilege('anon',c.oid,'USAGE'),
+      has_sequence_privilege('anon',c.oid,'SELECT'),
+      has_sequence_privilege('anon',c.oid,'UPDATE'),
+      has_sequence_privilege('authenticated',c.oid,'USAGE'),
+      has_sequence_privilege('authenticated',c.oid,'SELECT'),
+      has_sequence_privilege('authenticated',c.oid,'UPDATE')),
+      '; ' ORDER BY c.relname)
+    INTO v_sequence_grants
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='public' AND c.relkind='S'
+     AND (has_sequence_privilege('anon',c.oid,'USAGE')
+       OR has_sequence_privilege('anon',c.oid,'SELECT')
+       OR has_sequence_privilege('anon',c.oid,'UPDATE')
+       OR has_sequence_privilege('authenticated',c.oid,'USAGE')
+       OR has_sequence_privilege('authenticated',c.oid,'SELECT')
+       OR has_sequence_privilege('authenticated',c.oid,'UPDATE'));
+  RAISE NOTICE 'Authenticated direct table DML grant inventory: %',
+    COALESCE(v_table_writes,'<none>');
+  RAISE NOTICE 'Public sequence privilege inventory: %',
+    COALESCE(v_sequence_grants,'<none>');
+END
+$table_sequence_grant_inventory$;
+
 DO $seller_financial_read_policy_catalog$
 DECLARE v_policy TEXT;
 BEGIN
