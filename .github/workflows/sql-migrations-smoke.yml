@@ -400,3 +400,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase2-change-log-child-delete-regression.sql"
+
+
+      # Stage 5: a rolled-back Change Log write must not leave a committed event or cursor gap.
+      - name: Run Stage 5 Change Log atomicity regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase5-change-log-atomicity-regression.sql"
