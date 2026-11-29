@@ -307,11 +307,6 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_007_SYNC_DELIVERY_ACK.sql"
-      - name: Run D3.2 delivery and pagination regression
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-delivery-ack-regression.sql"
-
       # D3.2 / R4: expose Tombstone INSERT as the canonical logical DELETE envelope.
       - name: Apply D3.2 Tombstone event contract
         env:
@@ -338,6 +333,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql"
+      # Stage 5 / R3: preserve the exact issued page and delivery identity until ACK.
+      - name: Apply Stage 5 stable delivery replay
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE5_REPAIR_001_STABLE_DELIVERY_REPLAY.sql"
+      - name: Run D3.2 delivery and pagination regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-delivery-ack-regression.sql"
       - name: Run Stage 4 device lifecycle and cursor regression
         env:
           PGPASSWORD: postgres
