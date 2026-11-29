@@ -364,6 +364,18 @@ PRICE_RESULT="$(rpc_call "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}
 [[ "$(jq -r '.success' <<<"${PRICE_RESULT}")" == "true" ]] || {
   echo "Owner-approved seller discount was rejected: ${PRICE_RESULT}" >&2; exit 1;
 }
+OWNER_PRICE_AUDIT="$(curl --fail-with-body --silent --show-error \
+  "${API_URL}/rest/v1/sale_price_audit_snapshots?invoice_id=eq.${PRICE_INVOICE_ID}&select=list_unit_price,actual_unit_price,effective_unit_price,line_discount_amount,discount_percent,seller_user_id" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${OWNER_TOKEN}")"
+SELLER_PRICE_AUDIT="$(curl --fail-with-body --silent --show-error \
+  "${API_URL}/rest/v1/sale_price_audit_snapshots?invoice_id=eq.${PRICE_INVOICE_ID}&select=list_unit_price,actual_unit_price,effective_unit_price,line_discount_amount,discount_percent,seller_user_id" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${SELLER_TOKEN}")"
+[[ "$(jq -e --arg seller "${SELLER_USER}" 'length==1 and (.[0].list_unit_price|tonumber)==5 and (.[0].actual_unit_price|tonumber)==4 and (.[0].effective_unit_price|tonumber)==4 and (.[0].discount_percent|tonumber)==20 and .[0].seller_user_id==$seller' <<<"${OWNER_PRICE_AUDIT}")" == "true" ]] || {
+  echo "Owner cannot review original/actual price, discount and seller snapshot: ${OWNER_PRICE_AUDIT}" >&2; exit 1;
+}
+[[ "$(jq 'length' <<<"${SELLER_PRICE_AUDIT}")" -eq 0 ]] || {
+  echo "Seller can read owner-only price audit snapshots: ${SELLER_PRICE_AUDIT}" >&2; exit 1;
+}
 
 expect_rpc_denied "owner invoking a business RPC for another store" "${OWNER_TOKEN}" "process_sale_invoice" \
   "$(jq -nc --arg store "${STORE_B}" --arg op "b5000000-0000-4000-8000-000000000005" --argjson payload "${SALE_PAYLOAD}" \
