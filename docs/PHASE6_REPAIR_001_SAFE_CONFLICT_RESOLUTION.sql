@@ -53,6 +53,68 @@ ALTER TABLE public.sync_conflicts
     OR resolution_request_hash ~ '^[0-9a-f]{64}$'
   );
 
+-- Permit a conflict candidate for a not-yet-created metadata identity only
+-- when both snapshots carry the exact id/store identity and the conflict is
+-- DUPLICATE. Existing targets must still resolve to the same store; financial,
+-- inventory and all other entity references remain existence-checked.
+CREATE OR REPLACE FUNCTION public.validate_sync_conflict_store_payload()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=public,pg_temp
+AS $validate_conflict_store$
+DECLARE
+  v_target_store UUID;
+BEGIN
+  IF NEW.local_record_json IS NULL
+     OR jsonb_typeof(NEW.local_record_json)<>'object'
+     OR NEW.remote_record_json IS NULL
+     OR jsonb_typeof(NEW.remote_record_json)<>'object' THEN
+    RAISE EXCEPTION 'Sync conflict snapshots must be JSON objects';
+  END IF;
+
+  IF (NEW.local_record_json ? 'store_id'
+      AND NULLIF(NEW.local_record_json->>'store_id','')::UUID IS DISTINCT FROM NEW.store_id)
+     OR (NEW.remote_record_json ? 'store_id'
+      AND NULLIF(NEW.remote_record_json->>'store_id','')::UUID IS DISTINCT FROM NEW.store_id)
+     OR (NEW.local_record_json ? 'id'
+      AND NULLIF(NEW.local_record_json->>'id','')::UUID IS DISTINCT FROM NEW.record_uuid)
+     OR (NEW.remote_record_json ? 'id'
+      AND NULLIF(NEW.remote_record_json->>'id','')::UUID IS DISTINCT FROM NEW.record_uuid) THEN
+    RAISE EXCEPTION 'Sync conflict snapshots must preserve the conflict record identity and store';
+  END IF;
+
+  -- Role grants have no single-row UUID identity and remain non-resolvable by
+  -- the generic metadata resolver.
+  IF NEW.table_name='user_roles' THEN
+    RETURN NEW;
+  END IF;
+
+  v_target_store := public.resolve_sync_entity_store(NEW.table_name,NEW.record_uuid);
+
+  IF v_target_store IS NULL THEN
+    IF NEW.table_name NOT IN ('categories','brands','products','customers','suppliers')
+       OR NEW.conflict_type IS DISTINCT FROM 'DUPLICATE'
+       OR NULLIF(NEW.local_record_json->>'id','')::UUID IS DISTINCT FROM NEW.record_uuid
+       OR NULLIF(NEW.remote_record_json->>'id','')::UUID IS DISTINCT FROM NEW.record_uuid
+       OR NULLIF(NEW.local_record_json->>'store_id','')::UUID IS DISTINCT FROM NEW.store_id
+       OR NULLIF(NEW.remote_record_json->>'store_id','')::UUID IS DISTINCT FROM NEW.store_id THEN
+      RAISE EXCEPTION 'Sync conflict target must exist in the same store unless it is a fully identified metadata duplicate candidate';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF v_target_store IS DISTINCT FROM NEW.store_id THEN
+    RAISE EXCEPTION 'Sync conflict target must exist in the same store';
+  END IF;
+
+  RETURN NEW;
+END;
+$validate_conflict_store$;
+
+REVOKE ALL ON FUNCTION public.validate_sync_conflict_store_payload()
+  FROM PUBLIC,anon,authenticated;
+
 -- One pending decision per target prevents two independent conflict rows from
 -- concurrently overwriting the same metadata entity. The function lock order is
 -- always conflict row first, then target row.
