@@ -338,8 +338,7 @@ OWNER_LIMITS="$(curl --fail-with-body --silent --show-error \
 SELLER_LIMITS="$(curl --fail-with-body --silent --show-error \
   "${API_URL}/rest/v1/product_seller_discount_limits?product_id=eq.${PRODUCT_A}&select=max_discount_percent" \
   -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${SELLER_TOKEN}")"
-[[ "$(jq 'length' <<<"${OWNER_LIMITS}")" -eq 1 \
-   && "$(jq -r '.[0].max_discount_percent|tonumber' <<<"${OWNER_LIMITS}")" == "10" ]] || {
+[[ "$(jq -e 'length==1 and (.[0].max_discount_percent|tonumber)==10' <<<"${OWNER_LIMITS}")" == "true" ]] || {
   echo "Owner cannot read the configured discount ceiling: ${OWNER_LIMITS}" >&2; exit 1;
 }
 [[ "$(jq 'length' <<<"${SELLER_LIMITS}")" -eq 0 ]] || {
