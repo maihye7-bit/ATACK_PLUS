@@ -288,6 +288,28 @@ expect_rpc_error "owner managing a user from another store" "${OWNER_TOKEN}" "ma
   "$(jq -nc --arg user "${STORE_B_USER}" '{p_target_user_id:$user,p_role_id:"cashier",p_action:"GRANT"}')" "P0001"
 expect_rpc_error "NULL role-management action" "${OWNER_TOKEN}" "manage_store_user_role" \
   "$(jq -nc --arg user "${SELLER_USER}" '{p_target_user_id:$user,p_role_id:"cashier",p_action:null}')" "P0001"
+
+echo "Verifying create_store_user_profile cannot create a second owner or be used by a seller..."
+SECOND_OWNER_RESPONSE="$(signup_identity second-owner-attempt)"
+SECOND_OWNER_AUTH_ID="$(jq -er '.user.id' <<<"${SECOND_OWNER_RESPONSE}")"
+SECOND_OWNER_ARGS="$(jq -nc --arg auth "${SECOND_OWNER_AUTH_ID}" \
+  '{p_auth_user_id:$auth,p_username:"stage7-second-owner-attempt",p_full_name:"Second Owner Attempt",p_role_id:"owner"}')"
+expect_rpc_error "owner attempting to create a second owner profile" "${OWNER_TOKEN}" \
+  "create_store_user_profile" "${SECOND_OWNER_ARGS}" "P0001"
+SELLER_CREATE_ARGS="$(jq -nc --arg auth "${SECOND_OWNER_AUTH_ID}" \
+  '{p_auth_user_id:$auth,p_username:"stage7-seller-create-attempt",p_full_name:"Seller Create Attempt",p_role_id:"cashier"}')"
+expect_rpc_error "seller attempting to create another seller profile" "${SELLER_TOKEN}" \
+  "create_store_user_profile" "${SELLER_CREATE_ARGS}" "P0001"
+psql "$DB_URL" -v ON_ERROR_STOP=1 -v auth_id="$SECOND_OWNER_AUTH_ID" <<'SQL'
+DO $second_owner_not_created$
+BEGIN
+  IF EXISTS(SELECT 1 FROM public.users WHERE auth_user_id=:'auth_id'::uuid) THEN
+    RAISE EXCEPTION 'Unauthorized create_store_user_profile attempt left an application user';
+  END IF;
+END
+$second_owner_not_created$;
+SQL
+
 echo "Verifying business RPC permission boundaries and a successful seller sale..."
 SALE_PAYLOAD="$(jq -nc --arg id "${SALE_ID}" --arg item "${SALE_ITEM_ID}" --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" \
   --arg number "AUTH-RPC-${GITHUB_RUN_ID:-local}" \
