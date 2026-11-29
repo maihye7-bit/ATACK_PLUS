@@ -323,7 +323,9 @@ BEGIN
   INSERT INTO public.sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
     local_record_json,remote_record_json)
   VALUES(v_role_conflict,v_store,'user_roles','96000000-0000-4000-8000-000000000001',
-    'DUPLICATE','{}'::jsonb,'{}'::jsonb);
+    'DUPLICATE',
+    jsonb_build_object('id','96000000-0000-4000-8000-000000000001','store_id',v_store),
+    jsonb_build_object('id','96000000-0000-4000-8000-000000000001','store_id',v_store));
   v_denied:=FALSE;
   BEGIN
     PERFORM public.resolve_sync_conflict(v_role_conflict,'ACCEPT_REMOTE',v_user,'Reject unsupported user role conflict',NULL);
