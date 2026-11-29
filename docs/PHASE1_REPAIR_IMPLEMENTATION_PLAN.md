@@ -1327,3 +1327,15 @@ Extended `tests/phase3-security-catalog-regression.sql` so the direct-write deni
   - [SQL Migration Smoke Test run 46148580654](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46148580654) — PASS. The catalog regression checked all 52 public tables; SQLite history-retention test passed; PostgreSQL FK regression verified all 16 RESTRICT contracts with real dependent-row DELETE attempts; D3.1 child-delete Change Log regression passed.
   - [Supabase Auth integration run 46148580667](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46148580667) — PASS. Existing real Auth/PostgREST business smoke and D3.2 real-JWT sync regression passed.
 - Stage 2 G2 remains open until the SQLite upgrade path for already-created local databases and client replay acceptance are proven. No persistent SQLite/PostgreSQL database was modified and no merge to `main` was performed.
+
+
+### Stage 4 — device lifecycle and cursor integrity: CI evidence (2026-11-29)
+
+The Stage 4 server-side migration and regression implementation on `repair/verified-fixes` passed both required workflows on implementation commit `1aa2edb70fa647d25e21bb7ea2a339aeebaaed1c`:
+
+- SQL Migration Smoke Test [run 46247420521](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46247420521) — PASS.
+- Supabase Auth Integration [run 46247420534](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46247420534) — PASS, including real owner/seller JWT and PostgREST assertions for device lifecycle and revoked-device Pull/Push/Outbox/ACK denial.
+
+The successful Auth run follows correction of the test fixture to use `customers`, which is explicitly enabled by the existing generic Push allowlist. No production Push table permissions were expanded.
+
+**Scope:** Stage 4 server-side CI gate is satisfied. This does not prove Flutter secure token storage, restart recovery, online/offline replay, staging acceptance, or migration of a persistent database. No persistent database was modified and no merge to `main` occurred.
