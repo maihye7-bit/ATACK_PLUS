@@ -1,5 +1,8 @@
 # ATACK PLUS — Conflict Resolution Update (Phase 3)
 
+> **Superseded / historical proposal (2026-11-29):** The operational conflict contract is now governed by `docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql` and `docs/PHASE6_SAFE_CONFLICT_RESOLUTION_REPORT.md`. The ADJUSTMENT / RETURN / BATCH strategies below are historical design proposals, not implemented generic resolver behavior. Do not assume that stock adjustments, returns, batches, invoices, prices, debts or ledger rows can be accepted/merged through `resolve_sync_conflict`. The current generic resolver permits only `DUPLICATE` conflicts on metadata tables (`categories`, `brands`, `products`, `customers`, `suppliers`), with strict field allowlists. Logical deletion routes through Tombstones; physical DELETE is never a generic conflict action. Financial/inventory conflicts remain blocked pending dedicated domain-specific workflows. No production conflict producer/ingestion path is currently evidenced in the repository, and no email/SMS notification behavior is implemented by this note.
+
+
 ## New Conflict Handling for Phase 3 Operations
 
 This document extends `CONFLICT_RESOLUTION.md` with Phase 3 conflict resolution rules.
