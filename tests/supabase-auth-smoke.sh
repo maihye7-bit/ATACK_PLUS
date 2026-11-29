@@ -227,18 +227,20 @@ CONFLICT_REPLAY="$(rpc_call "${OWNER_TOKEN}" "resolve_sync_conflict" "${CONFLICT
 SELLER_CONFLICT_ARGS="$(jq -nc --arg conflict "${SELLER_CONFLICT_ID}" --arg user "${SELLER_USER}" '{p_conflict_id:$conflict,p_resolution:"ACCEPT_REMOTE",p_resolved_by:$user,p_reason:"Seller must not resolve store conflicts",p_merged_json:null}')"
 expect_rpc_error "seller conflict resolution without sync.manage" "${SELLER_TOKEN}" "resolve_sync_conflict" "${SELLER_CONFLICT_ARGS}" "P0001"
 psql "$DB_URL" -v ON_ERROR_STOP=1 -v conflict_category="$CONFLICT_CATEGORY_ID" -v conflict_id="$CONFLICT_ID" <<'SQL'
+SELECT set_config('atack.stage6.conflict_category', :'conflict_category', false);
+SELECT set_config('atack.stage6.conflict_id', :'conflict_id', false);
 DO $stage6_auth_assert$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.categories
-     WHERE id=:'conflict_category'::uuid
+     WHERE id=current_setting('atack.stage6.conflict_category')::uuid
        AND name='Stage6 Auth remote'
   ) THEN
     RAISE EXCEPTION 'Real owner JWT did not update the metadata conflict target';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.sync_conflicts
-     WHERE id=:'conflict_id'::uuid
+     WHERE id=current_setting('atack.stage6.conflict_id')::uuid
        AND resolution_status='ACCEPT_REMOTE'
        AND resolution_request_hash IS NOT NULL
   ) THEN
