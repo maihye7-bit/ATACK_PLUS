@@ -876,14 +876,15 @@ Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL M
 **Deployment boundary:** all CI used disposable PostgreSQL/Supabase/SQLite databases. No persistent local, staging or production database was migrated; no merge to `main` occurred.
 
 
-## Stage 7 — Owner/seller security and price enforcement (first SQL slice verified)
+## Stage 7 — Owner/seller security, pricing, function hardening and audit (CI verified)
 
-- Migration: docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql.
-- Regression: tests/phase7-owner-seller-security-and-pricing-regression.sql.
-- SQL Migration Smoke Test run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953196 passed, including migration application, Stage 7 owner/seller regression and the complete security catalog rerun. Real Supabase Auth integration run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953217 passed. It verified the seller discount-ceiling RPC, the discounted sale and owner-only sale-price audit visibility with real JWTs.
-- Owner configures a per-product seller discount ceiling. Seller effective sale price is enforced inside the database trigger even through the SECURITY DEFINER sale RPC. An exceptional discount is bound to the exact invoice, seller and product and requires a prior owner approval with a reason and expiry.
-- Seller can read the permitted discount ceiling through a scoped RPC but cannot read or directly modify the owner-only policy/approval tables. Owner can inspect immutable sale price snapshots containing original list price, actual price, discount and seller; the same evidence is written to the append-only audit log.
-- Product-unit sale/purchase price changes remain audited. Owner role cannot be delegated through the role-management RPC.
-- Seller customer-payment and customer-ledger reads are row-scoped to the seller's own created rows; allocations are scoped to the seller's own invoices. Owner retains store-wide visibility.
-- The SQL ACL inventory reported no PUBLIC/anon-executable SECURITY INVOKER functions, no anon-readable public tables/views, no authenticated direct table DML grants and no PUBLIC sequence privileges. SECURITY DEFINER RPC grants were enumerated for review.
-- The first SQL slice is not full Stage 7 closure. The broader audit coverage, any remaining role-specific privilege exceptions, staging/client acceptance and deployment remain separate gates. No persistent database migration or merge to main occurred.
+- Migration: `docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql`.
+- SQL regression: `tests/phase7-owner-seller-security-and-pricing-regression.sql`.
+- Real Auth/PostgREST regression: `tests/supabase-auth-smoke.sh`, run with owner and seller JWTs.
+- Verifies owner-only per-product discount ceilings, seller-scoped ceiling lookup, server enforcement through the SECURITY DEFINER sale RPC, exact-ceiling sales, invoice-specific owner approval, seller self-approval denial and second-owner provisioning denial.
+- Verifies owner-only immutable sale-price snapshots preserve original list price, actual/effective price, line discount, discount percentage and seller; the same event is written to the append-only audit log. Seller cannot read the audit snapshot. Legacy lines without historical snapshots are not assigned guessed list prices and cannot be repriced by sellers.
+- Verifies seller-only financial visibility for own customer payments/ledgers and own invoice allocations; owner retains store-wide visibility.
+- Verifies product-unit sale/purchase price audit events and existing product master price/cost audit coverage.
+- Final security catalog: all 65 public tables have RLS; anon has no public table reads/writes; authenticated has no direct table DML grants; no anon/public function execution remains in public/extensions; extension functions are available only to authenticated/service_role; internal trigger functions are not directly executable; public sequence privileges are absent.
+- CI evidence on commit `90c530a007e33d0422e87d1df1e94f54daba995e`: [SQL Migration Smoke Test 46259953196](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953196) PASS and [Supabase Auth Integration 46259953217](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953217) PASS, including the D3.2 real Auth/PostgREST synchronization regression.
+- All checks used disposable CI databases. No persistent local/staging/production migration and no merge to `main`. Flutter screens and staging acceptance remain deferred to the later client/Stage 8 work.
