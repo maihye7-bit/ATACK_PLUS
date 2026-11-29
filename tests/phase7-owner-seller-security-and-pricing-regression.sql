@@ -162,6 +162,13 @@ BEGIN
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Owner-approved seller discount was rejected: %',v_result;
   END IF;
+END
+$approved_sale$;
+
+-- Audit visibility is owner-only; verify the approval event using the owner JWT.
+SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',TRUE);
+DO $approval_audit$
+BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.audit_logs
     WHERE entity_type='sale_discount_approvals' AND action='CREATE'
       AND new_values_json->>'event'='APPROVE_DISCOUNT'
@@ -170,6 +177,6 @@ BEGIN
     RAISE EXCEPTION 'Owner discount approval was not audited';
   END IF;
 END
-$approved_sale$;
+$approval_audit$;
 
 ROLLBACK;
