@@ -48,6 +48,10 @@ SELLER_OWN_PAYMENT_OPERATION="a5000000-0000-4000-8000-000000000019"
 SYNC_DEVICE_A="a7000000-0000-4000-8000-000000000001"
 OUTBOX_CATEGORY_ID="a7000000-0000-4000-8000-000000000002"
 OUTBOX_IDEMPOTENCY_KEY="a7000000-0000-4000-8000-000000000003"
+CONFLICT_CATEGORY_ID="a7000000-0000-4000-8000-000000000004"
+CONFLICT_ID="a7000000-0000-4000-8000-000000000005"
+SELLER_CONFLICT_CATEGORY_ID="a7000000-0000-4000-8000-000000000006"
+SELLER_CONFLICT_ID="a7000000-0000-4000-8000-000000000007"
 
 signup_identity() {
   local label="$1"
@@ -77,7 +81,9 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_a="$STORE_A" -v store_b="$STORE_B" \
   -v product_a="$PRODUCT_A" -v product_b="$PRODUCT_B" \
   -v store_b_user="$STORE_B_USER" -v supplier_a="$SUPPLIER_A" \
-  -v customer_a="$CUSTOMER_A" -v customer_b="$CUSTOMER_B" -v sync_device_a="$SYNC_DEVICE_A" <<'SQL'
+  -v customer_a="$CUSTOMER_A" -v customer_b="$CUSTOMER_B" -v sync_device_a="$SYNC_DEVICE_A" \
+  -v conflict_category="$CONFLICT_CATEGORY_ID" -v conflict_id="$CONFLICT_ID" \
+  -v seller_conflict_category="$SELLER_CONFLICT_CATEGORY_ID" -v seller_conflict_id="$SELLER_CONFLICT_ID" <<'SQL'
 INSERT INTO public.stores(id,name) VALUES
   (:'store_a'::uuid,'Auth smoke store A'),
   (:'store_b'::uuid,'Auth smoke store B');
@@ -140,6 +146,22 @@ VALUES (:'customer_b'::uuid,'PAYMENT',-1,10,'a5000000-0000-4000-8000-00000000001
 INSERT INTO public.devices(id,store_id,device_name,device_type)
 VALUES (:'sync_device_a'::uuid,:'store_a'::uuid,'Auth Smoke Sync Device','DESKTOP');
 
+-- Stage 6: seed one owner-resolvable metadata conflict and one seller-denied conflict.
+INSERT INTO public.categories(id,store_id,name,is_active)
+VALUES
+ (:'conflict_category'::uuid,:'store_a'::uuid,'Stage6 Auth conflict before',TRUE),
+ (:'seller_conflict_category'::uuid,:'store_a'::uuid,'Stage6 seller conflict before',TRUE);
+
+INSERT INTO public.sync_conflicts(
+ id,store_id,table_name,record_uuid,conflict_type,local_record_json,remote_record_json
+) VALUES
+ (:'conflict_id'::uuid,:'store_a'::uuid,'categories',:'conflict_category'::uuid,'DUPLICATE',
+  jsonb_build_object('id',:'conflict_category'::uuid,'store_id',:'store_a'::uuid,'name','Stage6 Auth local'),
+  jsonb_build_object('id',:'conflict_category'::uuid,'store_id',:'store_a'::uuid,'name','Stage6 Auth remote')),
+ (:'seller_conflict_id'::uuid,:'store_a'::uuid,'categories',:'seller_conflict_category'::uuid,'DUPLICATE',
+  jsonb_build_object('id',:'seller_conflict_category'::uuid,'store_id',:'store_a'::uuid,'name','Stage6 seller local'),
+  jsonb_build_object('id',:'seller_conflict_category'::uuid,'store_id',:'store_a'::uuid,'name','Stage6 seller remote'));
+
 NOTIFY pgrst, 'reload schema';
 SQL
 
@@ -189,6 +211,42 @@ rpc_call() {
   fi
   printf '%s' "${body}"
 }
+
+echo "Verifying Stage 6 conflict resolution with real owner/seller JWTs..."
+CONFLICT_ARGS="$(jq -nc --arg conflict "${CONFLICT_ID}" --arg user "${USER_A}" '{p_conflict_id:$conflict,p_resolution:"ACCEPT_REMOTE",p_resolved_by:$user,p_reason:"Owner accepted reviewed metadata snapshot",p_merged_json:null}')"
+CONFLICT_RESULT="$(rpc_call "${OWNER_TOKEN}" "resolve_sync_conflict" "${CONFLICT_ARGS}")"
+[[ "$(jq -r '.success' <<<"${CONFLICT_RESULT}")" == "true" \
+   && "$(jq -r '.operation' <<<"${CONFLICT_RESULT}")" == "UPDATE" ]] || {
+  echo "Owner JWT conflict resolution failed: ${CONFLICT_RESULT}" >&2; exit 1;
+}
+CONFLICT_REPLAY="$(rpc_call "${OWNER_TOKEN}" "resolve_sync_conflict" "${CONFLICT_ARGS}")"
+[[ "$(jq -r '.success' <<<"${CONFLICT_REPLAY}")" == "true" \
+   && "$(jq -r '.duplicate' <<<"${CONFLICT_REPLAY}")" == "true" ]] || {
+  echo "Owner JWT conflict retry was not idempotent: ${CONFLICT_REPLAY}" >&2; exit 1;
+}
+SELLER_CONFLICT_ARGS="$(jq -nc --arg conflict "${SELLER_CONFLICT_ID}" --arg user "${SELLER_USER}" '{p_conflict_id:$conflict,p_resolution:"ACCEPT_REMOTE",p_resolved_by:$user,p_reason:"Seller must not resolve store conflicts",p_merged_json:null}')"
+expect_rpc_error "seller conflict resolution without sync.manage" "${SELLER_TOKEN}" "resolve_sync_conflict" "${SELLER_CONFLICT_ARGS}" "P0001"
+psql "$DB_URL" -v ON_ERROR_STOP=1 -v conflict_category="$CONFLICT_CATEGORY_ID" -v conflict_id="$CONFLICT_ID" <<'SQL'
+DO $stage6_auth_assert$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.categories
+     WHERE id=:'conflict_category'::uuid
+       AND name='Stage6 Auth remote'
+  ) THEN
+    RAISE EXCEPTION 'Real owner JWT did not update the metadata conflict target';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.sync_conflicts
+     WHERE id=:'conflict_id'::uuid
+       AND resolution_status='ACCEPT_REMOTE'
+       AND resolution_request_hash IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Real owner JWT conflict decision was not durably recorded';
+  END IF;
+END
+$stage6_auth_assert$;
+SQL
 
 echo "Verifying real-JWT isolation for stores and users across two stores..."
 OWNER_STORES="$(curl --fail-with-body --silent --show-error "${API_URL}/rest/v1/stores?select=id" -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${OWNER_TOKEN}")"
