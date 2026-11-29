@@ -277,7 +277,7 @@ $manage_role$;
 REVOKE ALL ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) TO authenticated;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 COMMIT;
