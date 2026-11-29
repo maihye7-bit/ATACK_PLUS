@@ -83,6 +83,7 @@ jobs:
           apply_sql docs/PHASE3_REPAIR_008_TOMBSTONE_EVENT_CONTRACT.sql
           apply_sql docs/PHASE3_REPAIR_009_TOMBSTONE_SYNC_STATE_SEMANTICS.sql
           apply_sql docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql
+          apply_sql docs/PHASE5_REPAIR_001_STABLE_DELIVERY_REPLAY.sql
           # Stage 3 Parts C2/D/E: apply transfer, auditable count and ledger contracts
           # on the real Supabase PostgreSQL stack after device/Pull dependencies.
           apply_sql docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql
