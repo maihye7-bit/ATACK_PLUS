@@ -220,7 +220,7 @@ rpc_call "${SELLER_TOKEN}" "acknowledge_sync_cursor" "${NEW_TOMBSTONE_ACK}" >/de
 # both Push creation and application of an operation created before revocation.
 PUSH_RECORD_ID="d9000000-0000-4000-8000-000000000001"
 PUSH_OPERATION_ID="d9000000-0000-4000-8000-000000000002"
-PUSH_ARGS="$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" --arg record "${PUSH_RECORD_ID}" --arg operation "${PUSH_OPERATION_ID}" '{p_store_id:$store,p_device_id:$device,p_table_name:"customers",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$operation,p_record_json:{id:$record,store_id:$store,code:"D32-REVOKE-PUSH",name:"Pending before device revoke",is_active:true},p_device_token:$token}')"
+PUSH_ARGS="$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" --arg record "${PUSH_RECORD_ID}" --arg operation "${PUSH_OPERATION_ID}" --arg seller "${SELLER_ID}" '{p_store_id:$store,p_device_id:$device,p_table_name:"invoices",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$operation,p_record_json:{id:$record,store_id:$store,invoice_number:"D32-REVOKED-DEVICE-PUSH",type:"SALE",invoice_date:"2026-11-29T00:00:00Z",created_by:$seller,subtotal:0,discount_total:0,tax_total:0,total_amount:0,paid_amount:0,remaining_amount:0,status:"OPEN"},p_device_token:$token}')"
 PUSH_OUTBOX_ID="$(rpc_call "${SELLER_TOKEN}" "create_outbox_entry" "${PUSH_ARGS}" | jq -er '.')"
 
 REVOKE_ARGS="$(jq -nc --arg device "${SELLER_DEVICE_ID}" '{p_device_id:$device}')"
