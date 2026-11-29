@@ -874,3 +874,13 @@ Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL M
 **Important remaining boundary:** no production conflict producer/ingestion path was found in the reviewed SQL/RPC code; Outbox failures remain FAILED rather than being classified into `sync_conflicts`. Dedicated inventory/financial/returns/price/debt/ledger conflict-resolution workflows are not implemented and remain blocked from generic resolution. Flutter conflict UI/local-state integration and staging acceptance are deferred. Therefore the limited server-side metadata resolver is verified, but G6/general end-to-end conflict resolution is not closed.
 
 **Deployment boundary:** all CI used disposable PostgreSQL/Supabase/SQLite databases. No persistent local, staging or production database was migrated; no merge to `main` occurred.
+
+
+## Stage 7 — Owner/seller security and price enforcement (CI pending)
+
+- New migration: `docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql`.
+- New regression: `tests/phase7-owner-seller-security-and-pricing-regression.sql`.
+- Checks owner-only product discount ceilings, seller enforcement through the SECURITY DEFINER sale RPC, exact-ceiling sales, invoice-specific owner approval above the ceiling, seller self-approval denial, owner-role delegation denial, and product-unit sale/purchase price audit snapshots.
+- The discount-policy and approval tables are server-only with RLS enabled and no direct client table writes; they are not included in the product sync payload.
+- CI reruns the full SECURITY DEFINER/RLS catalog regression after applying the Stage 7 migration.
+- No Stage 7 result is claimed until the SQL workflow completes. Staging/client acceptance and persistent migration remain separate gates.
