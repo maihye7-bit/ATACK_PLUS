@@ -87,6 +87,20 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Stage 7 server-only policy/evidence tables may not be directly mutated.
+  FOREACH v_table IN ARRAY ARRAY[
+    'product_seller_discount_limits','sale_discount_approvals','sale_price_audit_snapshots'
+  ] LOOP
+    IF to_regclass(format('public.%I',v_table)) IS NOT NULL THEN
+      IF has_table_privilege('authenticated',format('public.%I',v_table),'INSERT')
+         OR has_table_privilege('authenticated',format('public.%I',v_table),'UPDATE')
+         OR has_table_privilege('authenticated',format('public.%I',v_table),'DELETE')
+         OR has_table_privilege('authenticated',format('public.%I',v_table),'TRUNCATE') THEN
+        RAISE EXCEPTION 'authenticated has direct write privilege on Stage 7 server-only table public.%',v_table;
+      END IF;
+    END IF;
+  END LOOP;
+
   -- Master-data soft deletion is RPC-only: confirm the restrictive DELETE
   -- deny policy exists in addition to the missing direct table privilege.
   FOREACH v_table IN ARRAY ARRAY['categories','brands','products','customers','suppliers'] LOOP
