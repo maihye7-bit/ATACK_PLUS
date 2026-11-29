@@ -342,6 +342,18 @@ BEGIN
      OR v_row.seller_user_id IS DISTINCT FROM '99300000-0000-4000-8000-000000000001'::UUID THEN
     RAISE EXCEPTION 'Owner price audit snapshot does not preserve list/actual/discount/seller details';
   END IF;
+  IF NOT EXISTS(
+    SELECT 1 FROM public.audit_logs a
+    JOIN public.sale_price_audit_snapshots s ON s.id=a.entity_id
+    WHERE a.entity_type='sale_price_audit_snapshots' AND a.action='CREATE'
+      AND s.invoice_id='80300000-0000-4000-8000-000000000001'
+      AND (a.new_values_json->>'list_unit_price')::NUMERIC=100
+      AND (a.new_values_json->>'actual_unit_price')::NUMERIC=80
+      AND (a.new_values_json->>'discount_percent')::NUMERIC=20
+      AND a.new_values_json->>'seller_user_id'='99300000-0000-4000-8000-000000000001'
+  ) THEN
+    RAISE EXCEPTION 'Sale price snapshot was not mirrored to the append-only audit log';
+  END IF;
 END
 $owner_price_snapshot_visible$;
 
