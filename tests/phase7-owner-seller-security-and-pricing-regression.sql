@@ -82,8 +82,10 @@ BEGIN
 END
 $product_master_price_audit$;
 
-INSERT INTO public.stock(product_id,location_id,quantity,reserved_quantity)
-VALUES ('50000000-0000-4000-8000-000000000001','main',1000,0)
+INSERT INTO public.stock(product_id,store_id,location_id,quantity,reserved_quantity)
+SELECT p.id,p.store_id,public.resolve_store_location_id(p.store_id,'main'),1000,0
+  FROM public.products p
+ WHERE p.id='50000000-0000-4000-8000-000000000001'
 ON CONFLICT(product_id,location_id)
 DO UPDATE SET quantity=GREATEST(stock.quantity,1000),
               reserved_quantity=LEAST(stock.reserved_quantity,stock.quantity);
