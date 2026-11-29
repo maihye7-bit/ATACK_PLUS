@@ -79,7 +79,7 @@ grep -q '"duplicate": true' "${SECOND_LOG}" || {
 }
 
 "${PSQL[@]}" >/dev/null <<SQL
-DO $assert_concurrent_resolution$
+DO \$assert_concurrent_resolution\$
 BEGIN
   IF (SELECT count(*) FROM public.audit_logs
        WHERE entity_type='sync_conflicts'
@@ -103,7 +103,7 @@ BEGIN
     RAISE EXCEPTION 'Concurrent resolution did not persist the selected metadata';
   END IF;
 END
-$assert_concurrent_resolution$;
+\$assert_concurrent_resolution\$;
 SQL
 
 echo "PASS: concurrent identical conflict decisions serialize; one applies and the retry is idempotent with one audit event"
