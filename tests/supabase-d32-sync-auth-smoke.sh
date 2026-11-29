@@ -216,9 +216,20 @@ NEW_TOMBSTONE_PAGE="$(rpc_call "${SELLER_TOKEN}" "get_unsynced_records_page" \
 NEW_TOMBSTONE_ACK="$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg delivery "$(jq -r '.delivery_id' <<<"${NEW_TOMBSTONE_PAGE}")" --arg token "${NEW_SELLER_DEVICE_TOKEN}" '{p_store_id:$store,p_device_id:$device,p_table_name:"tombstones",p_delivery_id:$delivery,p_device_token:$token}')"
 rpc_call "${SELLER_TOKEN}" "acknowledge_sync_cursor" "${NEW_TOMBSTONE_ACK}" >/dev/null
 
+# Keep one valid Outbox operation pending so revocation is tested against
+# both Push creation and application of an operation created before revocation.
+PUSH_RECORD_ID="d9000000-0000-4000-8000-000000000001"
+PUSH_OPERATION_ID="d9000000-0000-4000-8000-000000000002"
+PUSH_ARGS="$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" --arg record "${PUSH_RECORD_ID}" --arg operation "${PUSH_OPERATION_ID}" '{p_store_id:$store,p_device_id:$device,p_table_name:"customers",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$operation,p_record_json:{id:$record,store_id:$store,code:"D32-REVOKE-PUSH",name:"Pending before device revoke",is_active:true},p_device_token:$token}')"
+PUSH_OUTBOX_ID="$(rpc_call "${SELLER_TOKEN}" "create_outbox_entry" "${PUSH_ARGS}")"
+
 REVOKE_ARGS="$(jq -nc --arg device "${SELLER_DEVICE_ID}" '{p_device_id:$device}')"
 rpc_call "${OWNER_TOKEN}" "revoke_sync_device" "${REVOKE_ARGS}" >/dev/null
 expect_rpc_error "revoked device credential" "${SELLER_TOKEN}" "get_unsynced_records_page" \
   "$(jq -nc --arg store "${STORE}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" '{p_store_id:$store,p_device_id:$device,p_table_name:"tombstones",p_device_token:$token}')" "P0001"
+expect_rpc_error "revoked device ACK" "${SELLER_TOKEN}" "acknowledge_sync_cursor" "${NEW_TOMBSTONE_ACK}" "P0001"
+expect_rpc_error "revoked device Push creation" "${SELLER_TOKEN}" "create_outbox_entry" "${PUSH_ARGS}" "P0001"
+APPLY_REVOKED_ARGS="$(jq -nc --arg outbox "${PUSH_OUTBOX_ID}" --arg device "${SELLER_DEVICE_ID}" --arg token "${NEW_SELLER_DEVICE_TOKEN}" '{p_outbox_id:$outbox,p_device_id:$device,p_device_token:$token}')"
+expect_rpc_error "revoked device pending Outbox apply" "${SELLER_TOKEN}" "apply_outbox_operation" "${APPLY_REVOKED_ARGS}" "P0001"
 
 echo "PASS: real Supabase Auth/PostgREST owner/seller Pull, device credentials, delivery ACK, Tombstones and inventory count lifecycle/authorization"
