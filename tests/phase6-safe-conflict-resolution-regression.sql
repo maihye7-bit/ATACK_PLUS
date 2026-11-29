@@ -320,12 +320,12 @@ BEGIN
   IF NOT v_denied THEN RAISE EXCEPTION 'Cross-store conflict target was accepted'; END IF;
 
   -- Seller has no sync.manage and cannot resolve another user's store conflict.
-  PERFORM set_config('request.jwt.claim.sub','20200000-0000-4000-8000-000000000001',TRUE);
+  PERFORM set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',TRUE);
   v_denied:=FALSE;
   BEGIN
     PERFORM public.resolve_sync_conflict(
       '96300000-0000-4000-8000-000000000003','ACCEPT_REMOTE',
-      '99200000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000002',
       'Seller must not resolve owner conflicts',NULL
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
