@@ -90,6 +90,10 @@ BEGIN
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Owner could not set seller discount ceiling';
   END IF;
+  IF (SELECT max_discount_percent FROM public.product_seller_discount_limits
+      WHERE product_id='50000000-0000-4000-8000-000000000001') IS DISTINCT FROM 10::NUMERIC THEN
+    RAISE EXCEPTION 'Owner cannot read back the configured product discount ceiling';
+  END IF;
   IF NOT EXISTS(SELECT 1 FROM public.audit_logs
     WHERE entity_type='product_seller_discount_limits' AND action='CREATE'
       AND entity_id='50000000-0000-4000-8000-000000000001'
@@ -114,6 +118,9 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Seller changed the owner discount ceiling'; END IF;
+  IF (SELECT count(*) FROM public.product_seller_discount_limits)<>0 THEN
+    RAISE EXCEPTION 'Seller can read another user's product discount policy';
+  END IF;
   v_denied:=FALSE;
   BEGIN
     PERFORM public.approve_sale_discount('80300000-0000-4000-8000-000000000001',
