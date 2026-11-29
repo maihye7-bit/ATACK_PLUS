@@ -49,11 +49,6 @@ BEGIN
 END
 $catalog$;
 
-INSERT INTO public.stores(id,name)
-VALUES
- ('a4100000-0000-4000-8000-000000000001','Stage 4 cursor store A'),
- ('a4100000-0000-4000-8000-000000000002','Stage 4 cursor store B');
-
 INSERT INTO auth.users(id)
 VALUES
  ('a4200000-0000-4000-8000-000000000001'),
@@ -63,9 +58,9 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
 VALUES
  ('a4300000-0000-4000-8000-000000000001','a4200000-0000-4000-8000-000000000001',
-  'a4100000-0000-4000-8000-000000000001','stage4_owner_a','Stage 4 Owner A',TRUE),
+  '10000000-0000-4000-8000-000000000001','stage4_owner_a','Stage 4 Owner A',TRUE),
  ('a4300000-0000-4000-8000-000000000002','a4200000-0000-4000-8000-000000000002',
-  'a4100000-0000-4000-8000-000000000002','stage4_owner_b','Stage 4 Owner B',TRUE)
+  '10000000-0000-4000-8000-000000000002','stage4_owner_b','Stage 4 Owner B',TRUE)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.user_roles(user_id,role_id)
@@ -173,7 +168,7 @@ BEGIN
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Cross-store cursor/device reference was accepted'; END IF;
   PERFORM public.log_change(
-    v_store,'products',v_record,'INSERT',NULL,
+    v_store,'stock_count_sessions',v_record,'INSERT',NULL,
     jsonb_build_object('id',v_record,'store_id',v_store,'name','Stage 4 device lifecycle fixture')
   );
   RAISE NOTICE 'PASS: canonical numeric cursor, legacy mirror, UUID parsing and same-store FK';
@@ -196,7 +191,7 @@ DECLARE
   v_replacement JSONB;
   v_replacement_page JSONB;
 BEGIN
-  v_page:=public.get_unsynced_records_page(v_store,v_device_id::TEXT,'products',v_token);
+  v_page:=public.get_unsynced_records_page(v_store,v_device_id::TEXT,'stock_count_sessions',v_token);
   IF COALESCE((v_page->>'event_count')::INTEGER,0)<>1
      OR v_page->>'delivery_id' IS NULL THEN
     RAISE EXCEPTION 'Active offline device could not Pull a page: %',v_page;
@@ -233,7 +228,7 @@ BEGIN
   v_denied:=FALSE;
   BEGIN
     PERFORM public.acknowledge_sync_cursor(
-      v_store,v_device_id::TEXT,'products',v_delivery,v_token
+      v_store,v_device_id::TEXT,'stock_count_sessions',v_delivery,v_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
@@ -290,7 +285,7 @@ BEGIN
     RAISE EXCEPTION 'Replacement device registration failed: %',v_replacement;
   END IF;
   v_replacement_page:=public.get_unsynced_records_page(
-    v_store,v_replacement->>'device_id','products',v_replacement->>'device_token'
+    v_store,v_replacement->>'device_id','stock_count_sessions',v_replacement->>'device_token'
   );
   IF COALESCE((v_replacement_page->>'event_count')::INTEGER,0)<>1 THEN
     RAISE EXCEPTION 'Replacement device did not start an independent Pull stream: %',v_replacement_page;
