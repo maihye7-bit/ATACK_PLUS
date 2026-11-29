@@ -54,6 +54,16 @@ BEGIN
      OR has_table_privilege('authenticated','public.devices','DELETE') THEN
     RAISE EXCEPTION 'Authenticated users retain direct device lifecycle DML privileges';
   END IF;
+  IF (
+    SELECT count(*) FROM pg_policies
+     WHERE schemaname='public' AND tablename='sync_cursors'
+       AND permissive='RESTRICTIVE'
+       AND policyname IN ('deny_direct_insert_sync_cursors',
+                          'deny_direct_update_sync_cursors',
+                          'deny_direct_delete_sync_cursors')
+  ) <> 3 THEN
+    RAISE EXCEPTION 'Direct client writes to sync_cursors are not denied by restrictive RLS policies';
+  END IF;
   RAISE NOTICE 'PASS: Stage 4 catalog, FK, cursor and device-write ACL contracts exist';
 END
 $catalog$;
