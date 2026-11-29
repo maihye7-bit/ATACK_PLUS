@@ -58,7 +58,17 @@ SQL
 # same successful decision as an idempotent duplicate without a second audit.
 run_resolution >"${FIRST_LOG}" 2>&1 &
 FIRST_PID=$!
-sleep 0.25
+# Wait until session one has returned from the resolver but is still holding
+# its transaction open in pg_sleep; this removes scheduler-order ambiguity.
+for _ in {1..100}; do
+  if grep -q '"success": true' "${FIRST_LOG}"; then break; fi
+  sleep 0.05
+done
+grep -q '"success": true' "${FIRST_LOG}" || {
+  echo "First concurrent resolver did not acquire and apply the conflict in time" >&2
+  cat "${FIRST_LOG}" >&2
+  exit 1
+}
 run_resolution >"${SECOND_LOG}" 2>&1 &
 SECOND_PID=$!
 
