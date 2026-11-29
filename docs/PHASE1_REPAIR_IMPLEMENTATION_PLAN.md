@@ -522,7 +522,7 @@ separate approval.
 
 ## Stage 7 — Owner/seller security, pricing, function hardening and audit (2026-11-29)
 
-<badge>Server-side implementation and CI verified</badge>
+**Status: Server-side implementation and CI verified.**
 
 Approved scope R1–R7 is implemented on `repair/verified-fixes`. The server-side
 Stage 7 gate is verified; staging and client acceptance remain separate Stage 8 work.
