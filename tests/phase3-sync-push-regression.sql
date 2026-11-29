@@ -287,7 +287,7 @@ BEGIN
     jsonb_build_object('id',v_child,'store_id',v_store,'name','Attempted revival','is_active',TRUE));
   v_denied := FALSE;
   BEGIN
-    PERFORM public.resolve_sync_conflict(v_reactivation_conflict,'ACCEPT_REMOTE',v_user,NULL);
+    PERFORM public.resolve_sync_conflict(v_reactivation_conflict,'ACCEPT_REMOTE',v_user,'Reject attempted tombstone reactivation',NULL);
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
     IF v_error NOT LIKE '%Cannot reactivate a tombstoned record%' THEN RAISE; END IF;
@@ -326,7 +326,7 @@ BEGIN
     'DUPLICATE','{}'::jsonb,'{}'::jsonb);
   v_denied:=FALSE;
   BEGIN
-    PERFORM public.resolve_sync_conflict(v_role_conflict,'ACCEPT_REMOTE',v_user,NULL);
+    PERFORM public.resolve_sync_conflict(v_role_conflict,'ACCEPT_REMOTE',v_user,'Reject unsupported user role conflict',NULL);
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
     IF v_error NOT LIKE '%Generic conflict resolution is disabled for table user_roles%' THEN RAISE; END IF;
@@ -339,7 +339,7 @@ BEGIN
   VALUES(v_conflict,v_store,'categories',v_parent,'DUPLICATE',
     jsonb_build_object('id',v_parent,'store_id',v_store,'name','Local parent'),
     jsonb_build_object('id',v_parent,'store_id',v_store,'name','Remote parent'));
-  v_result := public.resolve_sync_conflict(v_conflict,'ACCEPT_REMOTE',v_user,NULL);
+  v_result := public.resolve_sync_conflict(v_conflict,'ACCEPT_REMOTE',v_user,'Owner accepted remote category metadata',NULL);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE
      OR NOT EXISTS(SELECT 1 FROM public.categories WHERE id=v_parent AND name='Remote parent') THEN
     RAISE EXCEPTION 'Safe metadata conflict resolution failed: %',v_result;
