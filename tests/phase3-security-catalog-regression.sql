@@ -101,6 +101,18 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Stage 7 revokes implicit PUBLIC/anon function execution after all
+  -- application and extension functions have been created.
+  IF to_regclass('public.sale_price_audit_snapshots') IS NOT NULL AND EXISTS(
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname IN ('public','extensions')
+       AND (EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+         OR has_function_privilege('anon',p.oid,'EXECUTE'))
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC/anon can execute a public or extension function after Stage 7';
+  END IF;
+
   -- Master-data soft deletion is RPC-only: confirm the restrictive DELETE
   -- deny policy exists in addition to the missing direct table privilege.
   FOREACH v_table IN ARRAY ARRAY['categories','brands','products','customers','suppliers'] LOOP
