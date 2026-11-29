@@ -281,6 +281,9 @@ BEGIN
     v_update_columns := v_columns;
     IF v_conflict.table_name='products' THEN
       -- The primary unit defines historical quantity meaning and is insert-only.
+      IF v_old IS NOT NULL AND v_final ? 'primary_unit_id' THEN
+        RAISE EXCEPTION 'Product primary_unit_id is immutable after creation';
+      END IF;
       v_update_columns := array_remove(v_update_columns,'primary_unit_id');
     END IF;
 
