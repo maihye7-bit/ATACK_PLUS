@@ -924,16 +924,23 @@ CREATE TABLE sync_conflicts (
     conflict_type TEXT NOT NULL CHECK(conflict_type IN ('INVENTORY', 'INVOICE', 'CUSTOMER_DEBT', 'SUPPLIER_DEBT', 'PRICE', 'DUPLICATE')),
     local_record_json TEXT NOT NULL,
     remote_record_json TEXT NOT NULL,
-    resolution_status TEXT DEFAULT 'PENDING' CHECK(resolution_status IN ('PENDING', 'ACCEPT_LOCAL', 'ACCEPT_REMOTE', 'MERGE')),
+    resolution_status TEXT NOT NULL DEFAULT 'PENDING' CHECK(resolution_status IN ('PENDING', 'ACCEPT_LOCAL', 'ACCEPT_REMOTE', 'MERGE', 'ACCEPT_DELETE')),
     resolution_notes TEXT,
     resolved_by TEXT CHECK(length(resolved_by) = 36),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     resolved_at TEXT,
+    resolution_request_hash TEXT CHECK(
+      resolution_request_hash IS NULL OR
+      (length(resolution_request_hash)=64 AND resolution_request_hash NOT GLOB '*[^0-9a-f]*')
+    ),
     FOREIGN KEY (store_id) REFERENCES stores(id),
     FOREIGN KEY (resolved_by) REFERENCES users(id)
 );
 
 CREATE INDEX idx_conflicts_pending ON sync_conflicts(resolution_status) WHERE resolution_status = 'PENDING';
+CREATE UNIQUE INDEX uq_sync_conflicts_one_pending_target
+ON sync_conflicts(store_id,table_name,record_uuid)
+WHERE resolution_status='PENDING';
 
 CREATE TABLE tombstones (
     id TEXT PRIMARY KEY CHECK(length(id) = 36),
