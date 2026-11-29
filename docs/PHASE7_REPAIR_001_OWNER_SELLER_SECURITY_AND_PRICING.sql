@@ -282,11 +282,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres
 
 -- Search-path schemas used by SECURITY DEFINER functions must not be writable
 -- by untrusted API roles. Keep USAGE; remove only CREATE.
-REVOKE CREATE ON SCHEMA public FROM PUBLIC,anon,authenticated;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC,anon,authenticated,service_role;
 DO $trusted_extension_schema$
 BEGIN
   IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='extensions') THEN
-    EXECUTE 'REVOKE CREATE ON SCHEMA extensions FROM PUBLIC,anon,authenticated';
+    EXECUTE 'REVOKE CREATE ON SCHEMA extensions FROM PUBLIC,anon,authenticated,service_role';
   END IF;
 END
 $trusted_extension_schema$;
