@@ -133,6 +133,39 @@ END
 $register_device$;
 RESET ROLE;
 
+-- Register a real device in Store B so Store A cannot impersonate it through any sync API.
+SELECT set_config('request.jwt.claim.sub','a4200000-0000-4000-8000-000000000002',TRUE);
+SET LOCAL ROLE authenticated;
+DO $register_store_b_device$
+DECLARE
+  v_store UUID := '10000000-0000-4000-8000-000000000002';
+  v_device JSONB;
+  v_outbox UUID;
+BEGIN
+  v_device:=public.register_sync_device(
+    'a4300000-0000-4000-8000-000000000002',
+    'Stage 4 Store B Device','DESKTOP'
+  );
+  IF COALESCE((v_device->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Store B owner could not register its device: %',v_device;
+  END IF;
+  PERFORM set_config('atack_test.stage4_store_b_device',v_device->>'device_id',TRUE);
+  PERFORM set_config('atack_test.stage4_store_b_token',v_device->>'device_token',TRUE);
+  v_outbox:=public.create_outbox_entry(
+    v_store,v_device->>'device_id','customers','INSERT',
+    'a4400000-0000-4000-8000-000000000011',
+    'a4500000-0000-4000-8000-000000000011',
+    jsonb_build_object('id','a4400000-0000-4000-8000-000000000011',
+                       'store_id',v_store,'code','STAGE4-STORE-B',
+                       'name','Store B Pending Outbox','is_active',TRUE),
+    v_device->>'device_token'
+  );
+  PERFORM set_config('atack_test.stage4_store_b_outbox',v_outbox::TEXT,TRUE);
+END
+$register_store_b_device$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','a4200000-0000-4000-8000-000000000001',TRUE);
+
 DO $cursor_integrity$
 DECLARE
   v_store UUID := '10000000-0000-4000-8000-000000000001';
@@ -212,7 +245,59 @@ DECLARE
   v_error TEXT;
   v_replacement JSONB;
   v_replacement_page JSONB;
+  v_store_b_device TEXT := current_setting('atack_test.stage4_store_b_device');
+  v_store_b_token TEXT := current_setting('atack_test.stage4_store_b_token');
+  v_store_b_outbox UUID := current_setting('atack_test.stage4_store_b_outbox')::UUID;
 BEGIN
+  -- Store B's valid device credential must not be usable from Store A for Pull, ACK or Push.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.get_unsynced_records_page(v_store,v_store_b_device,'stock_count_sessions',v_store_b_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Store A authenticated a Store B device for Pull'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.acknowledge_sync_cursor(v_store,v_store_b_device,'stock_count_sessions',gen_random_uuid(),v_store_b_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Store A authenticated a Store B device for ACK'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.create_outbox_entry(
+      v_store,v_store_b_device,'customers','INSERT',
+      'a4400000-0000-4000-8000-000000000012',
+      'a4500000-0000-4000-8000-000000000012',
+      jsonb_build_object('id','a4400000-0000-4000-8000-000000000012',
+                         'store_id',v_store,'code','STAGE4-CROSS-STORE',
+                         'name','Cross Store Push','is_active',TRUE),
+      v_store_b_token
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Store A created a Push using a Store B device'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.apply_outbox_operation(v_store_b_outbox,v_store_b_device,v_store_b_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Store A applied a Store B Outbox operation'; END IF;
+
   IF NOT EXISTS (SELECT 1 FROM public.devices WHERE id=v_device_id AND is_online=FALSE) THEN
     RAISE EXCEPTION 'Test device must remain offline before Pull to prove is_online is not authorization';
   END IF;
