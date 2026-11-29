@@ -280,4 +280,15 @@ GRANT EXECUTE ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) TO authe
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
+-- Search-path schemas used by SECURITY DEFINER functions must not be writable
+-- by untrusted API roles. Keep USAGE; remove only CREATE.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC,anon,authenticated;
+DO $trusted_extension_schema$
+BEGIN
+  IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='extensions') THEN
+    EXECUTE 'REVOKE CREATE ON SCHEMA extensions FROM PUBLIC,anon,authenticated';
+  END IF;
+END
+$trusted_extension_schema$;
+
 COMMIT;
