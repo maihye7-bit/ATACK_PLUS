@@ -117,7 +117,6 @@ try:
 except sqlite3.IntegrityError:
     pass
 
-db.execute("UPDATE sync_conflicts SET resolution_status='ACCEPT_REMOTE' WHERE id=?", (CONFLICT,))
 db.execute("""
   INSERT INTO sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
     local_record_json,remote_record_json)
