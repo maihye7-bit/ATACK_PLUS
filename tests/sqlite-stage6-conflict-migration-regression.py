@@ -130,7 +130,7 @@ assert db.execute("SELECT COUNT(*) FROM sync_conflicts WHERE resolution_status='
 
 # Fail closed if a legacy DB already contains duplicate pending conflicts.
 legacy = old_database()
-second_record = "a8000000-0000-4000-8000-000000000002"
+second_record = RECORD  # duplicate the existing pending target to exercise fail-closed preflight
 legacy.execute("""
   INSERT INTO sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
     local_record_json,remote_record_json)
