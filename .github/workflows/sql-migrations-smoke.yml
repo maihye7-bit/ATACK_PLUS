@@ -427,3 +427,17 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase5-change-log-atomicity-regression.sql"
+
+      # Stage 7: owner/seller price authorization, audit coverage and security regression.
+      - name: Apply Stage 7 owner-seller security and pricing hardening
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql"
+      - name: Run Stage 7 owner-seller security and pricing regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase7-owner-seller-security-and-pricing-regression.sql"
+      - name: Re-run complete security catalog after Stage 7
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-security-catalog-regression.sql"
