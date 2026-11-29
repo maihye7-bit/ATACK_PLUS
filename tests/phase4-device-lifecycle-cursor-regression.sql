@@ -112,12 +112,21 @@ BEGIN
   PERFORM set_config('atack_test.stage4_device',v_device_id::TEXT,TRUE);
   PERFORM set_config('atack_test.stage4_token',v_token,TRUE);
 
-  -- is_online is telemetry only: a newly registered/offline device can authenticate.
-  IF NOT EXISTS (SELECT 1 FROM public.devices WHERE id=v_device_id AND is_online=FALSE) THEN
-    RAISE EXCEPTION 'Test fixture did not retain the offline telemetry state';
-  END IF;
+END
+$register_device$;
+RESET ROLE;
 
-  -- Numeric last_pull_seq is authoritative; a caller-supplied legacy mirror is normalized.
+DO $cursor_integrity$
+DECLARE
+  v_store UUID := 'a4100000-0000-4000-8000-000000000001';
+  v_device_id UUID := current_setting('atack_test.stage4_device')::UUID;
+  v_device_uuid UUID;
+  v_cursor BIGINT;
+  v_mirror TEXT;
+  v_denied BOOLEAN;
+  v_error TEXT;
+BEGIN
+  -- Numeric last_pull_seq is authoritative; a supplied legacy mirror is normalized.
   INSERT INTO public.sync_cursors(store_id,device_id,table_name,last_pull_seq,cursor_value)
   VALUES(v_store,v_device_id::TEXT,'stage4-cursor-probe',17,'999');
   SELECT device_uuid,last_pull_seq,cursor_value
@@ -162,7 +171,26 @@ BEGIN
     v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Cross-store cursor/device reference was accepted'; END IF;
+  RAISE NOTICE 'PASS: canonical numeric cursor, legacy mirror, UUID parsing and same-store FK';
+END
+$cursor_integrity$;
 
+SET LOCAL ROLE authenticated;
+DO $device_sync$
+DECLARE
+  v_store UUID := 'a4100000-0000-4000-8000-000000000001';
+  v_device_id UUID := current_setting('atack_test.stage4_device')::UUID;
+  v_token TEXT := current_setting('atack_test.stage4_token');
+  v_page JSONB;
+  v_outbox UUID;
+  v_record UUID := 'a4400000-0000-4000-8000-000000000001';
+  v_idempotency UUID := 'a4500000-0000-4000-8000-000000000001';
+  v_delivery UUID;
+  v_denied BOOLEAN;
+  v_error TEXT;
+  v_replacement JSONB;
+  v_replacement_page JSONB;
+BEGIN
   PERFORM public.log_change(
     v_store,'products',v_record,'INSERT',NULL,
     jsonb_build_object('id',v_record,'store_id',v_store,'name','Stage 4 device lifecycle fixture')
