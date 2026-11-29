@@ -15,7 +15,7 @@ UPDATE public.categories
  WHERE id='96200000-0000-4000-8000-000000000006'
    AND store_id='10000000-0000-4000-8000-000000000001';
 
-INSERT INTO public.categories(id,store_id,name,primary_unit_id)
+INSERT INTO public.products(id,store_id,name,primary_unit_id)
 VALUES ('96200000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Stage6 immutable-unit product','pcs');
 
 INSERT INTO public.categories(id,store_id,name)
@@ -59,6 +59,28 @@ INSERT INTO public.sync_conflicts(
   '{"id":"96200000-0000-4000-8000-000000000012","store_id":"10000000-0000-4000-8000-000000000001","name":"Active local","is_active":true}',
   '{"id":"96200000-0000-4000-8000-000000000012","store_id":"10000000-0000-4000-8000-000000000001","name":"Active remote","is_active":false}');
 
+DO $pending_conflict_uniqueness$
+DECLARE v_denied BOOLEAN:=FALSE;
+BEGIN
+  BEGIN
+    INSERT INTO public.sync_conflicts(
+      id,store_id,table_name,record_uuid,conflict_type,local_record_json,remote_record_json
+    ) VALUES (
+      '96300000-0000-4000-8000-000000000012',
+      '10000000-0000-4000-8000-000000000001',
+      'categories','96200000-0000-4000-8000-000000000001','DUPLICATE',
+      '{"id":"96200000-0000-4000-8000-000000000001","store_id":"10000000-0000-4000-8000-000000000001","name":"duplicate pending"}',
+      '{"id":"96200000-0000-4000-8000-000000000001","store_id":"10000000-0000-4000-8000-000000000001","name":"duplicate pending"}'
+    );
+  EXCEPTION WHEN unique_violation THEN
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'Multiple pending conflicts for one target were accepted';
+  END IF;
+END
+$pending_conflict_uniqueness$;
+
 SET LOCAL ROLE authenticated;
 
 DO $stage6_regression$
@@ -77,22 +99,6 @@ BEGIN
      OR has_table_privilege('authenticated','public.sync_conflicts','DELETE') THEN
     RAISE EXCEPTION 'Authenticated users retain direct DML on sync_conflicts';
   END IF;
-
-  -- Only one pending conflict may target a given entity.
-  v_denied:=FALSE;
-  BEGIN
-    INSERT INTO public.sync_conflicts(
-      id,store_id,table_name,record_uuid,conflict_type,local_record_json,remote_record_json
-    ) VALUES (
-      '96300000-0000-4000-8000-000000000012',v_store,'categories',
-      '96200000-0000-4000-8000-000000000001','DUPLICATE',
-      jsonb_build_object('id','96200000-0000-4000-8000-000000000001','store_id',v_store,'name','duplicate pending'),
-      jsonb_build_object('id','96200000-0000-4000-8000-000000000001','store_id',v_store,'name','duplicate pending')
-    );
-  EXCEPTION WHEN unique_violation THEN
-    v_denied:=TRUE;
-  END;
-  IF NOT v_denied THEN RAISE EXCEPTION 'Multiple pending conflicts for one target were accepted'; END IF;
 
   -- A meaningful reason is mandatory.
   v_denied:=FALSE;
