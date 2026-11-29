@@ -344,6 +344,11 @@ SELLER_LIMITS="$(curl --fail-with-body --silent --show-error \
 [[ "$(jq 'length' <<<"${SELLER_LIMITS}")" -eq 0 ]] || {
   echo "Seller can read owner-only discount policy rows: ${SELLER_LIMITS}" >&2; exit 1;
 }
+SELLER_LIMIT_RPC="$(rpc_call "${SELLER_TOKEN}" "get_seller_product_discount_limit" \
+  "$(jq -nc --arg product "${PRODUCT_A}" '{p_product_id:$product}')")"
+[[ "$(jq -e '. == 10' <<<"${SELLER_LIMIT_RPC}")" == "true" ]] || {
+  echo "Seller cannot read the allowed discount ceiling for the product: ${SELLER_LIMIT_RPC}" >&2; exit 1;
+}
 
 PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
   --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
