@@ -23,7 +23,9 @@ INSERT INTO public.user_roles(user_id,role_id)
 VALUES ('99300000-0000-4000-8000-000000000001','cashier')
 ON CONFLICT(user_id,role_id) DO NOTHING;
 
-UPDATE public.products SET default_sale_price=100
+SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',TRUE);
+SELECT set_config('request.jwt.claim.role','authenticated',TRUE);
+UPDATE public.products SET default_sale_price=100,cost_price=55
  WHERE id='50000000-0000-4000-8000-000000000001'
    AND store_id='10000000-0000-4000-8000-000000000001';
 DO $fixture_check$
@@ -35,6 +37,18 @@ BEGIN
   END IF;
 END
 $fixture_check$;
+
+DO $product_master_price_audit$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM public.audit_logs
+    WHERE entity_type='products' AND action='UPDATE'
+      AND entity_id='50000000-0000-4000-8000-000000000001'
+      AND (new_values_json->>'default_sale_price')::NUMERIC=100
+      AND (new_values_json->>'cost_price')::NUMERIC=55) THEN
+    RAISE EXCEPTION 'Product base sale price or purchase cost change was not audited';
+  END IF;
+END
+$product_master_price_audit$;
 
 INSERT INTO public.stock(product_id,location_id,quantity,reserved_quantity)
 VALUES ('50000000-0000-4000-8000-000000000001','main',1000,0)
@@ -75,6 +89,12 @@ BEGIN
   v_result:=public.set_product_seller_discount_limit('50000000-0000-4000-8000-000000000001',10);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Owner could not set seller discount ceiling';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.audit_logs
+    WHERE entity_type='product_seller_discount_limits' AND action='CREATE'
+      AND entity_id='50000000-0000-4000-8000-000000000001'
+      AND (new_values_json->>'max_discount_percent')::NUMERIC=10) THEN
+    RAISE EXCEPTION 'Owner discount ceiling change was not audited';
   END IF;
   BEGIN
     PERFORM public.manage_store_user_role('99300000-0000-4000-8000-000000000001','owner','GRANT');
