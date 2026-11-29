@@ -15,6 +15,13 @@ UPDATE public.categories
  WHERE id='96200000-0000-4000-8000-000000000006'
    AND store_id='10000000-0000-4000-8000-000000000001';
 
+INSERT INTO public.categories(id,store_id,name,primary_unit_id)
+VALUES ('96200000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Stage6 immutable-unit product','pcs');
+
+INSERT INTO public.categories(id,store_id,name)
+VALUES ('96200000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000001','Stage6 merge target'),
+       ('96200000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000001','Stage6 active flag target');
+
 INSERT INTO public.sync_conflicts(
  id,store_id,table_name,record_uuid,conflict_type,local_record_json,remote_record_json
 ) VALUES
@@ -41,7 +48,16 @@ INSERT INTO public.sync_conflicts(
   '{"id":"96200000-0000-4000-8000-000000000008","store_id":"10000000-0000-4000-8000-000000000001","total_amount":2}'),
  ('96300000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000001','categories','96200000-0000-4000-8000-000000000009','PRICE',
   '{"id":"96200000-0000-4000-8000-000000000009","store_id":"10000000-0000-4000-8000-000000000001","name":"Price local"}',
-  '{"id":"96200000-0000-4000-8000-000000000009","store_id":"10000000-0000-4000-8000-000000000001","name":"Price remote"}');
+  '{"id":"96200000-0000-4000-8000-000000000009","store_id":"10000000-0000-4000-8000-000000000001","name":"Price remote"}'),
+ ('96300000-0000-4000-8000-000000000009','10000000-0000-4000-8000-000000000001','products','96200000-0000-4000-8000-000000000010','DUPLICATE',
+  '{"id":"96200000-0000-4000-8000-000000000010","store_id":"10000000-0000-4000-8000-000000000001","name":"Unit local","primary_unit_id":"pcs"}',
+  '{"id":"96200000-0000-4000-8000-000000000010","store_id":"10000000-0000-4000-8000-000000000001","name":"Unit remote","primary_unit_id":"pcs"}'),
+ ('96300000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','categories','96200000-0000-4000-8000-000000000011','DUPLICATE',
+  '{"id":"96200000-0000-4000-8000-000000000011","store_id":"10000000-0000-4000-8000-000000000001","name":"Merge local"}',
+  '{"id":"96200000-0000-4000-8000-000000000011","store_id":"10000000-0000-4000-8000-000000000001","name":"Merge remote"}'),
+ ('96300000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000001','categories','96200000-0000-4000-8000-000000000012','DUPLICATE',
+  '{"id":"96200000-0000-4000-8000-000000000012","store_id":"10000000-0000-4000-8000-000000000001","name":"Active local","is_active":true}',
+  '{"id":"96200000-0000-4000-8000-000000000012","store_id":"10000000-0000-4000-8000-000000000001","name":"Active remote","is_active":false}');
 
 SET LOCAL ROLE authenticated;
 
@@ -61,6 +77,35 @@ BEGIN
      OR has_table_privilege('authenticated','public.sync_conflicts','DELETE') THEN
     RAISE EXCEPTION 'Authenticated users retain direct DML on sync_conflicts';
   END IF;
+
+  -- Only one pending conflict may target a given entity.
+  v_denied:=FALSE;
+  BEGIN
+    INSERT INTO public.sync_conflicts(
+      id,store_id,table_name,record_uuid,conflict_type,local_record_json,remote_record_json
+    ) VALUES (
+      '96300000-0000-4000-8000-000000000012',v_store,'categories',
+      '96200000-0000-4000-8000-000000000001','DUPLICATE',
+      jsonb_build_object('id','96200000-0000-4000-8000-000000000001','store_id',v_store,'name','duplicate pending'),
+      jsonb_build_object('id','96200000-0000-4000-8000-000000000001','store_id',v_store,'name','duplicate pending')
+    );
+  EXCEPTION WHEN unique_violation THEN
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Multiple pending conflicts for one target were accepted'; END IF;
+
+  -- A meaningful reason is mandatory.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.resolve_sync_conflict(
+      '96300000-0000-4000-8000-000000000001','ACCEPT_REMOTE',v_user,'  ',NULL
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT LIKE '%5-500 character reason are required%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Conflict resolution accepted an empty reason'; END IF;
 
   -- UPDATE / ACCEPT_REMOTE: only metadata fields are changed; actor, reason,
   -- before/after snapshots and outcome are persisted in one audit event.
@@ -164,6 +209,55 @@ BEGIN
     v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Category hierarchy cycle was accepted'; END IF;
+
+  -- Valid MERGE applies only the supplied allowlisted fields.
+  v_result := public.resolve_sync_conflict(
+    '96300000-0000-4000-8000-000000000010','MERGE',v_user,
+    'Owner merged the reviewed category fields',
+    jsonb_build_object(
+      'id','96200000-0000-4000-8000-000000000011',
+      'store_id',v_store,
+      'name','Stage6 merged category'
+    )
+  );
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE
+     OR v_result->>'operation'<>'UPDATE'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.categories
+        WHERE id='96200000-0000-4000-8000-000000000011'
+          AND name='Stage6 merged category'
+     ) THEN
+    RAISE EXCEPTION 'Valid explicit MERGE failed: %',v_result;
+  END IF;
+
+  -- Product primary unit is insert-only and cannot be changed by conflict resolution.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.resolve_sync_conflict(
+      '96300000-0000-4000-8000-000000000009','ACCEPT_REMOTE',v_user,
+      'Reject immutable product unit change',
+      NULL
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT LIKE '%primary_unit_id is immutable after creation%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Generic resolver changed the product primary unit'; END IF;
+
+  -- is_active is lifecycle state and must use soft_delete_record, not metadata merge.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.resolve_sync_conflict(
+      '96300000-0000-4000-8000-000000000011','ACCEPT_REMOTE',v_user,
+      'Reject generic lifecycle state update',NULL
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT LIKE '%protected or unsupported fields%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Generic resolver changed is_active lifecycle state'; END IF;
 
   -- Protected cost, identity, deletion and derived fields are never generic writes.
   v_denied:=FALSE;
