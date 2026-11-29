@@ -255,6 +255,8 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: bash tests/phase6-conflict-resolution-concurrency.sh
+      - name: Run SQLite Stage 6 conflict migration regression
+        run: python3 tests/sqlite-stage6-conflict-migration-regression.py
       - name: Run offline SQLite owner/seller role migration regression
         run: python tests/sqlite-owner-seller-role-regression.py
 
