@@ -121,6 +121,23 @@ BEGIN
   IF (SELECT count(*) FROM public.product_seller_discount_limits)<>0 THEN
     RAISE EXCEPTION 'Seller can read another user's product discount policy';
   END IF;
+
+  -- The seller cannot directly alter either unit sale price or purchase cost.
+  v_denied:=FALSE;
+  BEGIN
+    UPDATE public.product_units SET sale_price=999,purchase_price=999
+     WHERE product_id='50000000-0000-4000-8000-000000000001' AND unit_id='pcs';
+    IF NOT FOUND THEN v_denied:=TRUE; END IF;
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Seller directly changed product-unit prices/cost'; END IF;
+  IF EXISTS(SELECT 1 FROM public.product_units
+    WHERE product_id='50000000-0000-4000-8000-000000000001' AND unit_id='pcs'
+      AND (sale_price=999 OR purchase_price=999)) THEN
+    RAISE EXCEPTION 'Seller price/cost mutation persisted';
+  END IF;
+
   v_denied:=FALSE;
   BEGIN
     PERFORM public.approve_sale_discount('80300000-0000-4000-8000-000000000001',
