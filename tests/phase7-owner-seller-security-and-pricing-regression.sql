@@ -25,6 +25,8 @@ BEGIN
      OR NOT has_function_privilege('authenticated',
        'public.approve_sale_discount(uuid,uuid,uuid,numeric,text)','EXECUTE')
      OR NOT has_function_privilege('authenticated',
+       'public.get_seller_product_discount_limit(uuid)','EXECUTE')
+     OR NOT has_function_privilege('authenticated',
        'public.manage_store_user_role(uuid,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Authenticated owner/seller RPC grants are missing';
   END IF;
@@ -32,6 +34,10 @@ BEGIN
        'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
      OR has_function_privilege('service_role',
        'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
+     OR has_function_privilege('anon',
+       'public.get_seller_product_discount_limit(uuid)','EXECUTE')
+     OR has_function_privilege('service_role',
+       'public.get_seller_product_discount_limit(uuid)','EXECUTE')
      OR has_function_privilege('authenticated',
        'public.enforce_seller_sale_discount()','EXECUTE')
      OR has_function_privilege('authenticated',
@@ -209,6 +215,9 @@ BEGIN
   IF NOT v_denied THEN RAISE EXCEPTION 'Seller changed the owner discount ceiling'; END IF;
   IF (SELECT count(*) FROM public.product_seller_discount_limits)<>0 THEN
     RAISE EXCEPTION 'Seller can read another user''s product discount policy';
+  END IF;
+  IF public.get_seller_product_discount_limit('50000000-0000-4000-8000-000000000001') IS DISTINCT FROM 10::NUMERIC THEN
+    RAISE EXCEPTION 'Seller cannot read the permitted discount ceiling for an accessible product';
   END IF;
 
   -- The seller cannot directly alter either unit sale price or purchase cost.
