@@ -62,7 +62,7 @@ BEGIN
   LOOP
     IF NOT EXISTS (
       SELECT 1 FROM unnest(COALESCE(r.proconfig, ARRAY[]::text[])) cfg
-       WHERE regexp_replace(cfg,'\\s+','','g') IN (
+       WHERE regexp_replace(cfg,'[[:space:]]+','','g') IN (
          'search_path=public,pg_temp',
          'search_path=pg_catalog,public,pg_temp',
          'search_path=pg_catalog,extensions,public,pg_temp'
