@@ -81,8 +81,10 @@ BEGIN
         r.proname,r.args,r.owner_name;
     END IF;
   END LOOP;
-  SELECT string_agg(format('%I(%s)',p.proname,
-      pg_get_function_identity_arguments(p.oid)),'; ' ORDER BY p.proname)
+  SELECT string_agg(format('%I(%s)[authenticated=%s,service_role=%s]',p.proname,
+      pg_get_function_identity_arguments(p.oid),
+      has_function_privilege('authenticated',p.oid,'EXECUTE'),
+      has_function_privilege('service_role',p.oid,'EXECUTE')),'; ' ORDER BY p.proname)
     INTO v_inventory
     FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
    WHERE n.nspname='public' AND p.prosecdef
