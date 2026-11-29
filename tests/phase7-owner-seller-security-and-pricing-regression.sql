@@ -15,6 +15,38 @@ BEGIN
 END
 $policy_table_privileges$;
 
+DO $stage7_function_acl$
+BEGIN
+  IF NOT has_function_privilege('authenticated',
+       'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
+     OR NOT has_function_privilege('authenticated',
+       'public.approve_sale_discount(uuid,uuid,uuid,numeric,text)','EXECUTE')
+     OR NOT has_function_privilege('authenticated',
+       'public.manage_store_user_role(uuid,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Authenticated owner/seller RPC grants are missing';
+  END IF;
+  IF has_function_privilege('anon',
+       'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
+     OR has_function_privilege('service_role',
+       'public.set_product_seller_discount_limit(uuid,numeric)','EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.enforce_seller_sale_discount()','EXECUTE')
+     OR has_function_privilege('authenticated',
+       'public.audit_product_unit_price_change()','EXECUTE') THEN
+    RAISE EXCEPTION 'Stage 7 function execute privileges are broader than intended';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl d
+    WHERE d.defaclrole='postgres'::regrole AND d.defaclnamespace=0
+      AND d.defaclobjtype='f'
+      AND EXISTS(SELECT 1 FROM aclexplode(d.defaclacl) a
+        WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'Postgres default function ACL still grants PUBLIC EXECUTE';
+  END IF;
+END
+$stage7_function_acl$;
+
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
 VALUES ('99300000-0000-4000-8000-000000000001','20300000-0000-4000-8000-000000000001',
  '10000000-0000-4000-8000-000000000001','stage7_discount_seller','Stage 7 Discount Seller',TRUE)
