@@ -671,6 +671,15 @@ SELLER_LIMIT_RPC="$(rpc_call "${SELLER_TOKEN}" "get_seller_product_discount_limi
   echo "Seller cannot read the allowed discount ceiling for the product: ${SELLER_LIMIT_RPC}" >&2; exit 1;
 }
 
+psql "$DB_URL" -v ON_ERROR_STOP=1 -v product_a="$PRODUCT_A" <<'SQL'
+INSERT INTO public.stock(product_id,store_id,location_id,quantity,reserved_quantity)
+SELECT p.id,p.store_id,public.resolve_store_location_id(p.store_id,'main'),100,0
+  FROM public.products p WHERE p.id=:'product_a'::uuid
+ON CONFLICT(product_id,location_id)
+DO UPDATE SET quantity=GREATEST(public.stock.quantity,100),
+              reserved_quantity=LEAST(public.stock.reserved_quantity,public.stock.quantity);
+SQL
+
 PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
   --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
   '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
