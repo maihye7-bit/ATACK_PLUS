@@ -35,6 +35,38 @@ CREATE TABLE IF NOT EXISTS public.sale_discount_approvals (
 ALTER TABLE public.sale_discount_approvals ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.sale_discount_approvals FROM PUBLIC,anon,authenticated,service_role;
 
+-- Immutable, server-only sale price evidence; separate from invoice_items so
+-- the existing SQLite/Pull schema remains unchanged.
+CREATE TABLE IF NOT EXISTS public.sale_price_audit_snapshots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  store_id UUID NOT NULL REFERENCES public.stores(id),
+  invoice_id UUID NOT NULL REFERENCES public.invoices(id),
+  invoice_item_id UUID NOT NULL REFERENCES public.invoice_items(id),
+  product_id UUID NOT NULL REFERENCES public.products(id),
+  seller_user_id UUID NOT NULL REFERENCES public.users(id),
+  event_type TEXT NOT NULL CHECK(event_type IN ('CREATE','UPDATE')),
+  quantity NUMERIC(18,4) NOT NULL CHECK(quantity>0),
+  unit_id TEXT NOT NULL,
+  list_unit_price NUMERIC(18,4),
+  actual_unit_price NUMERIC(18,4) NOT NULL CHECK(actual_unit_price>=0),
+  line_discount_amount NUMERIC(18,4) NOT NULL CHECK(line_discount_amount>=0),
+  effective_unit_price NUMERIC(18,4) NOT NULL CHECK(effective_unit_price>=0),
+  discount_percent NUMERIC(8,4) CHECK(discount_percent BETWEEN 0 AND 100),
+  old_values_json JSONB,
+  new_values_json JSONB NOT NULL,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sale_price_audit_invoice
+  ON public.sale_price_audit_snapshots(store_id,invoice_id,recorded_at DESC);
+ALTER TABLE public.sale_price_audit_snapshots ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS sale_price_audit_owner_select ON public.sale_price_audit_snapshots;
+CREATE POLICY sale_price_audit_owner_select ON public.sale_price_audit_snapshots
+  FOR SELECT TO authenticated
+  USING(store_id=public.current_user_store_id()
+        AND public.has_store_permission(store_id,'audit.read'));
+REVOKE ALL ON TABLE public.sale_price_audit_snapshots FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON TABLE public.sale_price_audit_snapshots TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.set_product_seller_discount_limit(
   p_product_id UUID,p_max_discount_percent NUMERIC
 ) RETURNS JSONB
@@ -137,6 +169,7 @@ DECLARE
   v_store_id UUID; v_invoice_actor UUID; v_invoice_type TEXT; v_actor_id UUID; v_is_owner BOOLEAN;
   v_list_price NUMERIC(18,4); v_cap NUMERIC(5,2); v_effective_price NUMERIC(18,4);
   v_actual_discount NUMERIC(8,4); v_approved_cap NUMERIC(5,2);
+  v_snapshot_list_price NUMERIC(18,4);
 BEGIN
   SELECT i.store_id,i.created_by,i.type INTO v_store_id,v_invoice_actor,v_invoice_type
     FROM public.invoices i WHERE i.id=NEW.invoice_id;
@@ -159,6 +192,13 @@ BEGIN
     LEFT JOIN public.product_seller_discount_limits l ON l.product_id=p.id AND l.store_id=p.store_id
    WHERE p.id=NEW.product_id AND p.store_id=v_store_id AND p.is_active=TRUE AND p.deleted_at IS NULL;
   IF NOT FOUND THEN RAISE EXCEPTION 'Sale product is not active in the invoice store'; END IF;
+  IF TG_OP='UPDATE' THEN
+    SELECT s.list_unit_price INTO v_snapshot_list_price
+      FROM public.sale_price_audit_snapshots s
+     WHERE s.invoice_item_id=NEW.id
+     ORDER BY s.recorded_at DESC,s.id DESC LIMIT 1;
+    IF FOUND THEN v_list_price:=v_snapshot_list_price; END IF;
+  END IF;
   IF NEW.quantity IS NULL OR NEW.quantity<=0 OR NEW.unit_price IS NULL
      OR NEW.discount_amount IS NULL OR NEW.discount_amount<0 THEN
     RAISE EXCEPTION 'Invalid sale quantity, price or discount';
@@ -217,6 +257,106 @@ DROP TRIGGER IF EXISTS trg_audit_product_unit_price_change ON public.product_uni
 CREATE TRIGGER trg_audit_product_unit_price_change
 AFTER INSERT OR UPDATE OF product_id,unit_id,conversion_factor,sale_price,purchase_price
 ON public.product_units FOR EACH ROW EXECUTE FUNCTION public.audit_product_unit_price_change();
+
+-- Capture original list price, actual selling price, discount and seller for
+-- every sale line; later product price changes cannot rewrite the snapshot.
+CREATE OR REPLACE FUNCTION public.capture_sale_price_audit_snapshot()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $capture_sale_price_snapshot$
+DECLARE
+  v_store_id UUID; v_seller_id UUID; v_invoice_type TEXT;
+  v_list_price NUMERIC(18,4); v_effective_price NUMERIC(18,4);
+  v_discount_percent NUMERIC(8,4); v_old_json JSONB; v_new_json JSONB;
+BEGIN
+  SELECT i.store_id,i.created_by,i.type
+    INTO v_store_id,v_seller_id,v_invoice_type
+    FROM public.invoices i WHERE i.id=NEW.invoice_id;
+  IF v_store_id IS NULL OR v_invoice_type<>'SALE' THEN RETURN NEW; END IF;
+  IF v_seller_id IS NULL OR NEW.quantity IS NULL OR NEW.quantity<=0
+     OR NEW.unit_price IS NULL OR NEW.unit_price<0
+     OR COALESCE(NEW.discount_amount,0)<0 THEN
+    RAISE EXCEPTION 'Cannot capture an invalid sale price snapshot';
+  END IF;
+
+  IF TG_OP='UPDATE' THEN
+    SELECT s.list_unit_price,s.new_values_json INTO v_list_price,v_old_json
+      FROM public.sale_price_audit_snapshots s
+     WHERE s.invoice_item_id=NEW.id
+     ORDER BY s.recorded_at DESC,s.id DESC LIMIT 1;
+    IF NOT FOUND THEN
+      SELECT COALESCE(pu.sale_price,
+        CASE WHEN NEW.quantity_unit_id=p.primary_unit_id THEN p.default_sale_price
+             ELSE p.default_sale_price*pu.conversion_factor END)
+        INTO v_list_price
+        FROM public.products p
+        LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=NEW.quantity_unit_id
+       WHERE p.id=NEW.product_id AND p.store_id=v_store_id;
+      v_old_json:=jsonb_build_object('list_unit_price',v_list_price,
+        'actual_unit_price',OLD.unit_price,'line_discount_amount',COALESCE(OLD.discount_amount,0),
+        'quantity',OLD.quantity,'unit_id',OLD.quantity_unit_id,'product_id',OLD.product_id);
+    END IF;
+  ELSE
+    SELECT COALESCE(pu.sale_price,
+      CASE WHEN NEW.quantity_unit_id=p.primary_unit_id THEN p.default_sale_price
+           ELSE p.default_sale_price*pu.conversion_factor END)
+      INTO v_list_price
+      FROM public.products p
+      LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=NEW.quantity_unit_id
+     WHERE p.id=NEW.product_id AND p.store_id=v_store_id;
+  END IF;
+
+  v_effective_price:=NEW.unit_price-(COALESCE(NEW.discount_amount,0)/NEW.quantity);
+  IF v_effective_price<0 THEN RAISE EXCEPTION 'Sale line discount exceeds its gross amount'; END IF;
+  IF v_list_price>0 THEN
+    v_discount_percent:=GREATEST(((v_list_price-v_effective_price)/v_list_price)*100,0);
+  ELSE
+    v_discount_percent:=NULL;
+  END IF;
+  v_new_json:=jsonb_build_object(
+    'list_unit_price',v_list_price,'actual_unit_price',NEW.unit_price,
+    'line_discount_amount',COALESCE(NEW.discount_amount,0),
+    'effective_unit_price',v_effective_price,'discount_percent',v_discount_percent,
+    'quantity',NEW.quantity,'unit_id',NEW.quantity_unit_id,
+    'product_id',NEW.product_id,'seller_user_id',v_seller_id
+  );
+  INSERT INTO public.sale_price_audit_snapshots(
+    store_id,invoice_id,invoice_item_id,product_id,seller_user_id,event_type,
+    quantity,unit_id,list_unit_price,actual_unit_price,line_discount_amount,
+    effective_unit_price,discount_percent,old_values_json,new_values_json
+  ) VALUES (
+    v_store_id,NEW.invoice_id,NEW.id,NEW.product_id,v_seller_id,
+    CASE WHEN TG_OP='INSERT' THEN 'CREATE' ELSE 'UPDATE' END,
+    NEW.quantity,NEW.quantity_unit_id,v_list_price,NEW.unit_price,
+    COALESCE(NEW.discount_amount,0),v_effective_price,v_discount_percent,
+    v_old_json,v_new_json
+  );
+  RETURN NEW;
+END;
+$capture_sale_price_snapshot$;
+REVOKE ALL ON FUNCTION public.capture_sale_price_audit_snapshot()
+  FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.reject_sale_price_snapshot_mutation()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $reject_sale_price_snapshot_mutation$
+BEGIN
+  RAISE EXCEPTION 'Sale price audit snapshots are append-only';
+END;
+$reject_sale_price_snapshot_mutation$;
+REVOKE ALL ON FUNCTION public.reject_sale_price_snapshot_mutation()
+  FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS trg_capture_sale_price_audit_snapshot ON public.invoice_items;
+CREATE TRIGGER trg_capture_sale_price_audit_snapshot
+AFTER INSERT OR UPDATE OF invoice_id,product_id,quantity,quantity_unit_id,unit_price,discount_amount
+ON public.invoice_items FOR EACH ROW EXECUTE FUNCTION public.capture_sale_price_audit_snapshot();
+DROP TRIGGER IF EXISTS trg_sale_price_snapshot_no_row_mutation ON public.sale_price_audit_snapshots;
+CREATE TRIGGER trg_sale_price_snapshot_no_row_mutation
+BEFORE UPDATE OR DELETE ON public.sale_price_audit_snapshots
+FOR EACH ROW EXECUTE FUNCTION public.reject_sale_price_snapshot_mutation();
+DROP TRIGGER IF EXISTS trg_sale_price_snapshot_no_truncate ON public.sale_price_audit_snapshots;
+CREATE TRIGGER trg_sale_price_snapshot_no_truncate
+BEFORE TRUNCATE ON public.sale_price_audit_snapshots
+FOR EACH STATEMENT EXECUTE FUNCTION public.reject_sale_price_snapshot_mutation();
 
 -- The owner role is created only by first-store provisioning, never delegated.
 CREATE OR REPLACE FUNCTION public.manage_store_user_role(
