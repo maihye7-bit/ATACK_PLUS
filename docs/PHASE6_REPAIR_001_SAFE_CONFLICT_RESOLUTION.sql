@@ -261,7 +261,14 @@ BEGIN
     -- creator/audit fields, derived balances, or immutable product unit identity.
     SELECT array_agg(k ORDER BY k) INTO v_invalid
       FROM jsonb_object_keys(v_final) AS k
-     WHERE k NOT IN ('id','store_id') AND NOT (k=ANY(v_columns));
+     WHERE k NOT IN ('id','store_id')
+       AND NOT (k=ANY(v_columns))
+       -- Complete snapshots may carry server-owned fields. They are ignored only
+       -- when unchanged; any attempted mutation remains a hard rejection.
+       AND (
+         v_old IS NULL
+         OR (v_old->k) IS DISTINCT FROM (v_final->k)
+       );
 
     IF COALESCE(cardinality(v_invalid),0)>0 THEN
       -- Preserve the specific terminal-tombstone diagnostic for attempted revival.
@@ -281,7 +288,9 @@ BEGIN
     v_update_columns := v_columns;
     IF v_conflict.table_name='products' THEN
       -- The primary unit defines historical quantity meaning and is insert-only.
-      IF v_old IS NOT NULL AND v_final ? 'primary_unit_id' THEN
+      IF v_old IS NOT NULL
+         AND v_final ? 'primary_unit_id'
+         AND (v_final->'primary_unit_id') IS DISTINCT FROM (v_old->'primary_unit_id') THEN
         RAISE EXCEPTION 'Product primary_unit_id is immutable after creation';
       END IF;
       v_update_columns := array_remove(v_update_columns,'primary_unit_id');
