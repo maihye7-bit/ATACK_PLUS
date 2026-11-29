@@ -1,0 +1,274 @@
+-- Stage 7: owner/seller authorization, controlled sale discounts and price audit.
+-- This migration is CI-only until a separately approved persistent deployment.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.product_seller_discount_limits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  store_id UUID NOT NULL REFERENCES public.stores(id),
+  product_id UUID NOT NULL UNIQUE REFERENCES public.products(id),
+  max_discount_percent NUMERIC(5,2) NOT NULL CHECK(max_discount_percent BETWEEN 0 AND 100),
+  updated_by UUID NOT NULL REFERENCES public.users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE public.product_seller_discount_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.product_seller_discount_limits FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE TABLE IF NOT EXISTS public.sale_discount_approvals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  store_id UUID NOT NULL REFERENCES public.stores(id),
+  invoice_id UUID NOT NULL,
+  product_id UUID NOT NULL REFERENCES public.products(id),
+  seller_user_id UUID NOT NULL REFERENCES public.users(id),
+  approved_max_discount_percent NUMERIC(5,2) NOT NULL CHECK(approved_max_discount_percent BETWEEN 0 AND 100),
+  reason TEXT NOT NULL CHECK(length(btrim(reason)) BETWEEN 5 AND 500),
+  approved_by UUID NOT NULL REFERENCES public.users(id),
+  approved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(store_id,invoice_id,product_id)
+);
+ALTER TABLE public.sale_discount_approvals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.sale_discount_approvals FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.set_product_seller_discount_limit(
+  p_product_id UUID,p_max_discount_percent NUMERIC
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $set_discount_limit$
+DECLARE v_store_id UUID; v_actor_id UUID; v_old_cap NUMERIC(5,2);
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='42501'; END IF;
+  IF p_product_id IS NULL OR p_max_discount_percent IS NULL OR p_max_discount_percent NOT BETWEEN 0 AND 100 THEN
+    RAISE EXCEPTION 'Product and a discount percentage between 0 and 100 are required';
+  END IF;
+  v_store_id:=public.current_user_store_id();
+  SELECT u.id INTO v_actor_id FROM public.users u
+   JOIN public.user_roles ur ON ur.user_id=u.id AND ur.role_id='owner'
+   WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE;
+  IF v_store_id IS NULL OR v_actor_id IS NULL THEN
+    RAISE EXCEPTION 'Only the active store owner may change seller discount limits' USING ERRCODE='42501';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.products p WHERE p.id=p_product_id AND p.store_id=v_store_id
+      AND p.is_active=TRUE AND p.deleted_at IS NULL) THEN
+    RAISE EXCEPTION 'Product not found in the owner store';
+  END IF;
+  SELECT l.max_discount_percent INTO v_old_cap FROM public.product_seller_discount_limits l
+   WHERE l.product_id=p_product_id AND l.store_id=v_store_id;
+  INSERT INTO public.product_seller_discount_limits(store_id,product_id,max_discount_percent,updated_by)
+  VALUES(v_store_id,p_product_id,p_max_discount_percent,v_actor_id)
+  ON CONFLICT(product_id) DO UPDATE
+    SET max_discount_percent=EXCLUDED.max_discount_percent,
+        updated_by=EXCLUDED.updated_by,updated_at=NOW()
+    WHERE product_seller_discount_limits.store_id=EXCLUDED.store_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Discount policy product/store identity mismatch'; END IF;
+  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,old_values_json,new_values_json)
+  VALUES(v_store_id,v_actor_id,'product_seller_discount_limits',p_product_id,
+    CASE WHEN v_old_cap IS NULL THEN 'CREATE' ELSE 'UPDATE' END,
+    CASE WHEN v_old_cap IS NULL THEN NULL ELSE jsonb_build_object('max_discount_percent',v_old_cap) END,
+    jsonb_build_object('max_discount_percent',p_max_discount_percent));
+  RETURN jsonb_build_object('success',TRUE,'product_id',p_product_id,'max_discount_percent',p_max_discount_percent);
+END;
+$set_discount_limit$;
+REVOKE ALL ON FUNCTION public.set_product_seller_discount_limit(UUID,NUMERIC) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.set_product_seller_discount_limit(UUID,NUMERIC) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.approve_sale_discount(
+  p_invoice_id UUID,p_seller_user_id UUID,p_product_id UUID,
+  p_approved_max_discount_percent NUMERIC,p_reason TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $approve_sale_discount$
+DECLARE v_store_id UUID; v_owner_id UUID; v_product_cap NUMERIC(5,2); v_approval_id UUID;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='42501'; END IF;
+  v_store_id:=public.current_user_store_id();
+  SELECT u.id INTO v_owner_id FROM public.users u
+   JOIN public.user_roles ur ON ur.user_id=u.id AND ur.role_id='owner'
+   WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE;
+  IF v_store_id IS NULL OR v_owner_id IS NULL THEN
+    RAISE EXCEPTION 'Only the active store owner may approve an exceptional sale discount' USING ERRCODE='42501';
+  END IF;
+  IF p_invoice_id IS NULL OR p_seller_user_id IS NULL OR p_product_id IS NULL
+     OR p_approved_max_discount_percent IS NULL OR p_approved_max_discount_percent NOT BETWEEN 0 AND 100
+     OR length(btrim(COALESCE(p_reason,''))) NOT BETWEEN 5 AND 500 THEN
+    RAISE EXCEPTION 'Invoice, seller, product, valid discount ceiling and reason are required';
+  END IF;
+  IF EXISTS(SELECT 1 FROM public.invoices i WHERE i.id=p_invoice_id AND i.store_id=v_store_id) THEN
+    RAISE EXCEPTION 'Discount approval must be created before the invoice';
+  END IF;
+  SELECT COALESCE(l.max_discount_percent,0) INTO v_product_cap
+    FROM public.products p LEFT JOIN public.product_seller_discount_limits l
+      ON l.product_id=p.id AND l.store_id=p.store_id
+   WHERE p.id=p_product_id AND p.store_id=v_store_id AND p.is_active=TRUE AND p.deleted_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Product not found in the owner store'; END IF;
+  IF p_approved_max_discount_percent<=v_product_cap THEN
+    RAISE EXCEPTION 'Exceptional approval must exceed the configured product ceiling';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.users u JOIN public.user_roles ur
+      ON ur.user_id=u.id AND ur.role_id='cashier'
+      WHERE u.id=p_seller_user_id AND u.store_id=v_store_id AND u.is_active=TRUE) THEN
+    RAISE EXCEPTION 'Target seller is missing, inactive or outside this store';
+  END IF;
+  INSERT INTO public.sale_discount_approvals(store_id,invoice_id,product_id,seller_user_id,
+    approved_max_discount_percent,reason,approved_by)
+  VALUES(v_store_id,p_invoice_id,p_product_id,p_seller_user_id,
+    p_approved_max_discount_percent,btrim(p_reason),v_owner_id)
+  RETURNING id INTO v_approval_id;
+  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
+  VALUES(v_store_id,v_owner_id,'sale_discount_approvals',v_approval_id,'CREATE',
+    jsonb_build_object('event','APPROVE_DISCOUNT','invoice_id',p_invoice_id,'product_id',p_product_id,'seller_user_id',p_seller_user_id,
+      'approved_max_discount_percent',p_approved_max_discount_percent,'reason',btrim(p_reason)));
+  RETURN jsonb_build_object('success',TRUE,'approval_id',v_approval_id,'invoice_id',p_invoice_id);
+END;
+$approve_sale_discount$;
+REVOKE ALL ON FUNCTION public.approve_sale_discount(UUID,UUID,UUID,NUMERIC,TEXT) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.approve_sale_discount(UUID,UUID,UUID,NUMERIC,TEXT) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.enforce_seller_sale_discount()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $enforce_seller_discount$
+DECLARE
+  v_store_id UUID; v_invoice_actor UUID; v_invoice_type TEXT; v_actor_id UUID; v_is_owner BOOLEAN;
+  v_list_price NUMERIC(18,4); v_cap NUMERIC(5,2); v_effective_price NUMERIC(18,4);
+  v_actual_discount NUMERIC(8,4); v_approved_cap NUMERIC(5,2);
+BEGIN
+  SELECT i.store_id,i.created_by,i.type INTO v_store_id,v_invoice_actor,v_invoice_type
+    FROM public.invoices i WHERE i.id=NEW.invoice_id;
+  IF v_store_id IS NULL OR v_invoice_type<>'SALE' THEN RETURN NEW; END IF;
+  SELECT u.id INTO v_actor_id FROM public.users u
+   WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE LIMIT 1;
+  IF v_actor_id IS NULL OR v_invoice_actor IS DISTINCT FROM v_actor_id THEN
+    RAISE EXCEPTION 'Sale invoice actor does not match the authenticated user' USING ERRCODE='42501';
+  END IF;
+  SELECT EXISTS(SELECT 1 FROM public.user_roles ur WHERE ur.user_id=v_actor_id AND ur.role_id='owner')
+    INTO v_is_owner;
+  IF v_is_owner THEN RETURN NEW; END IF;
+  SELECT COALESCE(pu.sale_price,
+                CASE WHEN NEW.quantity_unit_id=p.primary_unit_id THEN p.default_sale_price
+                     ELSE p.default_sale_price*pu.conversion_factor END),
+         COALESCE(l.max_discount_percent,0)
+    INTO v_list_price,v_cap
+    FROM public.products p
+    LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=NEW.quantity_unit_id
+    LEFT JOIN public.product_seller_discount_limits l ON l.product_id=p.id AND l.store_id=p.store_id
+   WHERE p.id=NEW.product_id AND p.store_id=v_store_id AND p.is_active=TRUE AND p.deleted_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Sale product is not active in the invoice store'; END IF;
+  IF NEW.quantity IS NULL OR NEW.quantity<=0 OR NEW.unit_price IS NULL
+     OR NEW.discount_amount IS NULL OR NEW.discount_amount<0 THEN
+    RAISE EXCEPTION 'Invalid sale quantity, price or discount';
+  END IF;
+  IF v_list_price IS NULL OR v_list_price<=0 THEN
+    RAISE EXCEPTION 'Owner must configure a positive sale price before seller sales';
+  END IF;
+  BEGIN
+    v_effective_price:=NEW.unit_price-(NEW.discount_amount/NEW.quantity);
+    IF v_effective_price<0 THEN RAISE EXCEPTION 'Discount exceeds line gross amount'; END IF;
+    v_actual_discount:=GREATEST(((v_list_price-v_effective_price)/v_list_price)*100,0);
+  END;
+  IF v_actual_discount>v_cap+0.0001 THEN
+    SELECT a.approved_max_discount_percent INTO v_approved_cap
+      FROM public.sale_discount_approvals a
+     WHERE a.store_id=v_store_id AND a.invoice_id=NEW.invoice_id
+       AND a.product_id=NEW.product_id AND a.seller_user_id=v_actor_id;
+    IF NOT FOUND OR v_actual_discount>v_approved_cap+0.0001 THEN
+      RAISE EXCEPTION 'Seller discount %.4f%% exceeds the owner-approved limit %.2f%%',
+        v_actual_discount,v_cap USING ERRCODE='42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$enforce_seller_discount$;
+REVOKE ALL ON FUNCTION public.enforce_seller_sale_discount() FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS trg_enforce_seller_sale_discount ON public.invoice_items;
+CREATE TRIGGER trg_enforce_seller_sale_discount
+BEFORE INSERT OR UPDATE OF invoice_id,product_id,quantity,quantity_unit_id,unit_price,discount_amount
+ON public.invoice_items FOR EACH ROW EXECUTE FUNCTION public.enforce_seller_sale_discount();
+
+CREATE OR REPLACE FUNCTION public.audit_product_unit_price_change()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $audit_product_unit$
+DECLARE v_store_id UUID; v_actor_id UUID; v_old JSONB; v_new JSONB;
+BEGIN
+  SELECT p.store_id INTO v_store_id FROM public.products p WHERE p.id=NEW.product_id;
+  IF v_store_id IS NULL THEN RAISE EXCEPTION 'Cannot resolve product unit store for audit'; END IF;
+  SELECT u.id INTO v_actor_id FROM public.users u
+   WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE LIMIT 1;
+  IF v_actor_id IS NULL THEN RETURN NEW; END IF;
+  IF TG_OP='UPDATE' THEN
+    v_old:=to_jsonb(OLD); v_new:=to_jsonb(NEW);
+    IF v_old IS NOT DISTINCT FROM v_new THEN RETURN NEW; END IF;
+  ELSE v_new:=to_jsonb(NEW);
+  END IF;
+  INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,old_values_json,new_values_json)
+  VALUES(v_store_id,v_actor_id,'product_units',NEW.id,
+    CASE WHEN TG_OP='INSERT' THEN 'CREATE' ELSE 'UPDATE' END,v_old,v_new);
+  RETURN NEW;
+END;
+$audit_product_unit$;
+REVOKE ALL ON FUNCTION public.audit_product_unit_price_change() FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS trg_audit_product_unit_price_change ON public.product_units;
+CREATE TRIGGER trg_audit_product_unit_price_change
+AFTER INSERT OR UPDATE OF product_id,unit_id,conversion_factor,sale_price,purchase_price
+ON public.product_units FOR EACH ROW EXECUTE FUNCTION public.audit_product_unit_price_change();
+
+-- The owner role is created only by first-store provisioning, never delegated.
+CREATE OR REPLACE FUNCTION public.manage_store_user_role(
+  p_target_user_id UUID,p_role_id TEXT,p_action TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
+AS $manage_role$
+DECLARE
+  v_store_id UUID; v_actor_id UUID; v_target_store UUID; v_target_role_active BOOLEAN;
+  v_missing_permissions TEXT[]; v_remaining_roles INTEGER; v_changed INTEGER;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+  v_store_id:=public.current_user_store_id();
+  IF v_store_id IS NULL OR NOT public.has_store_permission(v_store_id,'users.manage') THEN
+    RAISE EXCEPTION 'users.manage permission required';
+  END IF;
+  SELECT u.id INTO v_actor_id FROM public.users u
+   WHERE u.auth_user_id=auth.uid() AND u.store_id=v_store_id AND u.is_active=TRUE;
+  IF v_actor_id IS NULL THEN RAISE EXCEPTION 'Active store user not found'; END IF;
+  IF p_action IS NULL OR p_action NOT IN ('GRANT','REVOKE') THEN RAISE EXCEPTION 'Action must be GRANT or REVOKE'; END IF;
+  IF p_target_user_id IS NULL OR NULLIF(btrim(p_role_id),'') IS NULL THEN
+    RAISE EXCEPTION 'Target user and role are required';
+  END IF;
+  IF p_role_id='owner' THEN
+    RAISE EXCEPTION 'The owner role is reserved for initial store provisioning and cannot be delegated';
+  END IF;
+  SELECT u.store_id INTO v_target_store FROM public.users u WHERE u.id=p_target_user_id AND u.is_active=TRUE;
+  IF v_target_store IS DISTINCT FROM v_store_id THEN
+    RAISE EXCEPTION 'Target user is missing, inactive or belongs to another store';
+  END IF;
+  SELECT r.is_active INTO v_target_role_active FROM public.roles r WHERE r.id=p_role_id;
+  IF v_target_role_active IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Target role does not exist or is inactive'; END IF;
+  SELECT array_agg(p.code ORDER BY p.code) INTO v_missing_permissions
+    FROM public.role_permissions target_rp JOIN public.permissions p ON p.id=target_rp.permission_id
+   WHERE target_rp.role_id=p_role_id AND NOT EXISTS (
+     SELECT 1 FROM public.user_roles actor_ur JOIN public.role_permissions actor_rp
+       ON actor_rp.role_id=actor_ur.role_id
+      WHERE actor_ur.user_id=v_actor_id AND actor_rp.permission_id=target_rp.permission_id
+   );
+  IF COALESCE(cardinality(v_missing_permissions),0)>0 THEN
+    RAISE EXCEPTION 'Cannot manage a role containing permissions the caller does not hold: %',
+      array_to_string(v_missing_permissions,', ');
+  END IF;
+  IF p_action='GRANT' THEN
+    INSERT INTO public.user_roles(user_id,role_id,granted_by) VALUES(p_target_user_id,p_role_id,v_actor_id)
+    ON CONFLICT(user_id,role_id) DO NOTHING;
+    GET DIAGNOSTICS v_changed=ROW_COUNT;
+    RETURN jsonb_build_object('success',TRUE,'action','GRANT','changed',v_changed=1);
+  END IF;
+  SELECT count(*) INTO v_remaining_roles FROM public.user_roles WHERE user_id=p_target_user_id;
+  IF EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=p_target_user_id AND role_id=p_role_id)
+     AND v_remaining_roles<=1 THEN RAISE EXCEPTION 'Cannot revoke the target user''s final role'; END IF;
+  DELETE FROM public.user_roles WHERE user_id=p_target_user_id AND role_id=p_role_id;
+  GET DIAGNOSTICS v_changed=ROW_COUNT;
+  RETURN jsonb_build_object('success',TRUE,'action','REVOKE','changed',v_changed=1);
+END;
+$manage_role$;
+REVOKE ALL ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.manage_store_user_role(UUID,TEXT,TEXT) TO authenticated;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+COMMIT;
