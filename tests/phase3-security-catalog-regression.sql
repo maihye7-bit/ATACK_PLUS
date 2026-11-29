@@ -62,7 +62,11 @@ BEGIN
   LOOP
     IF NOT EXISTS (
       SELECT 1 FROM unnest(COALESCE(r.proconfig, ARRAY[]::text[])) cfg
-       WHERE cfg LIKE 'search_path=public, pg_temp%'
+       WHERE regexp_replace(cfg,'\\s+','','g') IN (
+         'search_path=public,pg_temp',
+         'search_path=pg_catalog,public,pg_temp',
+         'search_path=pg_catalog,extensions,public,pg_temp'
+       )
     ) THEN
       RAISE EXCEPTION 'SECURITY DEFINER function %.%(%) has no hardened search_path',
         'public',r.proname,r.args;
