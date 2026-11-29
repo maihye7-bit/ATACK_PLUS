@@ -332,6 +332,17 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-tombstone-device-progress-regression.sql"
 
+      # Stage 4: typed same-store device references, canonical numeric cursors,
+      # irreversible revocation and Pull/Push/ACK rejection after revocation.
+      - name: Apply Stage 4 device lifecycle and cursor integrity
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql"
+      - name: Run Stage 4 device lifecycle and cursor regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase4-device-lifecycle-cursor-regression.sql"
+
       # D3.2 / R6: exact page boundaries and concurrent Change Log writes.
       - name: Run D3.2 pagination boundary regression
         env:
