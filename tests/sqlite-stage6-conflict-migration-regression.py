@@ -76,6 +76,22 @@ assert row == (
 
 # ACCEPT_DELETE is a supported local decision state and the legacy timestamp
 # trigger still stamps resolution time.
+# The partial unique index prevents two pending decisions for the same target.
+second_conflict = "a9000000-0000-4000-8000-000000000002"
+try:
+    db.execute("""
+      INSERT INTO sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
+        local_record_json,remote_record_json)
+      VALUES (?,?,?,?,?,?,?)
+    """, (
+        second_conflict, STORE, "categories", RECORD, "DUPLICATE",
+        '{"id":"%s","store_id":"%s"}' % (RECORD, STORE),
+        '{"id":"%s","store_id":"%s"}' % (RECORD, STORE)
+    ))
+    raise AssertionError("A second pending conflict for the same target was accepted")
+except sqlite3.IntegrityError:
+    pass
+
 db.execute(
     "UPDATE sync_conflicts SET resolution_status='ACCEPT_DELETE' WHERE id=?",
     (CONFLICT,)
@@ -100,23 +116,7 @@ try:
 except sqlite3.IntegrityError:
     pass
 
-# The partial unique index allows one pending decision per target, but releases
-# the target when its existing conflict is resolved.
-second_conflict = "a9000000-0000-4000-8000-000000000002"
-try:
-    db.execute("""
-      INSERT INTO sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
-        local_record_json,remote_record_json)
-      VALUES (?,?,?,?,?,?,?)
-    """, (
-        second_conflict, STORE, "categories", RECORD, "DUPLICATE",
-        '{"id":"%s","store_id":"%s"}' % (RECORD, STORE),
-        '{"id":"%s","store_id":"%s"}' % (RECORD, STORE)
-    ))
-    raise AssertionError("A second pending conflict for the same target was accepted")
-except sqlite3.IntegrityError:
-    pass
-
+# After the first decision is terminal, a new pending conflict may be queued for that target.
 db.execute("""
   INSERT INTO sync_conflicts(id,store_id,table_name,record_uuid,conflict_type,
     local_record_json,remote_record_json)
