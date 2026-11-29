@@ -226,7 +226,11 @@ BEGIN
       FROM public.sale_price_audit_snapshots s
      WHERE s.invoice_item_id=NEW.id
      ORDER BY s.recorded_at DESC,s.id DESC LIMIT 1;
-    IF FOUND THEN v_list_price:=v_snapshot_list_price; END IF;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Legacy sale line has no original price snapshot and cannot be repriced by a seller'
+        USING ERRCODE='42501';
+    END IF;
+    v_list_price:=v_snapshot_list_price;
   END IF;
   IF NEW.quantity IS NULL OR NEW.quantity<=0 OR NEW.unit_price IS NULL
      OR NEW.discount_amount IS NULL OR NEW.discount_amount<0 THEN
@@ -314,14 +318,9 @@ BEGIN
      WHERE s.invoice_item_id=NEW.id
      ORDER BY s.recorded_at DESC,s.id DESC LIMIT 1;
     IF NOT FOUND THEN
-      SELECT COALESCE(pu.sale_price,
-        CASE WHEN NEW.quantity_unit_id=p.primary_unit_id THEN p.default_sale_price
-             ELSE p.default_sale_price*pu.conversion_factor END)
-        INTO v_list_price
-        FROM public.products p
-        LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=NEW.quantity_unit_id
-       WHERE p.id=NEW.product_id AND p.store_id=v_store_id;
-      v_old_json:=jsonb_build_object('list_unit_price',v_list_price,
+      -- Do not invent a historical list price for a legacy invoice line.
+      v_list_price:=NULL;
+      v_old_json:=jsonb_build_object('list_unit_price',NULL,
         'actual_unit_price',OLD.unit_price,'line_discount_amount',COALESCE(OLD.discount_amount,0),
         'quantity',OLD.quantity,'unit_id',OLD.quantity_unit_id,'product_id',OLD.product_id);
     END IF;
