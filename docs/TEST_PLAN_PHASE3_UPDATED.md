@@ -813,3 +813,14 @@ When the Flutter client is added, it must:
 **CI status:** migration and SQL regression are wired into SQL Migration Smoke Test; migration and real-JWT lifecycle assertions are wired into Supabase Auth Integration. Mark PASS only after observing the workflow results on the current branch commit.
 
 **Acceptance boundary:** CI uses disposable/local test databases. No persistent local, staging or production database has been migrated. The repository still has no Flutter source, so secure device-token storage, client restart recovery and actual online/offline replay remain unverified.
+
+### Stage 4 — CI execution evidence (2026-11-29)
+
+**Result: PASS for server-side migration, SQL regression, and real Auth/PostgREST lifecycle checks.** Both workflows completed successfully on commit `1aa2edb70fa647d25e21bb7ea2a339aeebaaed1c`:
+
+- SQL Migration Smoke Test: [run 46247420521](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46247420521) — PASS.
+- Supabase Auth Integration: [run 46247420534](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46247420534) — PASS. This includes the real owner/seller JWT lifecycle assertions for revoked-device Pull, Push creation, pending Outbox application and ACK denial.
+
+The Auth smoke test's revoked-device Push fixture uses `customers`, one of the five tables explicitly enabled by the generic Push contract; it does not broaden the production allowlist. Earlier failed Auth attempts were test-fixture mistakes (unsupported Push tables), corrected before these successful runs.
+
+**Acceptance boundary:** this is disposable/local CI evidence only. No persistent local, staging or production database was migrated. Flutter secure token storage, restart recovery, actual online/offline replay and device acceptance remain unverified because the repository has no Flutter source. Stage 4 server-side CI gate is satisfied; broader client/staging acceptance is not closed.
