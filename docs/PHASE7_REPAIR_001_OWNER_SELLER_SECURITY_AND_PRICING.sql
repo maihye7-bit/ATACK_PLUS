@@ -11,7 +11,13 @@ CREATE TABLE IF NOT EXISTS public.product_seller_discount_limits (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE public.product_seller_discount_limits ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS product_seller_discount_limits_owner_select ON public.product_seller_discount_limits;
+CREATE POLICY product_seller_discount_limits_owner_select ON public.product_seller_discount_limits
+  FOR SELECT TO authenticated
+  USING (store_id=public.current_user_store_id()
+         AND public.has_store_permission(store_id,'users.manage'));
 REVOKE ALL ON TABLE public.product_seller_discount_limits FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON TABLE public.product_seller_discount_limits TO authenticated;
 
 CREATE TABLE IF NOT EXISTS public.sale_discount_approvals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -23,6 +29,7 @@ CREATE TABLE IF NOT EXISTS public.sale_discount_approvals (
   reason TEXT NOT NULL CHECK(length(btrim(reason)) BETWEEN 5 AND 500),
   approved_by UUID NOT NULL REFERENCES public.users(id),
   approved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW()+INTERVAL '15 minutes'),
   UNIQUE(store_id,invoice_id,product_id)
 );
 ALTER TABLE public.sale_discount_approvals ENABLE ROW LEVEL SECURITY;
@@ -91,7 +98,7 @@ BEGIN
      OR length(btrim(COALESCE(p_reason,''))) NOT BETWEEN 5 AND 500 THEN
     RAISE EXCEPTION 'Invoice, seller, product, valid discount ceiling and reason are required';
   END IF;
-  IF EXISTS(SELECT 1 FROM public.invoices i WHERE i.id=p_invoice_id AND i.store_id=v_store_id) THEN
+  IF EXISTS(SELECT 1 FROM public.invoices i WHERE i.id=p_invoice_id) THEN
     RAISE EXCEPTION 'Discount approval must be created before the invoice';
   END IF;
   SELECT COALESCE(l.max_discount_percent,0) INTO v_product_cap
@@ -115,7 +122,8 @@ BEGIN
   INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
   VALUES(v_store_id,v_owner_id,'sale_discount_approvals',v_approval_id,'CREATE',
     jsonb_build_object('event','APPROVE_DISCOUNT','invoice_id',p_invoice_id,'product_id',p_product_id,'seller_user_id',p_seller_user_id,
-      'approved_max_discount_percent',p_approved_max_discount_percent,'reason',btrim(p_reason)));
+      'approved_max_discount_percent',p_approved_max_discount_percent,'reason',btrim(p_reason),
+      'expires_at',(SELECT a.expires_at FROM public.sale_discount_approvals a WHERE a.id=v_approval_id)));
   RETURN jsonb_build_object('success',TRUE,'approval_id',v_approval_id,'invoice_id',p_invoice_id);
 END;
 $approve_sale_discount$;
@@ -167,7 +175,8 @@ BEGIN
     SELECT a.approved_max_discount_percent INTO v_approved_cap
       FROM public.sale_discount_approvals a
      WHERE a.store_id=v_store_id AND a.invoice_id=NEW.invoice_id
-       AND a.product_id=NEW.product_id AND a.seller_user_id=v_actor_id;
+       AND a.product_id=NEW.product_id AND a.seller_user_id=v_actor_id
+       AND a.expires_at>NOW();
     IF NOT FOUND OR v_actual_discount>v_approved_cap+0.0001 THEN
       RAISE EXCEPTION 'Seller discount %.4f%% exceeds the owner-approved limit %.2f%%',
         v_actual_discount,v_cap USING ERRCODE='42501';
