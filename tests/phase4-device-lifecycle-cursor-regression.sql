@@ -248,7 +248,58 @@ DECLARE
   v_store_b_device TEXT := current_setting('atack_test.stage4_store_b_device');
   v_store_b_token TEXT := current_setting('atack_test.stage4_store_b_token');
   v_store_b_outbox UUID := current_setting('atack_test.stage4_store_b_outbox')::UUID;
+  v_unknown_device UUID := 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  v_unknown_token TEXT := repeat('0',64);
 BEGIN
+  -- Unknown device identities must fail closed across every authenticated sync endpoint.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.get_unsynced_records_page(v_store,v_unknown_device::TEXT,'stock_count_sessions',v_unknown_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Unknown device was allowed to Pull'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.acknowledge_sync_cursor(v_store,v_unknown_device::TEXT,'stock_count_sessions',gen_random_uuid(),v_unknown_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Unknown device was allowed to ACK'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.create_outbox_entry(
+      v_store,v_unknown_device::TEXT,'customers','INSERT',
+      'a4400000-0000-4000-8000-000000000013',
+      'a4500000-0000-4000-8000-000000000013',
+      jsonb_build_object('id','a4400000-0000-4000-8000-000000000013',
+                         'store_id',v_store,'code','STAGE4-UNKNOWN-DEVICE',
+                         'name','Unknown Device Push','is_active',TRUE),
+      v_unknown_token
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Unknown device was allowed to create Push'; END IF;
+
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.apply_outbox_operation(gen_random_uuid(),v_unknown_device::TEXT,v_unknown_token);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
+    IF v_error NOT ILIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Unknown device was allowed to apply Outbox work'; END IF;
+
   -- Store B's valid device credential must not be usable from Store A for Pull, ACK or Push.
   v_denied:=FALSE;
   BEGIN
