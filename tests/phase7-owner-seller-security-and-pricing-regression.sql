@@ -108,6 +108,35 @@ BEGIN
 END
 $function_owner_inventory$;
 
+DO $invoker_and_anon_grant_inventory$
+DECLARE v_functions TEXT; v_anon_tables TEXT;
+BEGIN
+  SELECT string_agg(format('%I(%s)[public=%s,anon=%s,authenticated=%s,service_role=%s]',
+      p.proname,pg_get_function_identity_arguments(p.oid),
+      EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee=0 AND a.privilege_type='EXECUTE'),
+      has_function_privilege('anon',p.oid,'EXECUTE'),
+      has_function_privilege('authenticated',p.oid,'EXECUTE'),
+      has_function_privilege('service_role',p.oid,'EXECUTE')),
+      '; ' ORDER BY p.proname)
+    INTO v_functions
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND NOT p.prosecdef
+     AND (EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+       OR has_function_privilege('anon',p.oid,'EXECUTE'));
+  SELECT string_agg(c.relname,', ' ORDER BY c.relname)
+    INTO v_anon_tables
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m')
+     AND has_table_privilege('anon',c.oid,'SELECT');
+  RAISE NOTICE 'SECURITY INVOKER PUBLIC/anon EXECUTE inventory: %',
+    COALESCE(v_functions,'<none>');
+  RAISE NOTICE 'Public schema tables/views readable by anon: %',
+    COALESCE(v_anon_tables,'<none>');
+END
+$invoker_and_anon_grant_inventory$;
+
 DO $seller_financial_read_policy_catalog$
 DECLARE v_policy TEXT;
 BEGIN
