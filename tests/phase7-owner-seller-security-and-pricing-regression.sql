@@ -1,0 +1,175 @@
+-- Stage 7 regression: seller discount limits, one-invoice owner approval,
+-- product-unit price/cost audit, and non-delegable owner role.
+BEGIN;
+
+DO $policy_table_privileges$
+BEGIN
+  IF has_table_privilege('authenticated','public.product_seller_discount_limits','INSERT')
+     OR has_table_privilege('authenticated','public.product_seller_discount_limits','UPDATE')
+     OR has_table_privilege('authenticated','public.product_seller_discount_limits','DELETE')
+     OR has_table_privilege('authenticated','public.sale_discount_approvals','INSERT')
+     OR has_table_privilege('authenticated','public.sale_discount_approvals','UPDATE')
+     OR has_table_privilege('authenticated','public.sale_discount_approvals','DELETE') THEN
+    RAISE EXCEPTION 'Authenticated clients have direct write access to server-only discount policy tables';
+  END IF;
+END
+$policy_table_privileges$;
+
+INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
+VALUES ('99300000-0000-4000-8000-000000000001','20300000-0000-4000-8000-000000000001',
+ '10000000-0000-4000-8000-000000000001','stage7_discount_seller','Stage 7 Discount Seller',TRUE)
+ON CONFLICT(id) DO NOTHING;
+INSERT INTO public.user_roles(user_id,role_id)
+VALUES ('99300000-0000-4000-8000-000000000001','cashier')
+ON CONFLICT(user_id,role_id) DO NOTHING;
+
+UPDATE public.products SET default_sale_price=100
+ WHERE id='50000000-0000-4000-8000-000000000001'
+   AND store_id='10000000-0000-4000-8000-000000000001';
+DO $fixture_check$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM public.products
+    WHERE id='50000000-0000-4000-8000-000000000001'
+      AND store_id='10000000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'Stage 7 fixture product is missing';
+  END IF;
+END
+$fixture_check$;
+
+INSERT INTO public.stock(product_id,location_id,quantity,reserved_quantity)
+VALUES ('50000000-0000-4000-8000-000000000001','main',1000,0)
+ON CONFLICT(product_id,location_id)
+DO UPDATE SET quantity=GREATEST(stock.quantity,1000),
+              reserved_quantity=LEAST(stock.reserved_quantity,stock.quantity);
+
+SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',TRUE);
+SELECT set_config('request.jwt.claim.role','authenticated',TRUE);
+INSERT INTO public.product_units(product_id,unit_id,conversion_factor,sale_price,purchase_price,is_primary)
+VALUES ('50000000-0000-4000-8000-000000000001','pcs',1,103,63,TRUE)
+ON CONFLICT(product_id,unit_id)
+DO UPDATE SET sale_price=EXCLUDED.sale_price,purchase_price=EXCLUDED.purchase_price;
+
+DO $product_unit_audit$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM public.audit_logs
+    WHERE store_id='10000000-0000-4000-8000-000000000001'
+      AND entity_type='product_units'
+      AND entity_id=(SELECT id FROM public.product_units
+        WHERE product_id='50000000-0000-4000-8000-000000000001' AND unit_id='pcs')
+      AND action IN ('CREATE','UPDATE')
+      AND (new_values_json->>'sale_price')::NUMERIC=103
+      AND (new_values_json->>'purchase_price')::NUMERIC=63) THEN
+    RAISE EXCEPTION 'Product unit sale/purchase price changes were not audited';
+  END IF;
+END
+$product_unit_audit$;
+
+-- Reset the unit's sale price to the configured list price used in the floor test.
+UPDATE public.product_units SET sale_price=100
+ WHERE product_id='50000000-0000-4000-8000-000000000001' AND unit_id='pcs';
+
+SET LOCAL ROLE authenticated;
+DO $owner_configuration$
+DECLARE v_result JSONB; v_denied BOOLEAN:=FALSE;
+BEGIN
+  v_result:=public.set_product_seller_discount_limit('50000000-0000-4000-8000-000000000001',10);
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Owner could not set seller discount ceiling';
+  END IF;
+  BEGIN
+    PERFORM public.manage_store_user_role('99300000-0000-4000-8000-000000000001','owner','GRANT');
+  EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Owner role was delegable through manage_store_user_role'; END IF;
+END
+$owner_configuration$;
+
+SELECT set_config('request.jwt.claim.sub','20300000-0000-4000-8000-000000000001',TRUE);
+DO $seller_denials$
+DECLARE v_denied BOOLEAN;
+BEGIN
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.set_product_seller_discount_limit('50000000-0000-4000-8000-000000000001',50);
+  EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Seller changed the owner discount ceiling'; END IF;
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.approve_sale_discount('80300000-0000-4000-8000-000000000001',
+      '99300000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',
+      20,'Seller self-approval attempt');
+  EXCEPTION WHEN OTHERS THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Seller approved own exceptional discount'; END IF;
+END
+$seller_denials$;
+
+DO $seller_at_cap$
+DECLARE v_result JSONB; v_payload JSONB;
+BEGIN
+  v_payload:=jsonb_build_object('id','80400000-0000-4000-8000-000000000001',
+    'invoice_number','STAGE7-SELLER-AT-CAP','paid_amount',90,'payment_method','CASH',
+    'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
+      'quantity',1,'unit_id','pcs','unit_price',90,'discount_amount',0)));
+  v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
+    '60400000-0000-4000-8000-000000000001',v_payload);
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Seller discount at the exact owner ceiling was rejected: %',v_result;
+  END IF;
+END
+$seller_at_cap$;
+
+DO $seller_price_floor$
+DECLARE v_denied BOOLEAN:=FALSE; v_payload JSONB;
+BEGIN
+  v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
+    'invoice_number','STAGE7-SELLER-OVER-CAP','paid_amount',80,'payment_method','CASH',
+    'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
+      'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
+  BEGIN
+    PERFORM public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
+      '60300000-0000-4000-8000-000000000001',v_payload);
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Seller completed a 20%% discount without owner approval'; END IF;
+END
+$seller_price_floor$;
+
+SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',TRUE);
+DO $owner_exception$
+DECLARE v_result JSONB;
+BEGIN
+  v_result:=public.approve_sale_discount('80300000-0000-4000-8000-000000000001',
+    '99300000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',
+    20,'Owner approved a one-time customer discount');
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Owner exceptional discount approval failed';
+  END IF;
+END
+$owner_exception$;
+
+SELECT set_config('request.jwt.claim.sub','20300000-0000-4000-8000-000000000001',TRUE);
+DO $approved_sale$
+DECLARE v_result JSONB; v_payload JSONB;
+BEGIN
+  v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
+    'invoice_number','STAGE7-SELLER-OWNER-APPROVED','paid_amount',80,'payment_method','CASH',
+    'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
+      'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
+  v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
+    '60300000-0000-4000-8000-000000000001',v_payload);
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Owner-approved seller discount was rejected: %',v_result;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.audit_logs
+    WHERE entity_type='sale_discount_approvals' AND action='CREATE'
+      AND new_values_json->>'event'='APPROVE_DISCOUNT'
+      AND new_values_json->>'invoice_id'='80300000-0000-4000-8000-000000000001'
+      AND (new_values_json->>'approved_max_discount_percent')::NUMERIC=20) THEN
+    RAISE EXCEPTION 'Owner discount approval was not audited';
+  END IF;
+END
+$approved_sale$;
+
+ROLLBACK;
