@@ -517,3 +517,16 @@ the user's approval, continue with Stage 7 — RLS, grants, function hardening
 and audit — while keeping G6 explicitly open. Do not re-open completed Stages
 1–5, do not enable generic inventory/financial conflict overwrites, and do not
 apply migrations to persistent databases without separate approval.
+
+
+## Stage 7 — First implementation slice (2026-11-29)
+
+Approved scope: R1–R7 security, grants, function hardening and audit review. This commit implements the first verified-target slice for owner/seller privilege boundaries and price enforcement; it does not claim the entire Stage 7 gate is closed.
+
+- `docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql` adds server-only per-product seller discount ceilings and invoice-specific owner approvals. The policy tables are excluded from product sync payloads to avoid changing the existing offline SQLite product contract.
+- `set_product_seller_discount_limit` is owner-only. A seller's effective unit price (including line discount) is checked against the product's configured maximum discount inside a database trigger, including when invoked through the SECURITY DEFINER sale RPC.
+- An exceptional discount requires an owner approval bound to the exact future invoice, seller and product; the approval is audited. Seller self-approval and direct table writes are denied.
+- `product_units` sale and purchase price changes receive explicit before/after audit events. Product-level `default_sale_price` and `cost_price` remain covered by the existing product audit trigger.
+- `manage_store_user_role` can no longer grant or revoke the `owner` role; initial owner provisioning remains the only owner-role creation path.
+- CI adds a Stage 7 regression and reruns the complete security catalog test after the new functions and tables are installed.
+- This slice still requires CI execution and follow-up review of the remaining table/sequence/function privilege matrix, audit coverage beyond product pricing, and staging/client acceptance. No persistent database migration or merge is authorized.
