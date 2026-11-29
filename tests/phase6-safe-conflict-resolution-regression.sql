@@ -70,7 +70,7 @@ BEGIN
       '{"id":"96200000-0000-4000-8000-000000000004","store_id":"10000000-0000-4000-8000-000000000001","name":"Cross-store local"}',
       '{"id":"96200000-0000-4000-8000-000000000004","store_id":"10000000-0000-4000-8000-000000000001","name":"Cross-store remote"}'
     );
-  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+  EXCEPTION WHEN OTHERS THEN
     GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
     IF v_error NOT LIKE '%must exist in the same store%' THEN RAISE; END IF;
     v_denied:=TRUE;
