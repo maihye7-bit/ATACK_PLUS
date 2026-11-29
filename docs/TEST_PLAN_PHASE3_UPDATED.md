@@ -876,11 +876,13 @@ Added `tests/phase5-change-log-atomicity-regression.sql` and wired it into SQL M
 **Deployment boundary:** all CI used disposable PostgreSQL/Supabase/SQLite databases. No persistent local, staging or production database was migrated; no merge to `main` occurred.
 
 
-## Stage 7 — Owner/seller security and price enforcement (CI pending)
+## Stage 7 — Owner/seller security and price enforcement (first SQL slice verified)
 
-- New migration: `docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql`.
-- New regression: `tests/phase7-owner-seller-security-and-pricing-regression.sql`.
-- Checks owner-only product discount ceilings, seller enforcement through the SECURITY DEFINER sale RPC, exact-ceiling sales, invoice-specific owner approval above the ceiling, seller self-approval denial, owner-role delegation denial, and product-unit sale/purchase price audit snapshots.
-- The discount-policy and approval tables are server-only with RLS enabled and no direct client table writes; they are not included in the product sync payload.
-- CI reruns the full SECURITY DEFINER/RLS catalog regression after applying the Stage 7 migration.
-- No Stage 7 result is claimed until the SQL workflow completes. Staging/client acceptance and persistent migration remain separate gates.
+- Migration: docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql.
+- Regression: tests/phase7-owner-seller-security-and-pricing-regression.sql.
+- SQL Migration Smoke Test run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953196 passed, including migration application, Stage 7 owner/seller regression and the complete security catalog rerun. Real Supabase Auth integration run https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46259953217 is still running; do not claim real-JWT verification until it completes.
+- Owner configures a per-product seller discount ceiling. Seller effective sale price is enforced inside the database trigger even through the SECURITY DEFINER sale RPC. An exceptional discount is bound to the exact invoice, seller and product and requires a prior owner approval with a reason and expiry.
+- Seller can read the permitted discount ceiling through a scoped RPC but cannot read or directly modify the owner-only policy/approval tables. Owner can inspect immutable sale price snapshots containing original list price, actual price, discount and seller; the same evidence is written to the append-only audit log.
+- Product-unit sale/purchase price changes remain audited. Owner role cannot be delegated through the role-management RPC.
+- Seller customer-payment and customer-ledger reads are row-scoped to the seller's own created rows; allocations are scoped to the seller's own invoices. Owner retains store-wide visibility.
+- The first SQL slice is not full Stage 7 closure. The broader table/sequence/function privilege matrix, remaining audit coverage, real-JWT Auth result, staging/client acceptance and deployment remain separate gates. No persistent database migration or merge to main occurred.
