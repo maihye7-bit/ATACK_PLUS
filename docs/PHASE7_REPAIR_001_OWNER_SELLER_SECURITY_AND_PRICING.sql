@@ -498,6 +498,30 @@ CREATE POLICY rbac_owner_or_creator_payment_allocations ON public.payment_alloca
     )
   );
 
+-- Remove implicit PUBLIC/anon RPC exposure from every function in public.
+-- Extension functions remain available to authenticated/service_role only;
+-- trigger functions and internal helpers are not directly callable by clients.
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,anon;
+DO $extensions_function_acl$
+DECLARE r RECORD;
+BEGIN
+  IF EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='extensions') THEN
+    EXECUTE 'REVOKE ALL ON ALL FUNCTIONS IN SCHEMA extensions FROM PUBLIC,anon';
+  END IF;
+  FOR r IN
+    SELECT p.oid::regprocedure AS signature
+      FROM pg_proc p
+      JOIN pg_depend d ON d.classid='pg_proc'::regclass
+        AND d.objid=p.oid AND d.deptype='e'
+      JOIN pg_extension e ON e.oid=d.refobjid
+      JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname IN ('public','extensions')
+  LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated,service_role',r.signature);
+  END LOOP;
+END
+$extensions_function_acl$;
+
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
