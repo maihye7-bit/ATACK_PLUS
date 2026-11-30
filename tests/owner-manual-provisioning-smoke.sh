@@ -107,7 +107,7 @@ SQL
 
 echo "Registering the first device through the authenticated lifecycle RPC..."
 DEVICE_BODY="$(jq -nc --arg user "$APP_USER_ID" \
-  '{p_target_user_id:$user,p_device_name:"Manual Owner CI Desktop",p_device_type:"DESKTOP}')"
+  '{p_target_user_id:$user,p_device_name:"Manual Owner CI Desktop",p_device_type:"DESKTOP"}')"
 DEVICE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/device.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/rest/v1/rpc/register_sync_device" \
   -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
