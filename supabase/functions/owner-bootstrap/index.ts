@@ -4,6 +4,8 @@ type Reservation = {
   state: "reserved" | "auth_created" | "completed";
   internal_email: string;
   generated_username: string;
+  store_name: string;
+  full_name: string;
   auth_user_id: string | null;
   store_id: string | null;
   app_user_id: string | null;
