@@ -114,6 +114,17 @@ if [[ "$UNKNOWN_LOCATOR_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/unkn
   exit 1
 fi
 
+# Unknown locator and wrong password must be indistinguishable to a client.
+# Compare only the public Auth error fields; never print the response bodies.
+WRONG_ERROR="$(jq -c '{error_code:(.error_code // .code // null), message:(.msg // .message // null)}' "$TMP_DIR/wrong-password.json")"
+UNKNOWN_ERROR="$(jq -c '{error_code:(.error_code // .code // null), message:(.msg // .message // null)}' "$TMP_DIR/unknown-locator.json")"
+if [[ "$WRONG_ERROR" == '{"error_code":null,"message":null}' ]] ||
+   [[ "$UNKNOWN_ERROR" == '{"error_code":null,"message":null}' ]] ||
+   [[ "$WRONG_ERROR" != "$UNKNOWN_ERROR" ]]; then
+  echo "FAIL: Auth exposes distinguishable errors for wrong password vs unknown locator" >&2
+  exit 1
+fi
+
 echo "Verifying owner/store/permission invariants..."
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_id="$STORE_ID" -v auth_user_id="$AUTH_USER_ID" -v app_user_id="$APP_USER_ID" <<'SQL'
