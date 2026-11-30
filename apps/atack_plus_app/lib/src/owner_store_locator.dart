@@ -26,6 +26,7 @@ final class OwnerStoreLocator {
         decoded.length != 2 ||
         !decoded.containsKey('v') ||
         !decoded.containsKey('store_id') ||
+        decoded['v'] is! int ||
         decoded['v'] != currentVersion ||
         decoded['store_id'] is! String) {
       throw const FormatException('Unsupported or invalid store QR payload');
