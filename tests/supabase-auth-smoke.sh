@@ -95,19 +95,26 @@ BOOTSTRAP_APP_USER_ID="$(jq -er '.[0].app_user_id' <<<"${BOOTSTRAP_RESULT}")"
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v auth_id="$BOOTSTRAP_AUTH_ID" -v store_id="$BOOTSTRAP_STORE_ID" \
   -v app_user_id="$BOOTSTRAP_APP_USER_ID" <<'SQL'
+SELECT set_config('atack.bootstrap.auth_id', :'auth_id', false);
+SELECT set_config('atack.bootstrap.store_id', :'store_id', false);
+SELECT set_config('atack.bootstrap.app_user_id', :'app_user_id', false);
 DO $first_store_bootstrap$
+DECLARE
+  v_auth_id UUID := current_setting('atack.bootstrap.auth_id')::UUID;
+  v_store_id UUID := current_setting('atack.bootstrap.store_id')::UUID;
+  v_app_user_id UUID := current_setting('atack.bootstrap.app_user_id')::UUID;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.users u
     JOIN public.user_roles ur ON ur.user_id = u.id AND ur.role_id = 'owner'
-    WHERE u.id = :'app_user_id'::uuid
-      AND u.auth_user_id = :'auth_id'::uuid
-      AND u.store_id = :'store_id'::uuid
+    WHERE u.id = v_app_user_id
+      AND u.auth_user_id = v_auth_id
+      AND u.store_id = v_store_id
       AND u.is_active = TRUE
   ) THEN
     RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the linked active owner profile and owner role';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.stores WHERE id = :'store_id'::uuid) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.stores WHERE id = v_store_id) THEN
     RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the store';
   END IF;
 END
