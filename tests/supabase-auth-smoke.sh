@@ -80,6 +80,32 @@ STORE_B_TOKEN="$(jq -er '.access_token' <<<"${STORE_B_RESPONSE}")"
 # Exercise the real first-store provisioning RPC with a JWT, rather than
 # silently bypassing it by seeding the owner profile through privileged SQL.
 echo "Verifying authenticated first-store provisioning..."
+# Guard against PostgREST overload ambiguity: exactly one public RPC with the
+# three-argument signature must exist after migrations have been applied.
+psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+DO $assert_owner_provisioning_signature$
+DECLARE
+  v_matches INTEGER;
+BEGIN
+  SELECT count(*) INTO v_matches
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public'
+     AND p.proname = 'create_store_for_authenticated_user';
+  IF v_matches <> 1 OR NOT EXISTS (
+    SELECT 1
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.proname = 'create_store_for_authenticated_user'
+       AND p.pronargs = 3
+       AND p.pronargdefaults = 0
+  ) THEN
+    RAISE EXCEPTION 'Expected exactly one unambiguous three-argument owner provisioning RPC; found % overload(s)', v_matches;
+  END IF;
+END
+$assert_owner_provisioning_signature$;
+SQL
 # Verify that a server-created internal email-shaped Auth identifier can be
 # used from a clean client without exposing it in the owner-facing UI.
 # This is a local compatibility preflight; it does not implement the trusted
