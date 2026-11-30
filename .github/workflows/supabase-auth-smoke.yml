@@ -33,6 +33,7 @@ jobs:
             echo "API_URL=$API_URL"
             echo "DB_URL=$DB_URL"
             echo "ANON_KEY=$ANON_KEY"
+            echo "SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
 
       - name: Apply ATACK PLUS SQL to Supabase PostgreSQL
