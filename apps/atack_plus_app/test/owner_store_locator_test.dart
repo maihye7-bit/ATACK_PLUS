@@ -61,7 +61,8 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => OwnerStoreLocator.parseQrPayload('{"v":1.0,"store_id":"$storeId"}'),
+        () =>
+            OwnerStoreLocator.parseQrPayload('{"v":1.0,"store_id":"$storeId"}'),
         throwsFormatException,
       );
       expect(
