@@ -43,11 +43,11 @@ jobs:
           FUNCTION_ENV="$(mktemp)"
           chmod 600 "$FUNCTION_ENV"
           {
-            printf 'SUPABASE_URL=%s\\n' "$API_URL"
-            printf 'SUPABASE_ANON_KEY=%s\\n' "$ANON_KEY"
-            printf 'SUPABASE_SERVICE_ROLE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
-            printf 'OWNER_BOOTSTRAP_RATE_LIMIT_SECRET=%s\\n' "$(openssl rand -hex 32)"
-            printf 'ATACK_TEST_MODE=true\\n'
+            printf 'SUPABASE_URL=%s\n' "$API_URL"
+            printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'OWNER_BOOTSTRAP_RATE_LIMIT_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf 'ATACK_TEST_MODE=true\n'
           } > "$FUNCTION_ENV"
           supabase functions serve owner-bootstrap --env-file "$FUNCTION_ENV" > /tmp/owner-bootstrap-edge.log 2>&1 &
           echo "$!" > /tmp/owner-bootstrap-edge.pid
