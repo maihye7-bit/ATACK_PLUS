@@ -135,7 +135,8 @@ class AtackDatabase {
   Future<void> close() async {
     final pending = _opening;
     if (pending != null) {
-      await pending;
+      final openedDatabase = await pending;
+      _database ??= openedDatabase;
     }
     final database = _database;
     _database = null;
