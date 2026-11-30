@@ -47,6 +47,7 @@ final class OwnerDeviceCredential {
   static OwnerDeviceCredential fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
         value.length != 4 ||
+        value['v'] is! int ||
         value['v'] != 1 ||
         value['store_id'] is! String ||
         value['device_id'] is! String ||
