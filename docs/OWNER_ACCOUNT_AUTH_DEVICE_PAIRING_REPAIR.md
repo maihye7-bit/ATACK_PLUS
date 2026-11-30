@@ -629,9 +629,21 @@ The Auth workflow now runs this test after applying the D3.2 device lifecycle SQ
 
 ### 15.3 Remaining containment and acceptance work
 
-- The old `owner-bootstrap` prototype is still started and integration-tested by the current CI workflow, and `supabase/config.toml` still declares `verify_jwt = false` for it. This is test-only repository behavior, not proof that a hosted function is deployed. It must be disabled in source and removed from the deployment path before any future function deployment; hosted deployment status remains unknown.
+- The old `owner-bootstrap` prototype remains in the repository and is still integration-tested only in disposable CI. Its handler now returns HTTP 410 unless both `ATACK_TEST_MODE=true` and `ATACK_ENABLE_OWNER_BOOTSTRAP_PROTOTYPE=true` are explicitly supplied; the CI workflow supplies both only through a temporary local env file. The local config still has `verify_jwt = false`, so the handler guard is the critical fail-closed control. This is not proof that a hosted function is deployed or disabled remotely; hosted deployment status remains unknown.
 - After the new CI run, inspect the actual job result and any SQL/runtime failures before marking the manual SQL runbook accepted.
 - The actual Dashboard "Create new user" action and its confirmed-email state remain unverified against the user's hosted project. Do not change hosted Auth settings to make it pass.
 - No hosted SQL, Auth setting, function deployment, or Flutter Auth integration has been performed.
 
 **Status:** manual SQL runbook and disposable regression added; acceptance pending CI. Hosted Dashboard behavior and all hosted configuration remain unverified.
+
+
+## 16. Prototype fail-closed guard — 2026-11-30
+
+The user-selected manual provisioning path is now reflected in the owner-bootstrap prototype source:
+
+- `supabase/functions/owner-bootstrap/index.ts` returns HTTP 410 before reading credentials or invoking Auth/DB operations unless both `ATACK_TEST_MODE=true` and `ATACK_ENABLE_OWNER_BOOTSTRAP_PROTOTYPE=true` are present.
+- The GitHub Actions workflow supplies both values only in its temporary local function environment so the legacy prototype regression can still run in disposable CI.
+- The repository's local `verify_jwt = false` setting is retained for that test harness and is explicitly documented as prototype-only. The handler guard, not that setting, prevents normal runtime use.
+- This source-level guard does not establish whether a function was previously deployed to the hosted Supabase project, and it cannot disable a hosted deployment. No hosted function was inspected, deployed, or changed.
+
+**Status:** source default is fail-closed; prototype tests remain isolated to CI; hosted deployment state is unknown.
