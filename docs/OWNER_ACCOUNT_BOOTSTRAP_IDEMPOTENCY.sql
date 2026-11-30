@@ -64,25 +64,8 @@ BEGIN
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended(p_idempotency_hash, 0));
-  SELECT * INTO v_request
-    FROM public.owner_bootstrap_requests
-   WHERE idempotency_hash = p_idempotency_hash
-   FOR UPDATE;
 
-  IF FOUND THEN
-    IF v_request.request_hash <> p_request_hash THEN
-      RAISE EXCEPTION 'OWNER_BOOTSTRAP_IDEMPOTENCY_MISMATCH';
-    END IF;
-    RETURN jsonb_build_object(
-      'state', v_request.state,
-      'internal_email', v_request.internal_email,
-      'generated_username', v_request.generated_username,
-      'auth_user_id', v_request.auth_user_id,
-      'store_id', v_request.store_id,
-      'app_user_id', v_request.app_user_id
-    );
-  END IF;
-
+  -- Count every request, including retries with an existing idempotency key.
   INSERT INTO public.owner_bootstrap_rate_limits(
     ip_fingerprint, window_started_at, attempt_count
   ) VALUES (p_ip_fingerprint, now(), 1)
@@ -102,6 +85,25 @@ BEGIN
 
   IF v_attempts > 8 THEN
     RAISE EXCEPTION 'OWNER_BOOTSTRAP_RATE_LIMITED';
+  END IF;
+
+  SELECT * INTO v_request
+    FROM public.owner_bootstrap_requests
+   WHERE idempotency_hash = p_idempotency_hash
+   FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_request.request_hash <> p_request_hash THEN
+      RAISE EXCEPTION 'OWNER_BOOTSTRAP_IDEMPOTENCY_MISMATCH';
+    END IF;
+    RETURN jsonb_build_object(
+      'state', v_request.state,
+      'internal_email', v_request.internal_email,
+      'generated_username', v_request.generated_username,
+      'auth_user_id', v_request.auth_user_id,
+      'store_id', v_request.store_id,
+      'app_user_id', v_request.app_user_id
+    );
   END IF;
 
   INSERT INTO public.owner_bootstrap_requests(
