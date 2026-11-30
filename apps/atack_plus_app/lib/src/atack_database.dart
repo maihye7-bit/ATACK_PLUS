@@ -20,7 +20,7 @@ class AtackDatabase {
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
-  final DatabaseFactory factory;
+  final DatabaseFactory dbFactory;
   final String databasePath;
   Database? _database;
   Future<Database>? _opening;
@@ -44,7 +44,7 @@ class AtackDatabase {
     await databaseDirectory.create(recursive: true);
     final databasePath = p.join(databaseDirectory.path, fileName);
     final owner = AtackDatabase(
-      factory: factory,
+      dbFactory: factory,
       databasePath: databasePath,
     );
     await owner.open();
@@ -74,7 +74,7 @@ class AtackDatabase {
   }
 
   Future<Database> _openInternal() {
-    return factory.openDatabase(
+    return dbFactory.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(
         version: schemaVersion,
