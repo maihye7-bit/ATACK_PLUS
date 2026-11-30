@@ -211,7 +211,7 @@ Deno.serve(async (req: Request) => {
       "get_owner_bootstrap_result",
       { p_auth_user_id: authUserId },
     );
-    if (existingError) return json(503, { error: "bootstrap_retry_required" });
+    if (existingError) return json(503, { error: "bootstrap_retry_required", ...(Deno.env.get("ATACK_TEST_MODE") === "true" ? { diagnostic: "owner_result_lookup_rpc_error" } : {}) });
     if (existingResult) ownerResult = existingResult as typeof ownerResult;
 
     if (!ownerResult) {
@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
           "get_owner_bootstrap_result",
           { p_auth_user_id: authUserId },
         );
-        if (recoveryError || !recoveredResult) return json(503, { error: "bootstrap_retry_required" });
+        if (recoveryError || !recoveredResult) return json(503, { error: "bootstrap_retry_required", ...(Deno.env.get("ATACK_TEST_MODE") === "true" ? { diagnostic: recoveryError ? "owner_result_recovery_rpc_error" : "owner_result_not_found" } : {}) });
         ownerResult = recoveredResult as typeof ownerResult;
       }
     }
@@ -254,7 +254,7 @@ Deno.serve(async (req: Request) => {
       p_store_id: ownerResult.store_id,
       p_app_user_id: ownerResult.app_user_id,
     });
-    if (completeError || completed !== true) return json(503, { error: "bootstrap_retry_required" });
+    if (completeError || completed !== true) return json(503, { error: "bootstrap_retry_required", ...(Deno.env.get("ATACK_TEST_MODE") === "true" ? { diagnostic: completeError ? "ledger_completion_rpc_error" : "ledger_completion_rejected" } : {}) });
 
     return json(200, {
       ok: true,
@@ -269,6 +269,6 @@ Deno.serve(async (req: Request) => {
     });
   } catch {
     // Never emit SDK exceptions: they may contain request metadata.
-    return json(503, { error: "bootstrap_retry_required" });
+    return json(503, { error: "bootstrap_retry_required", ...(Deno.env.get("ATACK_TEST_MODE") === "true" ? { diagnostic: "unclassified_handler_exception" } : {}) });
   }
 });
