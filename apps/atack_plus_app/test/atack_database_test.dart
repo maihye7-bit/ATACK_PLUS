@@ -84,10 +84,9 @@ void main() {
     final database = await owner.open();
 
     final journalMode = await database.rawQuery('PRAGMA journal_mode');
-    expect(
-      journalMode.single.values.single.toString().toLowerCase(),
-      'wal',
-    );
+    final actualJournalMode =
+        journalMode.single.values.single.toString().toLowerCase();
+    expect(actualJournalMode, 'wal');
 
     final synchronous = await database.rawQuery('PRAGMA synchronous');
     expect(synchronous.single.values.single, 1);
