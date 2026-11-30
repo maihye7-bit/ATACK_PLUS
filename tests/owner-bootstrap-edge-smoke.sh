@@ -54,9 +54,9 @@ wait_for_function() {
 
 wait_for_function
 
-# Failure immediately after Auth creation: retry must reuse the same Auth identity.
+# Failure after Auth creates the identity but before its UID is recorded: retry must find and attach that same identity.
 KEY_AUTH="$(new_uuid)"
-CODE="$(post_bootstrap "$KEY_AUTH" "ATACK CI Auth Retry" after_auth "$TMP_DIR/auth-fail.json")"
+CODE="$(post_bootstrap "$KEY_AUTH" "ATACK CI Auth Retry" after_auth_create "$TMP_DIR/auth-fail.json")"
 assert_http 503 "$CODE" "injected after-auth failure"
 CODE="$(post_bootstrap "$KEY_AUTH" "ATACK CI Auth Retry" "" "$TMP_DIR/auth-ok.json")"
 assert_http 200 "$CODE" "retry after Auth creation"
@@ -98,7 +98,13 @@ USER_ID="$(jq -r '.app_user_id // empty' "$TMP_DIR/store-ok.json")"
 EMAIL_SUFFIX="$(printf '%s' "$KEY_AUTH" | tr '[:upper:]' '[:lower:]' | sha256sum | awk '{print $1}')"
 EMAIL="owner-${EMAIL_SUFFIX}@auth.atack.invalid"
 AUTH_COUNT="$(psql "$DB_URL" -Atqc "SELECT count(*) FROM auth.users WHERE email = '$EMAIL'")"
-PROFILE_COUNT="$(psql "$DB_URL" -Atqc "SELECT count(*) FROM public.users WHERE auth_user_id = (SELECT id FROM auth.users WHERE email = '$EMAIL')")"
-[[ "$AUTH_COUNT" == "1" && "$PROFILE_COUNT" == "1" ]] || { echo "FAIL: duplicate Auth identity/profile detected"; exit 1; }
+PROFILE_COUNT="$(psql "$DB_URL" -Atqc "SELECT count(*) FROM public.users u JOIN public.user_roles ur ON ur.user_id = u.id AND ur.role_id = 'owner' WHERE u.auth_user_id = (SELECT id FROM auth.users WHERE email = '$EMAIL') AND u.is_active")"
+[[ "$AUTH_COUNT" == "1" && "$PROFILE_COUNT" == "1" ]] || { echo "FAIL: duplicate Auth identity/active owner profile detected"; exit 1; }
+
+STORE_EMAIL_SUFFIX="$(printf '%s' "$KEY_STORE" | tr '[:upper:]' '[:lower:]' | sha256sum | awk '{print $1}')"
+STORE_EMAIL="owner-${STORE_EMAIL_SUFFIX}@auth.atack.invalid"
+STORE_AUTH_COUNT="$(psql "$DB_URL" -Atqc "SELECT count(*) FROM auth.users WHERE email = '$STORE_EMAIL'")"
+STORE_PROFILE_COUNT="$(psql "$DB_URL" -Atqc "SELECT count(*) FROM public.users u JOIN public.user_roles ur ON ur.user_id = u.id AND ur.role_id = 'owner' WHERE u.auth_user_id = (SELECT id FROM auth.users WHERE email = '$STORE_EMAIL') AND u.is_active")"
+[[ "$STORE_AUTH_COUNT" == "1" && "$STORE_PROFILE_COUNT" == "1" ]] || { echo "FAIL: duplicate Auth identity/owner profile after store retry"; exit 1; }
 
 echo "PASS: owner-bootstrap Edge Function success, replay, mismatch, password proof, Auth crash recovery, store crash recovery, and duplicate guards"
