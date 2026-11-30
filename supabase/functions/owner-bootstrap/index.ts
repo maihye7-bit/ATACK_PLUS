@@ -131,7 +131,28 @@ Deno.serve(async (req: Request) => {
       return json(503, { error: "bootstrap_unavailable" });
     }
 
-    const reservation = reserved as Reservation;
+    const reservationData = reserved as Partial<Reservation> | null;
+    const requiredReservationStrings = [
+      "internal_email",
+      "generated_username",
+      "store_name",
+      "full_name",
+    ] as const;
+    const missingReservationFields = !reservationData
+      ? [...requiredReservationStrings]
+      : requiredReservationStrings.filter((field) =>
+          typeof reservationData[field] !== "string" ||
+          !(reservationData[field] as string).trim()
+        );
+    if (missingReservationFields.length > 0) {
+      return json(503, {
+        error: "bootstrap_unavailable",
+        ...(Deno.env.get("ATACK_TEST_MODE") === "true"
+          ? { diagnostic: "reservation_payload_incomplete", missing_fields: missingReservationFields }
+          : {}),
+      });
+    }
+    const reservation = reservationData as Reservation;
     let authUserId = reservation.auth_user_id;
 
     if (!authUserId) {
