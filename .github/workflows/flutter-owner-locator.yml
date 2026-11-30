@@ -14,29 +14,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
           channel: stable
           cache: true
-
       - name: Install Flutter dependencies
         working-directory: apps/atack_plus_app
         run: flutter pub get
-
-      - name: Format and verify owner locator contract files
+      - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
-        run: |
-          dart format lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
-          dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
-          cat test/owner_store_locator_test.dart
-
+        run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze
-
       - name: Run Flutter tests
         working-directory: apps/atack_plus_app
         run: flutter test
