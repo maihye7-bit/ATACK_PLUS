@@ -186,7 +186,7 @@ void main() {
     final fixture = await databaseFactoryFfi.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(
-        version: 0,
+        version: 2,
         onCreate: (database, version) async {
           await database.execute(
             'CREATE TABLE legacy_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
@@ -197,7 +197,7 @@ void main() {
         },
       ),
     );
-    expect(await fixture.getVersion(), 0);
+    expect(await fixture.getVersion(), 2);
     await fixture.close();
 
     final owner = AtackDatabase(
@@ -210,13 +210,13 @@ void main() {
         isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('No approved SQLite migration exists'),
+          contains('SQLite downgrade is not supported'),
         ),
       ),
     );
 
     final unchanged = await databaseFactoryFfi.openDatabase(databasePath);
-    expect(await unchanged.getVersion(), 0);
+    expect(await unchanged.getVersion(), 2);
     final rows = await unchanged.query('legacy_fixture');
     expect(rows, hasLength(1));
     expect(rows.single['value'], 'must-survive');
