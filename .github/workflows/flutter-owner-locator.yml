@@ -27,7 +27,7 @@ jobs:
         working-directory: apps/atack_plus_app
         run: |
           echo LOCKFILE_BASE64_BEGIN
-          base64 -w0 pubspec.lock
+          base64 -w1000 pubspec.lock
           echo
           echo LOCKFILE_BASE64_END
       - name: Verify owner locator contract formatting
