@@ -44,6 +44,7 @@ jobs:
             psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$1"
           }
           apply_sql docs/POSTGRES_SCHEMA_PHASE1_FIXED.sql
+          apply_sql docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql
           apply_sql docs/ATACK_PLUS_PHASE2_BUSINESS_RPCS.sql
           apply_sql docs/ATACK_PLUS_PHASE3_RETURNS_INVENTORY_ACCOUNTING.sql
           apply_sql docs/ATACK_PLUS_BUSINESS_RETURNS_REPAIR.sql
@@ -74,6 +75,8 @@ jobs:
 
       - name: Run real Auth and PostgREST integration smoke test
         run: bash tests/supabase-auth-smoke.sh
+      - name: Run owner bootstrap ledger SQL regression
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/owner-bootstrap-ledger-regression.sql"
 
       # Apply the approved D3.2 synchronization contract after the legacy
       # Auth/business smoke has completed, then exercise the new API with real JWTs.
