@@ -28,7 +28,7 @@ void main() {
 
   test('creates, closes, and reopens a persistent database', () async {
     final owner = AtackDatabase(
-      factory: databaseFactoryFfi,
+      dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
     );
 
