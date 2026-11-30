@@ -39,10 +39,7 @@ class AtackDatabase {
     );
     await databaseDirectory.create(recursive: true);
     final databasePath = p.join(databaseDirectory.path, fileName);
-    final owner = AtackDatabase(
-      dbFactory: factory,
-      databasePath: databasePath,
-    );
+    final owner = AtackDatabase(dbFactory: factory, databasePath: databasePath);
     await owner.open();
     return owner;
   }
@@ -91,13 +88,10 @@ class AtackDatabase {
               value TEXT NOT NULL
             )
           ''');
-          await database.insert(
-            _metadataTable,
-            <String, Object?>{
-              'key': 'database_format',
-              'value': 'atack_plus_sqlite_v1',
-            },
-          );
+          await database.insert(_metadataTable, <String, Object?>{
+            'key': 'database_format',
+            'value': 'atack_plus_sqlite_v1',
+          });
         },
         onUpgrade: (database, oldVersion, newVersion) async {
           throw StateError(
