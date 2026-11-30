@@ -224,13 +224,17 @@ Deno.serve(async (req: Request) => {
         },
       );
 
-      if (!rpcError && Array.isArray(rpcData) && rpcData.length === 1 &&
-          typeof rpcData[0]?.app_user_id === "string" &&
-          typeof rpcData[0]?.store_id === "string") {
+      // PostgREST can expose a single composite result as a one-row array
+      // or as an object. Normalize both shapes, but reject empty/multi-row arrays.
+      const provisionedRow = Array.isArray(rpcData)
+        ? (rpcData.length === 1 ? rpcData[0] : null)
+        : (rpcData && typeof rpcData === "object" ? rpcData : null);
+      if (!rpcError && typeof provisionedRow?.app_user_id === "string" &&
+          typeof provisionedRow?.store_id === "string") {
         ownerResult = {
           auth_user_id: authUserId,
-          app_user_id: rpcData[0].app_user_id,
-          store_id: rpcData[0].store_id,
+          app_user_id: provisionedRow.app_user_id,
+          store_id: provisionedRow.store_id,
         };
       } else {
         // Recover if SQL committed but the invocation lost its response.
