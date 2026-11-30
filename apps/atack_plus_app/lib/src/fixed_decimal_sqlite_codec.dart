@@ -2,10 +2,10 @@ import 'fixed_decimal.dart';
 
 /// Encodes exact decimals as SQLite INTEGER values scaled by 10^scale.
 ///
-/// Legacy NUMERIC-affinity columns may return INTEGER or REAL values. This
-/// codec treats those values as ordinary decimal quantities and refuses REAL
-/// values that cannot be represented exactly at the requested scale. It is a
-/// conversion primitive, not a complete database migration.
+/// Legacy NUMERIC-affinity columns may return INTEGER or REAL values. REAL
+/// values are interpreted through Dart's shortest round-trip decimal string;
+/// values with more fractional digits than the target scale are rejected.
+/// This is a conversion primitive, not a complete database migration.
 final class FixedDecimalSqliteCodec {
   const FixedDecimalSqliteCodec._();
 
@@ -24,9 +24,9 @@ final class FixedDecimalSqliteCodec {
 
   /// Reads a legacy decimal value without silently rounding it.
   ///
-  /// `null` remains null. INTEGER and decimal TEXT values are parsed exactly.
-  /// REAL values are accepted only when scaling produces an exactly integral
-  /// value within IEEE-754's exact integer range (2^53 - 1).
+  /// null remains null. INTEGER and decimal TEXT values are parsed exactly.
+  /// REAL values are parsed from their shortest round-trip decimal form, then
+  /// checked for target-scale representability and the safe integer boundary.
   static FixedDecimal? decodeLegacy(
     Object? raw, {
     required int scale,
@@ -46,42 +46,25 @@ final class FixedDecimalSqliteCodec {
       if (!raw.isFinite) {
         throw FormatException('Legacy REAL must be finite', raw);
       }
-      final factor = _pow10AsDouble(scale);
-      final scaled = raw * factor;
-      const maxExactInteger = 9007199254740991.0;
-      if (!scaled.isFinite ||
-          scaled.abs() > maxExactInteger ||
-          scaled != scaled.roundToDouble()) {
-        throw FormatException(
-          'Legacy REAL is not exactly representable at scale $scale',
-          raw,
-        );
-      }
-      final integer = scaled.toInt();
-      if (integer.toDouble() != scaled) {
-        throw FormatException('Legacy REAL conversion is not exact', raw);
-      }
-      return FixedDecimal.fromScaledInt(
-        integer,
+
+      final value = FixedDecimal.parse(
+        raw.toString(),
         scale: scale,
         precision: precision,
       );
+      const maxExactInteger = 9007199254740991;
+      if (value.sqliteValue.abs() > maxExactInteger) {
+        throw FormatException(
+          'Legacy REAL exceeds the safe scaled-integer range',
+          raw,
+        );
+      }
+      return value;
     }
 
     throw FormatException(
       'Unsupported legacy SQLite value type: ${raw.runtimeType}',
       raw,
     );
-  }
-
-  static double _pow10AsDouble(int scale) {
-    if (scale < 0 || scale > 18) {
-      throw RangeError.range(scale, 0, 18, 'scale');
-    }
-    var factor = 1.0;
-    for (var i = 0; i < scale; i++) {
-      factor *= 10.0;
-    }
-    return factor;
   }
 }
