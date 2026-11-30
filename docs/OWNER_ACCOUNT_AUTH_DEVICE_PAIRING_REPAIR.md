@@ -1,0 +1,189 @@
+# Owner Account, Authentication, Device Pairing and Recovery — Repair Record
+
+**Branch:** `repair/verified-fixes`  
+**Baseline commit:** `e9be65e` (Flutter scaffold upload)  
+**Record status:** Audit findings recorded; implementation not started  
+**Last reviewed:** 2026-11-30
+
+> This document is the working repair record for the owner account and device-access flow. It distinguishes verified repository facts, approved product decisions, proposed implementation work, and items that still require runtime verification. Recording a step does not mean it has been implemented or accepted.
+
+## 1. Scope
+
+Deliver one central owner account per store, usable across the owner's phone, tablet and Windows device, without asking the owner for a phone number or email address during normal sign-in. A newly added device identifies the store/account using a QR code or store code and authenticates with the owner's password. After successful pairing, daily sign-in on that device requires only the password. Password recovery must not depend on paid SMS/OTP.
+
+The same work must preserve the existing owner/seller authorization boundaries, device credential lifecycle, synchronization rules, and the project's no-unapproved-persistent-database-change policy.
+
+## 2. Approved product decisions
+
+1. The owner uses one central account across the store's devices; it is not a separate local account on each device.
+2. The login UI must not ask the owner for a phone number.
+3. The owner must not need to supply an email address as a normal login identifier; any technical Auth identifier must be generated/managed internally if the selected Auth design supports it safely.
+4. The owner authenticates with a password. No paid SMS or SMS OTP is to be introduced.
+5. A new device uses a QR code or store code to identify the store/account, then the owner enters the password to authenticate and complete device registration.
+6. Once paired, the device remembers the non-secret account locator and uses the password for subsequent sign-in. A device credential/token, if required by the synchronization contract, is stored only in platform-protected storage.
+7. Password recovery is required and is intended to use a pre-generated recovery code, not SMS. The recovery mechanism must be designed so that the code is single-use/rotatable and cannot be used as a substitute for ordinary authentication.
+8. `123456` is for initial testing only. It must not be hard-coded or accepted as the production owner password.
+9. Prefer existing Supabase free-tier capabilities. Do not add a paid subscription, paid SMS provider, separate server, or other recurring paid service without the user's explicit approval.
+10. Do not modify persistent local, staging, or production databases, Supabase Auth settings, or deploy migrations/functions without separate explicit approval.
+
+## 3. Repository baseline and verified audit findings
+
+### 3.1 Uploaded Flutter application
+
+The Flutter scaffold is now present in this branch under `apps/atack_plus_app/`.
+
+- `lib/main.dart` contains a visual login page only. Its current form still asks for **phone number + password**.
+- The submit handler only displays a pending-authentication SnackBar; it does not authenticate.
+- `test/widget_test.dart` contains four widget tests for the Arabic login UI, empty-field validation, pending-authentication feedback, and password visibility.
+- `pubspec.yaml` currently depends on Flutter, `material_ui`, and `cupertino_icons`; it has no `supabase_flutter`, secure-storage, QR-scanning, or local-credential dependency.
+- No Auth client, sign-in call, sign-up/provisioning call, recovery flow, QR pairing flow, or device-registration call is present in the uploaded Flutter source.
+- The app's README is still the generated Flutter starter README; it does not document project-specific setup or Auth configuration.
+
+**Evidence boundary:** the earlier local run reported four passing widget tests and a clean analyzer before this upload. This record has not independently rerun Flutter commands on the uploaded branch. The existing tests prove UI behavior only, not authentication or device pairing.
+
+### 3.2 Existing SQL account model
+
+In `docs/POSTGRES_SCHEMA_PHASE1_FIXED.sql`:
+
+- `public.users.auth_user_id` is a unique link to Supabase Auth.
+- `public.users.username` is NOT NULL and UNIQUE.
+- `public.users.password_hash` is explicitly deprecated; credentials belong in Supabase Auth and must not be stored in this column.
+- The first-store RPC `create_store_for_authenticated_user` requires an already authenticated `auth.uid()`, and requires store name, full name and username. It creates the store, application user and initial owner role in one database transaction. It does **not** create the Supabase Auth identity.
+- Therefore the current first-store RPC is a post-Auth profile/store bootstrap step, not a complete owner account creation flow.
+
+In `docs/ATACK_PLUS_PHASE3_USER_ACCOUNT_SECURITY.sql`:
+
+- `create_store_user_profile` requires an authenticated caller with `users.manage`.
+- It requires an existing Auth identity, username, full name and role.
+- It inserts the application profile with `password_hash = NULL`, then delegates role assignment to `manage_store_user_role`.
+- It does not create an Auth identity or set a password.
+
+### 3.3 Existing authorization boundary
+
+The Stage 7 report and Phase 1 repair plan state:
+
+- The application role model is `owner` and `cashier` (the latter is the technical role key for seller).
+- `manage_store_user_role` blocks owner-role delegation.
+- The owner-created user profile path cannot create a second owner.
+- First-store provisioning remains the special initial owner-creation path.
+- These controls must remain intact. Device pairing must never create or grant an owner role by itself.
+
+### 3.4 Existing Supabase configuration evidence
+
+The repository's `supabase/config.toml` enables Auth and email Auth locally, with local email confirmations disabled. This is **local project configuration only**. It does not establish the effective settings of the user's hosted Supabase project. Hosted email confirmation, password policy, provider configuration, redirect settings, and deployed RPC/migration versions remain unverified.
+
+### 3.5 Existing synchronization/device contract
+
+Earlier Stage 4/Stage 8 project evidence describes server-side device registration, credential rotation and revocation, device-bound Pull/ACK, and the requirement to store raw device credentials only once and their hashes server-side. The Flutter client has not yet integrated that contract. Before implementation, the exact effective signatures, grants, actor checks, returned values and migration ordering must be re-read from the current branch migrations and tests; do not infer them from this summary alone.
+
+## 4. Critical design constraints and unresolved technical decisions
+
+### 4.1 Supabase Auth needs a technical identity
+
+Supabase password sign-in is not a password-only lookup: it needs an Auth identity identifier as well as a password. The user's preference is that the identifier be hidden from the owner, not that the identity be absent.
+
+A generated internal identifier (for example, a generated Auth email/username mapping) is a candidate, not yet an approved implementation. Before selecting it, verify the current Supabase Auth API behavior, uniqueness and lifecycle, hosted confirmation/provider settings, recovery limitations, and how the owner can sign in from a clean second device using only the store locator plus password. Do not assume that a synthetic email will work on the hosted project merely because local confirmations are disabled.
+
+Never put a Supabase service-role key in Flutter, source control, build assets, logs, or local preferences.
+
+### 4.2 QR/store code identifies; it does not authenticate
+
+The QR/store code is an account/store locator, not proof of ownership and not a secret credential. The password must still be verified. The pairing operation must also register/approve the new device through the existing server-side device authorization contract. A copied QR/store code alone must never grant data access.
+
+The exact QR payload must be minimal and versioned. Do not put passwords, recovery codes, raw device tokens, service-role keys, or other secrets in it.
+
+### 4.3 Password recovery needs a trusted verification path
+
+A recovery code cannot safely reset a Supabase Auth password by calling an administrative Auth API directly from Flutter. If the chosen flow requires privileged Auth Admin operations, they must run in a trusted server-side component (for example, an appropriately secured Supabase Edge Function) with secrets kept server-side, or use another supported recovery mechanism that is compatible with the user's no-SMS/no-email preference. Confirm free-tier/usage implications before adopting any new hosted component.
+
+Recovery codes should be high-entropy, displayed once, stored server-side only as a verifier/hash, single-use, rate-limited, and rotated after successful recovery. The system must not store a plaintext password or a reusable recovery secret on the device.
+
+### 4.4 Session and device credential are different
+
+An Auth session proves the signed-in user. A device credential authorizes a registered device for synchronization. They are related but not interchangeable. Sign-out, password change, device revocation, credential rotation and account deactivation must have explicit, tested behavior.
+
+## 5. Integrated execution sequence
+
+This is one coordinated workstream, not a request for separate approvals for each file or test.
+
+### A. Complete the readiness audit
+
+1. Trace all Auth-related SQL/RPC definitions, migrations, grants, RLS policies and triggers on this branch.
+2. Trace first-store provisioning and owner-role creation, including every caller and bootstrap restriction.
+3. Trace seller creation, role assignment and deactivation to ensure no second-owner path is introduced.
+4. Trace Stage 4 device registration, approval, rotation, revocation and credential storage contracts, including exact SQL function signatures and tests.
+5. Inspect any Edge Functions or server-side code, repository secrets/config references, and CI workflows; identify whether a trusted Auth provisioning/recovery endpoint already exists.
+6. Compare local Supabase config with the hosted configuration only through a safe, read-only review if access is available. Do not change hosted settings.
+7. Check supported free-tier usage and dependencies before proposing any new service or recurring cost.
+8. Produce one cross-layer contract map: Flutter screen/action → Auth operation → server RPC/function → database rows/authorization → device credential → expected error/retry behavior.
+
+### B. Freeze the implementation contract
+
+The integrated contract must define:
+
+- First-store owner bootstrap and the trusted creation of the initial Auth identity.
+- Internal Auth identifier generation and uniqueness.
+- Owner sign-in on an already paired device.
+- New-device store discovery via QR/store code followed by password authentication.
+- Server-side device registration/approval and safe one-time delivery of any raw device token.
+- Secure storage and restart behavior on Android and Windows.
+- Password change, sign-out, account lock/rate limiting, device revocation and recovery-code rotation.
+- Password recovery without SMS and without exposing privileged Auth operations to the client.
+- Error handling for wrong store code, wrong password, disabled owner, unpaired/revoked device, offline state and expired/invalid recovery code.
+- Data migration/backfill requirements, if any, with a fail-closed preflight.
+
+### C. Implement in dependency order
+
+1. Add automated contract tests for bootstrap, Auth identity mapping, owner uniqueness and authorization before changing the UI.
+2. Implement the trusted initial-owner provisioning path without embedding privileged credentials in Flutter.
+3. Implement password sign-in using the internal Auth identity mapping while keeping phone/email fields out of the owner UI.
+4. Implement QR/store-code discovery and authenticated device pairing against the existing device lifecycle RPC contract.
+5. Add platform-protected storage for session/device credentials and test app restart, sign-out and revocation on Android and Windows.
+6. Implement recovery-code issuance, secure verifier storage, one-time recovery and rotation through a trusted server-side path.
+7. Update Arabic UI and tests to cover the complete flow; keep seller account creation and owner-only role restrictions unchanged.
+8. Add integration tests using disposable/local Supabase environments and real owner JWTs. Do not claim hosted/staging acceptance from local CI.
+
+### D. Acceptance and closeout
+
+The repair is not complete until evidence exists for:
+
+- First owner can create the first store without entering phone/email/username in the UI.
+- A second device can identify the correct store, authenticate with the owner password, and register exactly once.
+- A QR/store code alone cannot authenticate or register a device.
+- A paired device can sign in with the password without repeatedly entering the store code.
+- Wrong password, wrong store, inactive account, revoked device and replayed pairing attempts fail safely.
+- Owner role cannot be delegated or duplicated through seller creation or device pairing.
+- Password and recovery secrets are never stored in plaintext or exposed in logs/client bundles.
+- Recovery code works once, fails on reuse, and is rotated after use.
+- Android and Windows secure storage survives restart and does not leak credentials.
+- Auth session expiry, sign-out, password change and device revocation have defined and tested effects.
+- Existing Stage 4 device credential and Stage 7 owner/seller security regressions remain green.
+- Any required SQL migration is tested on disposable databases first; persistent DB/Auth changes remain separately gated by explicit approval.
+
+## 6. Explicit non-goals and safety boundaries
+
+- No paid SMS, paid OTP, or new recurring subscription.
+- No service-role secret in Flutter or source control.
+- No plaintext password or recovery code stored in the database/device.
+- No second owner and no seller privilege escalation.
+- No generic bypass of RLS or device registration checks.
+- No persistent database migration, hosted Supabase Auth setting change, production deployment, merge to `main`, rebase, or force-push under this work record without the separate approvals already required by project policy.
+- Do not mark Stage 8, Flutter, or hosted Auth acceptance complete based only on widget tests or disposable CI.
+
+## 7. Work log
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-11-30 | Uploaded Flutter scaffold to `repair/verified-fixes` | Commit `e9be65e`; compare confirms branch is one commit ahead of `6e8b35e`, zero behind |
+| 2026-11-30 | Read uploaded `main.dart`, `pubspec.yaml`, `widget_test.dart` | Login is UI-only; phone field remains; no Supabase/Auth/device/recovery integration or secure-storage dependency |
+| 2026-11-30 | Read Phase 1 schema, Phase 3 account-security SQL, Stage 7 report and Phase 1 repair plan | Existing provisioning requires a pre-existing Auth identity; username remains required by current RPCs; owner-role delegation is blocked |
+| 2026-11-30 | Read local Supabase config committed in repository | Local email Auth enabled and confirmations disabled; hosted settings not verified |
+| 2026-11-30 | Implementation / database / hosted Auth changes | **NOT STARTED** |
+
+## 8. Current status
+
+**Audit status: PARTIAL — initial source and contract review recorded.**  
+**Implementation status: NOT STARTED.**  
+**Persistent database / hosted Auth changes: NOT PERFORMED.**
+
+Next work: finish the readiness audit in Section 5A, especially the exact Stage 4 device RPC contract and any server-side Auth provisioning/recovery path, then update this document with the final contract and one integrated implementation checklist before editing application code.
