@@ -121,5 +121,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
           sleep 3
 
+      - name: Run manual first-owner provisioning integration regression
+        run: bash tests/owner-manual-provisioning-smoke.sh
+
       - name: Run D3.2 real Auth and PostgREST synchronization regression
         run: bash tests/supabase-d32-sync-auth-smoke.sh
