@@ -24,3 +24,6 @@ enable_signup = true
 [auth.email]
 enabled = true
 enable_confirmations = false
+
+[functions.owner-bootstrap]
+verify_jwt = false
