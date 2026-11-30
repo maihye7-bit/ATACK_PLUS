@@ -647,3 +647,35 @@ The user-selected manual provisioning path is now reflected in the owner-bootstr
 - This source-level guard does not establish whether a function was previously deployed to the hosted Supabase project, and it cannot disable a hosted deployment. No hosted function was inspected, deployed, or changed.
 
 **Status:** source default is fail-closed; prototype tests remain isolated to CI; hosted deployment state is unknown.
+
+
+## 17. Owner locator enumeration guard and current acceptance evidence — 2026-11-30
+
+The manual owner smoke test now verifies that a wrong password for a known owner and a correct-format locator for an unknown owner return the same public Auth error code/message. This prevents the client from distinguishing whether a store locator maps to an existing Auth identity. The test compares only the public error fields and never prints the response bodies.
+
+### Verified CI evidence
+
+- Commit: `f9d734cafaf5e97662ba76a25ae99d16cb85d932`
+- SQL migration smoke: run `46431765236` — completed successfully.
+- Supabase Auth integration smoke: run `46431764988` — completed successfully.
+- The Auth job completed the manual first-owner provisioning regression and the D3.2 real Auth/PostgREST synchronization regression. The manual regression log explicitly reports success for exact replay, conflicting replay rejection, first/second-device locator/password sign-in, invalid credential/locator rejection, anonymous device-registration denial, and authenticated first-device registration.
+- The new indistinguishable-error assertion is part of that same successful manual provisioning step.
+
+### What is accepted at source/CI level
+
+1. The selected first-owner path is manual Auth identity creation followed by the guarded SQL transaction; no public first-owner endpoint is needed.
+2. The deterministic identifier `owner-<lowercase-store-uuid>@auth.atack.invalid` works in disposable local Supabase Auth.
+3. The SQL transaction creates exactly one store, linked active owner profile and owner role with `sync.manage`; exact replay is a no-op and conflicting replay is rejected.
+4. Locator plus password authenticates the same owner identity on a simulated second device. Locator-only registration is rejected.
+5. First-device registration uses the real owner JWT and `register_sync_device`; the raw device token is returned to the caller and only its SHA-256 verifier is stored in the database.
+
+### Remaining work — not yet accepted
+
+- The QR JSON contract `{"v":1,"store_id":"<lowercase-store-uuid>"}` is documented but no Flutter QR scanner/parser exists. No real QR scan has been tested.
+- The app has no Supabase Auth client, no device-registration client, and no Android/Windows secure-storage integration. The current login screen still asks for phone + password and is UI-only.
+- No test yet proves the exact same error message on every hosted Supabase Auth version/configuration; CI evidence is from disposable local Supabase only.
+- The Dashboard manual "Create user" flow with the synthetic `.invalid` email and confirmed-email state remains unverified on the hosted project.
+- Hosted SQL, Auth settings and Edge Function deployment state remain untouched/unverified. The source-level fail-closed guard does not prove a previously deployed hosted function is disabled.
+- Password recovery remains deferred by the user's instruction; it is not implemented and is not to be started unless requested.
+
+**Current decision:** the backend owner provisioning and device lifecycle contract has passed its disposable CI regressions. Do not start Flutter Auth integration yet. The next bounded work is to implement and test the pure locator/QR contract, then select platform QR and secure-storage dependencies and validate their Android/Windows behavior before wiring Auth and device registration. No hosted operation is authorized by these CI results.
