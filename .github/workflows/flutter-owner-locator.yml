@@ -23,6 +23,13 @@ jobs:
       - name: Install Flutter dependencies
         working-directory: apps/atack_plus_app
         run: flutter pub get
+      - name: Export resolved lockfile for repository update
+        working-directory: apps/atack_plus_app
+        run: |
+          echo LOCKFILE_BASE64_BEGIN
+          base64 -w0 pubspec.lock
+          echo
+          echo LOCKFILE_BASE64_END
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
