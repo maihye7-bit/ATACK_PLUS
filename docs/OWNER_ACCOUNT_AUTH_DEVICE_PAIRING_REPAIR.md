@@ -289,3 +289,75 @@ Official references:
 ### Updated status
 
 The architecture now has a technically plausible low-cost candidate using the existing Supabase platform, but it is **not yet approved as a final implementation contract** and has not been tested against the hosted project. The unresolved hosted-plan/configuration checks and disposable Auth integration tests remain open. No code, SQL migration, Edge Function, hosted Auth setting, or persistent database has been changed by this review.
+
+
+## 6. Deep audit update — 2026-11-30
+
+This section records a second pass over the actual SQL definitions, regression scripts and CI workflow. It supersedes any earlier assumption that the device/Auth contract had already been fully traced.
+
+### 6.1 Confirmed Supabase Auth API constraints
+
+- Supabase password sign-in accepts an email + password or phone + password; there is no password-only sign-in identifier. The internal-identifier approach is therefore still a candidate, not a password-only Auth mode.
+- Supabase documents `auth.admin.createUser` as server-only and supports explicitly confirming an email through the `email_confirm` attribute. This makes an internally generated email-shaped identifier technically plausible, but acceptance of the chosen synthetic domain, confirmation behavior and no-email-delivery behavior still require disposable integration tests against the selected Auth version.
+- Edge Functions can read project secrets from the server environment. Secret keys bypass RLS and must never be placed in Flutter or client-visible files.
+- Supabase Free currently lists 500,000 Edge Function invocations and project pausing after a week of low activity. Free is therefore a bounded option, not an uptime guarantee or a promise that all future use remains free. The actual project plan and usage remain unverified.
+
+Official references reviewed:
+- https://supabase.com/docs/reference/javascript/auth-signinwithpassword
+- https://supabase.com/docs/reference/javascript/auth-admin-createuser
+- https://supabase.com/docs/guides/functions/secrets
+- https://supabase.com/docs/guides/functions/auth
+- https://supabase.com/pricing
+- https://supabase.com/docs/guides/platform/free-project-pausing
+
+### 6.2 First-store bootstrap — important open ACL/test gap
+
+The Phase 1 definition of `public.create_store_for_authenticated_user(p_store_name TEXT, p_full_name TEXT, p_username TEXT, p_email TEXT DEFAULT NULL, p_phone TEXT DEFAULT NULL)`:
+- Requires `auth.uid()`.
+- Rejects blank store name, full name or username.
+- Rejects an Auth identity already linked to an application user.
+- Creates the store, application user and initial `owner` role in one transaction.
+- Does not create the Supabase Auth identity.
+- Does not generate the internal username; the caller must supply it.
+
+The Phase 3 security catalog hardening iterates over SECURITY DEFINER functions and revokes execution from PUBLIC and anon. In the directly inspected definition there is no adjacent explicit grant for `create_store_for_authenticated_user` to `authenticated`. The current Auth CI smoke script creates Auth users, then seeds store/user/role fixtures directly through privileged SQL; it does not call the first-store RPC. Therefore the current CI evidence does not prove that a normal authenticated client can execute first-store provisioning. **This is a release blocker until the final applied SQL catalog is queried in disposable Supabase and the intended ACL is explicitly tested.** Do not add a grant or alter SQL until the migration chain and effective ACL are fully reconciled.
+
+The first-store path also needs a server-side-generated unique internal username so the owner never has to provide a username. Its generation must be collision-safe and transactional; do not derive it from a guessable sequential store number.
+
+### 6.3 Existing user profile and owner boundary
+
+- `create_store_user_profile(UUID,TEXT,TEXT,TEXT,TEXT,TEXT)` requires an authenticated caller with `users.manage`, an existing Auth user, a non-empty username/full name/role, and rejects an Auth identity already linked to an application profile.
+- It creates a profile and delegates role assignment to `manage_store_user_role`; it is not an Auth user-creation API.
+- `update_store_user_profile` updates safe profile fields and active status, not the linked Auth identity.
+- Direct authenticated INSERT/UPDATE/DELETE/TRUNCATE on `public.users` is revoked.
+- The regression test verifies a permitted owner can create a cashier profile, a seller cannot create users or alter the owner, direct user-table writes fail, and create/update operations are audited.
+- The Stage 7 regression additionally checks that authenticated callers cannot grant owner role and that server-only security functions/tables have restricted ACLs.
+
+### 6.4 Exact D3.2 device and delivery API contract
+
+Verified in the SQL definitions and the D3.2 Auth smoke script:
+
+- `register_sync_device(p_target_user_id UUID, p_device_name TEXT, p_device_type TEXT) RETURNS JSONB` requires an authenticated caller with `sync.manage`; target user must be active and in the same store; device type is one of `PHONE`, `TABLET`, `DESKTOP`. It returns a 64-hex device token once; only its SHA-256 hash is stored.
+- `rotate_sync_device_credential(p_device_id UUID) RETURNS JSONB` requires `sync.manage`, rotates the credential version and returns the new raw token once. A revoked credential cannot be reactivated.
+- `revoke_sync_device(p_device_id UUID) RETURNS BOOLEAN` requires `sync.manage` and is idempotent for an already revoked device.
+- Pull is `get_unsynced_records_page(UUID, TEXT, TEXT, TEXT) RETURNS JSONB`; ACK is `acknowledge_sync_cursor(UUID, TEXT, TEXT, UUID, TEXT) RETURNS BOOLEAN`. Both require an authenticated session plus the registered device token. ACK uses the server-issued delivery UUID, not a client-invented cursor.
+- The D3.2 smoke script exercises real Auth JWTs, device registration, Pull retry, fabricated/cross-device ACK rejection, credential rotation and revocation.
+- Device credentials and Auth sessions remain separate secrets with different purposes; a QR code must not carry either.
+
+### 6.5 CI coverage and missing server implementation
+
+- `.github/workflows/supabase-auth-smoke.yml` starts a local Supabase stack and applies the SQL chain before running the Auth and D3.2 smoke scripts.
+- The workflow explicitly excludes `edge-runtime` when starting Supabase. The repository tree contains `supabase/config.toml` but no `supabase/functions/` directory, and no existing Auth provisioning or recovery Edge Function was found in the inspected tree.
+- The Auth smoke script currently signs up test users with ordinary email/password and seeds application owner/seller rows directly. It is not a test of generated internal identities, Admin API provisioning, first-store RPC execution, recovery codes, or new-device account discovery.
+- The D3.2 smoke script proves the existing device RPC contract but not the end-to-end owner onboarding flow.
+
+### 6.6 Updated implementation blockers and next order
+
+1. Complete the full ACL/migration-chain inventory for `create_store_for_authenticated_user`; add a regression assertion for authenticated execution and denied anon execution only after the intended security model is confirmed.
+2. Add a disposable local Auth integration test for server-created email-confirmed internal identities, password sign-in, duplicate/idempotent provisioning and cleanup after partial bootstrap failure.
+3. Add the trusted Edge Function source and local function tests only after the bootstrap and recovery request contracts are fixed. The current CI excludes Edge Runtime, so CI must deliberately add a separate function-test step rather than silently assuming the current workflow covers it.
+4. Implement recovery as a replay-safe state machine. A database reservation/consume transaction and Auth Admin password update cannot be assumed to be one atomic transaction; define retry and compensation behavior for failures between these operations.
+5. Add tests for QR locator privacy, account enumeration, rate limits, disabled owner, wrong password, duplicate device pairing, lost response after one-time token issuance, and revoked/rotated credentials.
+6. Only then integrate Flutter Auth, secure storage and QR pairing; keep the current UI behavior separate from the backend contract until those tests pass.
+
+**Current status:** Audit remains PARTIAL. The exact D3.2 device contract is verified from source and regression coverage. First-owner Auth provisioning and recovery are NOT implemented. The first-store RPC ACL and its missing direct CI coverage are an explicit blocker. No SQL was executed on a persistent database; no hosted Auth setting or Edge Function was changed or deployed; no Flutter code was modified.
