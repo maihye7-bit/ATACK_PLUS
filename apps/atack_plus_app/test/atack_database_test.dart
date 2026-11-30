@@ -58,9 +58,7 @@ void main() {
     );
     final database = await owner.open();
 
-    await database.execute(
-      'CREATE TABLE parent (id INTEGER PRIMARY KEY)',
-    );
+    await database.execute('CREATE TABLE parent (id INTEGER PRIMARY KEY)');
     await database.execute('''
       CREATE TABLE child (
         id INTEGER PRIMARY KEY,
