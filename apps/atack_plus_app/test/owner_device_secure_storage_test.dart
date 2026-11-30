@@ -64,7 +64,7 @@ void main() {
 
     expect(await storage.read(), isNull);
     expect(
-      await const FlutterSecureStorage().read(key: 'unrelated_app_value'),
+      await FlutterSecureStorage().read(key: 'unrelated_app_value'),
       'keep-me',
     );
   });
