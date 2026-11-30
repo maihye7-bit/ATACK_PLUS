@@ -155,7 +155,15 @@ Deno.serve(async (req: Request) => {
           "lookup_owner_bootstrap_auth_user",
           { p_internal_email: reservation.internal_email },
         );
-        if (lookupError || !recovered) return json(503, { error: "bootstrap_retry_required" });
+        if (lookupError || !recovered) {
+          if (Deno.env.get("ATACK_TEST_MODE") === "true") {
+            return json(503, {
+              error: "bootstrap_retry_required",
+              diagnostic: lookupError ? "auth_lookup_rpc_error" : "auth_identity_not_found",
+            });
+          }
+          return json(503, { error: "bootstrap_retry_required" });
+        }
         authUserId = recovered as string;
       } else {
         return json(503, { error: "bootstrap_retry_required" });
@@ -165,7 +173,15 @@ Deno.serve(async (req: Request) => {
         "attach_owner_bootstrap_auth_user",
         { p_idempotency_hash: idempotencyHash, p_auth_user_id: authUserId },
       );
-      if (attachError || attached !== true) return json(503, { error: "bootstrap_retry_required" });
+      if (attachError || attached !== true) {
+        if (Deno.env.get("ATACK_TEST_MODE") === "true") {
+          return json(503, {
+            error: "bootstrap_retry_required",
+            diagnostic: attachError ? "auth_ledger_attach_rpc_error" : "auth_ledger_attach_rejected",
+          });
+        }
+        return json(503, { error: "bootstrap_retry_required" });
+      }
     }
 
     if (
