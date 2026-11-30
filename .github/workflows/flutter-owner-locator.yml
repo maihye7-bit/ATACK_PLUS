@@ -24,9 +24,6 @@ jobs:
       - name: Install Flutter dependencies
         working-directory: apps/atack_plus_app
         run: flutter pub get --enforce-lockfile
-      - name: Preview formatted SQLite files
-        working-directory: apps/atack_plus_app
-        run: dart format --output=show lib/src/atack_database.dart test/atack_database_test.dart
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart lib/src/atack_database.dart test/atack_database_test.dart
