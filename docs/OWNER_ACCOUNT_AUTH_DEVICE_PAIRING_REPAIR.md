@@ -474,8 +474,41 @@ A unique Auth UID and unique generated username remain database backstops, not s
 
 ### 12.5 Implementation status and safety boundary
 
-A draft SQL ledger file was added at `docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql` in commit `80f7478aaf880175ddba785a15cf3be0361161a8`. A regression test was added at `tests/owner-bootstrap-ledger-regression.sql`, and both SQL and Supabase Auth workflows now apply the migration and invoke that test. On commit `940677bf822b64f52f79a378649e8e92a5805f49`, the `Apply owner bootstrap idempotency ledger` and `Run owner bootstrap ledger regression` steps in SQL workflow run [46399854383](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46399854383) completed successfully. The full SQL workflow was still running at the time of this update, and the Supabase Auth workflow run [46399854023](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46399854023) was still starting the local stack. Therefore the migration has passed its targeted disposable PostgreSQL smoke test, but full workflow completion is not yet established. It has not been applied to a persistent or hosted database. No Edge Function implementation or runtime test has been completed.
+The owner bootstrap ledger and SQL regression are committed and tested on disposable local PostgreSQL. The targeted ledger regression passed on commit `940677bf822b64f52f79a378649e8e92a5805f49`; the subsequent full SQL and Auth workflows also passed on commit `027ea3db772c7991c99cd193ebe45a878453a648`. The migration has not been applied to any persistent or hosted database. The Edge Function implementation and local runtime integration tests were added afterward; see §12.6 for the current pending CI state.
 
 No hosted Supabase setting/function was changed or deployed. No Flutter Auth integration, recovery-code implementation, or device-pairing UI was started. The current branch remains `repair/verified-fixes`; no merge, rebase, or force-push was performed.
 
 **Current status:** source-level design decision established; implementation remains incomplete. The next implementation gate is to review and test the draft ledger migration on disposable Supabase, implement the Edge Function and failure-injection tests, enable Edge Runtime in dedicated CI, and obtain green runs before moving to recovery or Flutter.
+
+
+### 12.6 Edge Function implementation added — CI verification pending
+
+The first implementation is now present at `supabase/functions/owner-bootstrap/index.ts` and configured in `supabase/config.toml` with JWT verification disabled because first-owner onboarding has no prior authenticated session. The function still requires the project's public anon API key and keeps the service-role key and HMAC rate-limit secret in its server environment only.
+
+Implemented request/response behavior:
+- POST JSON only; validates UUID idempotency key, store/full-name bounds and password length before any Auth call.
+- Generates the reserved internal Auth email from the idempotency hash and a cryptographically random internal application username.
+- Reserves/replays the request through the service-role-only ledger API; rejects a key reused with different store/profile data.
+- Creates the Auth identity server-side with confirmed internal email; recovers the create-success/UID-not-attached crash window by looking up the deterministic email.
+- Signs in through the anon Auth client with the submitted password, then calls the existing first-store RPC with the new owner's real JWT.
+- Recovers the SQL-commit/ledger-completion crash window by looking up the existing owner mapping; completes the ledger only after verifying the owner role/profile/store mapping.
+- Returns the Auth session and internal store/app-user IDs only after success. It does not return the internal email or generated username.
+- No password, Auth session, service-role key, recovery code or raw IP is written to the ledger or logged. The password is only used in request memory and Auth calls.
+- Uses a server-secret HMAC fingerprint for the IP-based rate-limit key. The limit is currently eight requests per fingerprint per rolling hour.
+- Test-only failure injection is enabled only when `ATACK_TEST_MODE=true`; the dedicated CI job sets this, while production must leave it unset.
+
+Added `tests/owner-bootstrap-edge-smoke.sh` and updated the Auth workflow to include Edge Runtime, serve this function locally with a temporary mode-0600 environment file, and test:
+- Auth created but its UID not yet attached to the ledger, followed by retry/recovery.
+- Successful provisioning and same-key replay with stable store/profile IDs.
+- Different payload on the same idempotency key is rejected.
+- Wrong password cannot retrieve a session.
+- Store transaction committed but ledger completion interrupted, followed by retry/recovery.
+- Exactly one Auth identity and one active owner-role profile remain for each tested request.
+
+The function is not deployed to hosted Supabase. The workflow only uses disposable local Supabase resources and ephemeral CI secrets. CI for the current implementation is running on commit `026559dc447704105203020d894f1d71e8a1b0e1`; until both jobs finish successfully, this implementation is **draft / not accepted**.
+
+Remaining acceptance checks after the first green run:
+- Inspect the Edge Runtime logs and job output for compilation/runtime errors without exposing secrets.
+- Verify the eight-per-hour limiter under concurrent requests and confirm the gateway-provided client-IP header behavior in the intended hosted deployment.
+- Review whether public first-owner onboarding needs an additional owner-controlled enrollment gate before production exposure; IP throttling alone is not equivalent to proof of business ownership.
+- Verify retry behavior and session issuance against the exact hosted Supabase Auth configuration in a separately approved staging acceptance step. No hosted deployment is authorized by this document.
