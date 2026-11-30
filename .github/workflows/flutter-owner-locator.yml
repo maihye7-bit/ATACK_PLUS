@@ -30,6 +30,13 @@ jobs:
           base64 -w1000 pubspec.lock
           echo
           echo LOCKFILE_BASE64_END
+      - name: Upload resolved Flutter lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: atack-plus-resolved-pubspec-lock
+          path: apps/atack_plus_app/pubspec.lock
+          if-no-files-found: error
+          retention-days: 1
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
