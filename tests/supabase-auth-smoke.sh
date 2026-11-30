@@ -4,6 +4,7 @@ set -euo pipefail
 : "${API_URL:?API_URL is required}"
 : "${DB_URL:?DB_URL is required}"
 : "${ANON_KEY:?ANON_KEY is required}"
+: "${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}"
 
 EMAIL="auth-smoke-${GITHUB_RUN_ID:-local}@example.test"
 PASSWORD="AtackPlus-Auth-Smoke-2026!"
@@ -79,10 +80,48 @@ STORE_B_TOKEN="$(jq -er '.access_token' <<<"${STORE_B_RESPONSE}")"
 # Exercise the real first-store provisioning RPC with a JWT, rather than
 # silently bypassing it by seeding the owner profile through privileged SQL.
 echo "Verifying authenticated first-store provisioning..."
-BOOTSTRAP_RESPONSE="$(signup_identity first-store-bootstrap)"
-BOOTSTRAP_AUTH_ID="$(jq -er '.user.id' <<<"${BOOTSTRAP_RESPONSE}")"
-BOOTSTRAP_TOKEN="$(jq -er '.access_token' <<<"${BOOTSTRAP_RESPONSE}")"
+# Verify that a server-created internal email-shaped Auth identifier can be
+# used from a clean client without exposing it in the owner-facing UI.
+# This is a local compatibility preflight; it does not implement the trusted
+# production provisioning endpoint.
 BOOTSTRAP_SUFFIX="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+BOOTSTRAP_INTERNAL_EMAIL="owner-${BOOTSTRAP_SUFFIX}@auth.atack.invalid"
+BOOTSTRAP_CREATE_BODY="$(jq -nc --arg email "${BOOTSTRAP_INTERNAL_EMAIL}" --arg password "${PASSWORD}" \
+  '{email:$email,password:$password,email_confirm:true}')"
+BOOTSTRAP_CREATE_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-create.json -w '%{http_code}' \
+  -X POST "${API_URL}/auth/v1/admin/users" \
+  -H "apikey: ${SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
+  -H "Content-Type: application/json" --data "${BOOTSTRAP_CREATE_BODY}")"
+if [[ ! "${BOOTSTRAP_CREATE_STATUS}" =~ ^2 ]]; then
+  echo "Could not create disposable internal owner Auth identity: HTTP ${BOOTSTRAP_CREATE_STATUS}" >&2
+  cat /tmp/atack-owner-auth-create.json >&2
+  exit 1
+fi
+BOOTSTRAP_AUTH_ID="$(jq -er '.id' /tmp/atack-owner-auth-create.json)"
+DUPLICATE_CREATE_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-duplicate.json -w '%{http_code}' \
+  -X POST "${API_URL}/auth/v1/admin/users" \
+  -H "apikey: ${SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
+  -H "Content-Type: application/json" --data "${BOOTSTRAP_CREATE_BODY}")"
+if [[ "${DUPLICATE_CREATE_STATUS}" =~ ^2 ]]; then
+  echo "Duplicate internal Auth identity creation unexpectedly succeeded" >&2
+  exit 1
+fi
+BOOTSTRAP_SIGNIN_BODY="$(jq -nc --arg email "${BOOTSTRAP_INTERNAL_EMAIL}" --arg password "${PASSWORD}" \
+  '{email:$email,password:$password}')"
+BOOTSTRAP_SIGNIN_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-signin.json -w '%{http_code}' \
+  -X POST "${API_URL}/auth/v1/token?grant_type=password" \
+  -H "apikey: ${ANON_KEY}" -H "Content-Type: application/json" --data "${BOOTSTRAP_SIGNIN_BODY}")"
+if [[ ! "${BOOTSTRAP_SIGNIN_STATUS}" =~ ^2 ]]; then
+  echo "Internal Auth identity could not sign in with password: HTTP ${BOOTSTRAP_SIGNIN_STATUS}" >&2
+  cat /tmp/atack-owner-auth-signin.json >&2
+  exit 1
+fi
+BOOTSTRAP_TOKEN="$(jq -er '.access_token' /tmp/atack-owner-auth-signin.json)"
+if [[ "$(jq -er '.user.id' /tmp/atack-owner-auth-signin.json)" != "${BOOTSTRAP_AUTH_ID}" ]]; then
+  echo "Internal Auth sign-in returned a different Auth identity" >&2
+  exit 1
+fi
+echo "PASS: local Admin API created a unique internal Auth identity; duplicate creation was rejected; password sign-in succeeded."
 BOOTSTRAP_ARGS="$(jq -nc --arg store "Auth bootstrap smoke ${BOOTSTRAP_SUFFIX}" \
   --arg name "Auth Bootstrap Owner" --arg username "auth-bootstrap-${BOOTSTRAP_SUFFIX}" \
   '{p_store_name:$store,p_full_name:$name,p_username:$username}')"
