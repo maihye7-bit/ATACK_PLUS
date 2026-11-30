@@ -140,9 +140,18 @@ END
 $manual_owner_assert$;
 SQL
 
-echo "Registering the first device through the authenticated lifecycle RPC..."
+echo "Checking that the store locator and public anon key cannot register a device without an owner session..."
 DEVICE_BODY="$(jq -nc --arg user "$APP_USER_ID" \
-  '{p_target_user_id:$user,p_device_name:"Manual Owner CI Desktop",p_device_type:"DESKTOP"}')"
+  '{p_target_user_id:$user,p_device_name:"Unauthenticated Locator Attempt",p_device_type:"DESKTOP"}')"
+ANON_DEVICE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/anon-device.json" --write-out '%{http_code}' \
+  -X POST "${API_URL%/}/rest/v1/rpc/register_sync_device" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$DEVICE_BODY")"
+if [[ "$ANON_DEVICE_STATUS" =~ ^2 ]]; then
+  echo "FAIL: unauthenticated caller registered a device using only public locator context" >&2
+  exit 1
+fi
+
+echo "Registering the first device through the authenticated lifecycle RPC..."
 DEVICE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/device.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/rest/v1/rpc/register_sync_device" \
   -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
@@ -172,4 +181,4 @@ END
 $device_credential_assert$;
 SQL
 
-echo "PASS: manual owner provisioning, exact replay, conflict rejection, first- and second-device locator/password sign-in, invalid credential/locator rejection, and authenticated first-device registration."
+echo "PASS: manual owner provisioning, exact replay, conflict rejection, first- and second-device locator/password sign-in, invalid credential/locator rejection, anonymous device-registration denial, and authenticated first-device registration."
