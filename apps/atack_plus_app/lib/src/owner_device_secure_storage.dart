@@ -38,11 +38,11 @@ final class OwnerDeviceCredential {
   }
 
   Map<String, Object> toJson() => {
-        'v': 1,
-        'store_id': storeId,
-        'device_id': deviceId,
-        'device_token': deviceToken,
-      };
+    'v': 1,
+    'store_id': storeId,
+    'device_id': deviceId,
+    'device_token': deviceToken,
+  };
 
   static OwnerDeviceCredential fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -72,7 +72,7 @@ final class OwnerDeviceCredential {
 /// requires platform build and device-level verification.
 final class OwnerDeviceSecureStorage {
   OwnerDeviceSecureStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? FlutterSecureStorage();
+    : _storage = storage ?? FlutterSecureStorage();
 
   static const String _credentialKey = 'owner_device_pairing_v1';
 
