@@ -48,6 +48,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/POSTGRES_SCHEMA_PHASE1_FIXED.sql"
+      - name: Apply owner bootstrap idempotency ledger
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql"
+      - name: Run owner bootstrap ledger regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/owner-bootstrap-ledger-regression.sql"
       - name: Apply Phase 2 business RPCs
         env:
           PGPASSWORD: postgres
