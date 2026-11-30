@@ -100,6 +100,8 @@ BEGIN
       'state', v_request.state,
       'internal_email', v_request.internal_email,
       'generated_username', v_request.generated_username,
+      'store_name', v_request.store_name,
+      'full_name', v_request.full_name,
       'auth_user_id', v_request.auth_user_id,
       'store_id', v_request.store_id,
       'app_user_id', v_request.app_user_id
@@ -119,6 +121,8 @@ BEGIN
     'state', v_request.state,
     'internal_email', v_request.internal_email,
     'generated_username', v_request.generated_username,
+      'store_name', v_request.store_name,
+      'full_name', v_request.full_name,
     'auth_user_id', v_request.auth_user_id,
     'store_id', v_request.store_id,
     'app_user_id', v_request.app_user_id
