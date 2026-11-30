@@ -679,3 +679,17 @@ The manual owner smoke test now verifies that a wrong password for a known owner
 - Password recovery remains deferred by the user's instruction; it is not implemented and is not to be started unless requested.
 
 **Current decision:** the backend owner provisioning and device lifecycle contract has passed its disposable CI regressions. Do not start Flutter Auth integration yet. The next bounded work is to implement and test the pure locator/QR contract, then select platform QR and secure-storage dependencies and validate their Android/Windows behavior before wiring Auth and device registration. No hosted operation is authorized by these CI results.
+
+
+## 18. Pure Flutter store-locator contract — 2026-11-30
+
+Implemented without adding plugins or connecting Auth:
+
+- Added `apps/atack_plus_app/lib/src/owner_store_locator.dart`.
+- The parser accepts only a JSON object with exactly `v` and `store_id`, integer version `1`, and a canonical lowercase RFC UUIDv4 (including valid variant bits).
+- It rejects malformed JSON, unsupported versions, missing/extra fields, incorrect JSON types, uppercase IDs, UUIDv1 and invalid UUID variant bits.
+- It derives `owner-<store-uuid>@auth.atack.invalid` locally. The locator remains a non-secret identifier; this code performs no Auth call, store lookup, session creation, device registration, or authorization.
+- Added focused unit tests in `apps/atack_plus_app/test/owner_store_locator_test.dart`.
+- Added `.github/workflows/flutter-owner-locator.yml` to run Dart formatting, Flutter analysis and all Flutter tests on the repair branch using Flutter 3.50.1 stable.
+
+**Not implemented:** QR camera scanning/decoding, UI integration, Supabase Auth, device registration, session persistence and Android/Windows secure storage. No new package dependency was added. These remain separate work after the pure contract is verified in CI.
