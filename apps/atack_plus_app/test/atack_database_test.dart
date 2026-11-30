@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:atack_plus_app/src/atack_database.dart';
+import 'package:atack_plus/src/atack_database.dart';
 
 void main() {
   late Directory temporaryDirectory;
@@ -68,8 +68,8 @@ void main() {
       )
     ''');
 
-    expect(
-      () => database.insert(
+    await expectLater(
+      database.insert(
         'child',
         <String, Object?>{'parent_id': 999},
       ),
