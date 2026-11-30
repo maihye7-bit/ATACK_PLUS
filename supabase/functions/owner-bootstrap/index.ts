@@ -60,6 +60,12 @@ function clientOptions() {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // This onboarding prototype is retained only for disposable CI regression.
+  // It must remain unavailable in every normal/local/hosted runtime by default.
+  if (Deno.env.get("ATACK_TEST_MODE") !== "true" ||
+      Deno.env.get("ATACK_ENABLE_OWNER_BOOTSTRAP_PROTOTYPE") !== "true") {
+    return json(410, { error: "not_available" });
+  }
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     return json(415, { error: "application_json_required" });
