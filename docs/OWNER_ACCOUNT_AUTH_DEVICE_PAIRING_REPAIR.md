@@ -187,3 +187,36 @@ The repair is not complete until evidence exists for:
 **Persistent database / hosted Auth changes: NOT PERFORMED.**
 
 Next work: finish the readiness audit in Section 5A, especially the exact Stage 4 device RPC contract and any server-side Auth provisioning/recovery path, then update this document with the final contract and one integrated implementation checklist before editing application code.
+
+
+## 9. Additional device-lifecycle audit — 2026-11-30
+
+The exact current-branch device contract was inspected in:
+
+- `docs/PHASE3_REPAIR_006_DEVICE_CREDENTIAL_BINDING.sql`
+- `docs/PHASE3_REPAIR_007_SYNC_DELIVERY_ACK.sql`
+- `docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql`
+
+Verified details:
+
+1. `register_sync_device(UUID, TEXT, TEXT)` requires an authenticated caller and `sync.manage`; it verifies the target user is active and belongs to the caller's store.
+2. It creates the device and its credential record, stores only the SHA-256 token hash, audits the registration, and returns the raw 64-hex device token once.
+3. Device types are restricted to `PHONE`, `TABLET`, and `DESKTOP`. The registration call requires a device name and target application-user UUID.
+4. `rotate_sync_device_credential(UUID)` requires `sync.manage`, rotates an active credential and returns the new raw token once. A revoked credential cannot be reactivated.
+5. `revoke_sync_device(UUID)` requires `sync.manage`, revokes the token and records an audit event. Repeated revocation is idempotent.
+6. Authenticated Pull and ACK are bound to both the signed-in Auth user and the registered device token. Pull returns a server-issued delivery ID; ACK must reference that delivery and device. The client must not use the retired tokenless authenticated RPC overloads.
+7. Stage 4 adds same-store foreign-key checks between devices, users, credentials, cursors and delivery pages. The cursor is per-device and the online flag is telemetry only, not authorization.
+
+**Important implication for first-device bootstrap:** the existing registration RPC is not an unauthenticated bootstrap endpoint. The initial owner must first have a valid Supabase Auth session and a provisioned owner profile with `sync.manage`, then register the first device through the same audited RPC. The bootstrap sequence must avoid a circular dependency and must never bypass Auth or the device lifecycle.
+
+The repository directory listing shows `supabase/` currently contains only `config.toml`; no `supabase/functions/` or `supabase/migrations/` directory was present in the inspected branch. Therefore no existing in-repository Edge Function or migration deployment path was found in that directory. This does not rule out hosted functions/configuration outside the repository; hosted resources remain unverified.
+
+### Updated work log
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-11-30 | Read D3.2 device credential and Pull/ACK SQL | Exact register/rotate/revoke signatures and authenticated device-bound Pull/ACK contract confirmed |
+| 2026-11-30 | Read Stage 4 device lifecycle/cursor integrity migration | Same-store credential/user/device/cursor/delivery constraints confirmed; revocation is irreversible |
+| 2026-11-30 | Enumerated `supabase/` on the branch | Only `config.toml` is present; no tracked Edge Functions or migrations directory found |
+
+**Updated audit status: PARTIAL — account provisioning and device lifecycle contracts are now mapped at source level.** The remaining readiness work is to inspect the effective Auth provisioning/recovery options and the exact owner `sync.manage` grant path, then settle the bootstrap sequence without hosted changes.
