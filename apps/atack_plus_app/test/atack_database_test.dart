@@ -76,6 +76,25 @@ void main() {
     await owner.close();
   });
 
+  test('configures WAL journaling and normal synchronous mode', () async {
+    final owner = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    final database = await owner.open();
+
+    final journalMode = await database.rawQuery('PRAGMA journal_mode');
+    expect(
+      journalMode.single.values.single.toString().toLowerCase(),
+      'wal',
+    );
+
+    final synchronous = await database.rawQuery('PRAGMA synchronous');
+    expect(synchronous.single.values.single, 1);
+
+    await owner.close();
+  });
+
   test('commits successful transactions and rolls back failures', () async {
     final owner = AtackDatabase(
       dbFactory: databaseFactoryFfi,
