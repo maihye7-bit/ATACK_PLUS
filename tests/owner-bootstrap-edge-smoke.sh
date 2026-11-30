@@ -35,6 +35,9 @@ assert_http() {
   local expected="$1" actual="$2" label="$3"
   if [[ "$actual" != "$expected" ]]; then
     echo "FAIL: $label returned HTTP $actual; expected $expected"
+    if [[ -n "${BOOTSTRAP_DIAGNOSTIC_BODY:-}" && -f "$BOOTSTRAP_DIAGNOSTIC_BODY" ]]; then
+      echo "Response body: $(cat "$BOOTSTRAP_DIAGNOSTIC_BODY")"
+    fi
     exit 1
   fi
 }
@@ -63,7 +66,7 @@ KEY_AUTH="$(new_uuid)"
 CODE="$(post_bootstrap "$KEY_AUTH" "ATACK CI Auth Retry" after_auth_create "$TMP_DIR/auth-fail.json")"
 assert_http 503 "$CODE" "injected after-auth failure"
 CODE="$(post_bootstrap "$KEY_AUTH" "ATACK CI Auth Retry" "" "$TMP_DIR/auth-ok.json")"
-assert_http 200 "$CODE" "retry after Auth creation"
+BOOTSTRAP_DIAGNOSTIC_BODY="$TMP_DIR/auth-ok.json" assert_http 200 "$CODE" "retry after Auth creation"
 STORE_AUTH="$(jq -r '.store_id // empty' "$TMP_DIR/auth-ok.json")"
 USER_AUTH="$(jq -r '.app_user_id // empty' "$TMP_DIR/auth-ok.json")"
 [[ -n "$STORE_AUTH" && -n "$USER_AUTH" ]] || { echo "FAIL: successful Auth retry omitted owner IDs"; exit 1; }
