@@ -34,6 +34,10 @@ dependencies:
   camera_desktop: ^2.0.0
   flutter_secure_storage: ^11.2.0
   flutter_zxing: ^4.0.0
+  # One bundled SQLite engine and one sqflite API across Android and Windows.
+  sqflite_ffi: ^0.1.1+2
+  path_provider: ^2.1.6
+  path: ^1.9.1
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -49,6 +53,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  # Real SQLite integration tests on the Dart VM / CI without an emulator.
+  sqflite_common_ffi: ^2.4.7
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
