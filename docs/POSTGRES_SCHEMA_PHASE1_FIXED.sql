@@ -2095,13 +2095,15 @@ END $$;
 -- Passwords remain exclusively in Supabase Auth; this function creates the
 -- initial store and application user in one transaction.
 -- ============================================================
-CREATE OR REPLACE FUNCTION create_store_for_authenticated_user(
+CREATE OR REPLACE FUNCTION public.create_store_for_authenticated_user(
     p_store_name TEXT,
     p_full_name TEXT,
-    p_username TEXT,
-    p_email TEXT DEFAULT NULL,
-    p_phone TEXT DEFAULT NULL
-) RETURNS TABLE(store_id UUID, app_user_id UUID) AS $$
+    p_username TEXT
+) RETURNS TABLE(app_user_id UUID, store_id UUID)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth, pg_temp
+AS $function$
 DECLARE
     v_auth_uid UUID;
     v_store_id UUID;
@@ -2109,15 +2111,27 @@ DECLARE
 BEGIN
     v_auth_uid := auth.uid();
     IF v_auth_uid IS NULL THEN
-        RAISE EXCEPTION 'A Supabase-authenticated user is required';
+        RAISE EXCEPTION 'A Supabase-authenticated user is required'
+            USING ERRCODE = '42501';
     END IF;
+
     IF NULLIF(btrim(p_store_name), '') IS NULL
        OR NULLIF(btrim(p_full_name), '') IS NULL
        OR NULLIF(btrim(p_username), '') IS NULL THEN
-        RAISE EXCEPTION 'Store name, full name and username are required';
+        RAISE EXCEPTION 'Store name, full name and username are required'
+            USING ERRCODE = '22023';
     END IF;
-    IF EXISTS (SELECT 1 FROM public.users WHERE auth_user_id = v_auth_uid) THEN
-        RAISE EXCEPTION 'This Auth user already belongs to a store';
+
+    IF EXISTS (
+        SELECT 1 FROM public.users u WHERE u.auth_user_id = v_auth_uid
+    ) THEN
+        RAISE EXCEPTION 'This Auth user already belongs to a store'
+            USING ERRCODE = '23505';
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.roles r WHERE r.id = 'owner' AND r.is_active) THEN
+        RAISE EXCEPTION 'The active owner role is not configured'
+            USING ERRCODE = '55000';
     END IF;
 
     INSERT INTO public.stores(name)
@@ -2130,16 +2144,16 @@ BEGIN
     )
     VALUES (
         v_auth_uid, v_store_id, btrim(p_username), NULL,
-        btrim(p_full_name), NULLIF(btrim(p_email), ''), NULLIF(btrim(p_phone), ''), TRUE
+        btrim(p_full_name), NULL, NULL, TRUE
     )
     RETURNING id INTO v_app_user_id;
 
     INSERT INTO public.user_roles(user_id, role_id, granted_by)
     VALUES (v_app_user_id, 'owner', v_app_user_id);
 
-    RETURN QUERY SELECT v_store_id, v_app_user_id;
+    RETURN QUERY SELECT v_app_user_id, v_store_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$function$;
 
 -- audit_logs & change_log: يعتمد على store_id مباشرة
 DO $$
@@ -2431,13 +2445,13 @@ REVOKE ALL ON FUNCTION public.trg_log_change() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.validate_same_store_references() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.apply_outbox_operation(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.resolve_sync_conflict(UUID, TEXT, UUID, JSONB) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.create_store_for_authenticated_user(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.create_store_for_authenticated_user(TEXT, TEXT, TEXT) FROM PUBLIC, anon, service_role;
 
 -- Authenticated users may resolve only their own store's conflicts and provision one store.
 GRANT EXECUTE ON FUNCTION public.current_user_store_id() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.has_store_permission(UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_sync_conflict(UUID, TEXT, UUID, JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_store_for_authenticated_user(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_store_for_authenticated_user(TEXT, TEXT, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_unsynced_records(UUID, TEXT, TEXT, BIGINT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.acknowledge_sync_cursor(UUID, TEXT, TEXT, BIGINT) TO authenticated, service_role;
 
