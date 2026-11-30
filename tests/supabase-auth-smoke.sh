@@ -129,8 +129,10 @@ BOOTSTRAP_RESULT="$(curl --fail-with-body --silent --show-error \
   -X POST "${API_URL}/rest/v1/rpc/create_store_for_authenticated_user" \
   -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${BOOTSTRAP_TOKEN}" \
   -H "Content-Type: application/json" --data "${BOOTSTRAP_ARGS}")"
-BOOTSTRAP_STORE_ID="$(jq -er '.[0].store_id' <<<"${BOOTSTRAP_RESULT}")"
-BOOTSTRAP_APP_USER_ID="$(jq -er '.[0].app_user_id' <<<"${BOOTSTRAP_RESULT}")"
+# PostgREST may serialize a single composite RPC result as either a one-row
+# array or an object depending on the exposed function return contract.
+BOOTSTRAP_STORE_ID="$(jq -er 'if type == "array" then .[0].store_id else .store_id end' <<<"${BOOTSTRAP_RESULT}")"
+BOOTSTRAP_APP_USER_ID="$(jq -er 'if type == "array" then .[0].app_user_id else .app_user_id end' <<<"${BOOTSTRAP_RESULT}")"
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v auth_id="$BOOTSTRAP_AUTH_ID" -v store_id="$BOOTSTRAP_STORE_ID" \
   -v app_user_id="$BOOTSTRAP_APP_USER_ID" <<'SQL'
