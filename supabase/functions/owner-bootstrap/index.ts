@@ -143,6 +143,12 @@ Deno.serve(async (req: Request) => {
 
       if (created.user) {
         authUserId = created.user.id;
+        if (
+          Deno.env.get("ATACK_TEST_MODE") === "true" &&
+          req.headers.get("x-atack-test-failpoint") === "after_auth_create"
+        ) {
+          return json(503, { error: "injected_retryable_failure" });
+        }
       } else if (createError) {
         // Recover Auth-created / ledger-not-yet-updated crash window by deterministic email.
         const { data: recovered, error: lookupError } = await admin.rpc(
