@@ -125,10 +125,16 @@ echo "PASS: local Admin API created a unique internal Auth identity; duplicate c
 BOOTSTRAP_ARGS="$(jq -nc --arg store "Auth bootstrap smoke ${BOOTSTRAP_SUFFIX}" \
   --arg name "Auth Bootstrap Owner" --arg username "auth-bootstrap-${BOOTSTRAP_SUFFIX}" \
   '{p_store_name:$store,p_full_name:$name,p_username:$username}')"
-BOOTSTRAP_RESULT="$(curl --fail-with-body --silent --show-error \
+BOOTSTRAP_RPC_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-store-rpc.json -w '%{http_code}' \
   -X POST "${API_URL}/rest/v1/rpc/create_store_for_authenticated_user" \
   -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${BOOTSTRAP_TOKEN}" \
   -H "Content-Type: application/json" --data "${BOOTSTRAP_ARGS}")"
+if [[ ! "${BOOTSTRAP_RPC_STATUS}" =~ ^2 ]]; then
+  echo "Authenticated first-store RPC failed: HTTP ${BOOTSTRAP_RPC_STATUS}" >&2
+  cat /tmp/atack-owner-store-rpc.json >&2
+  exit 1
+fi
+BOOTSTRAP_RESULT="$(cat /tmp/atack-owner-store-rpc.json)"
 # PostgREST may serialize a single composite RPC result as either a one-row
 # array or an object depending on the exposed function return contract.
 BOOTSTRAP_STORE_ID="$(jq -er 'if type == "array" then .[0].store_id else .store_id end' <<<"${BOOTSTRAP_RESULT}")"
