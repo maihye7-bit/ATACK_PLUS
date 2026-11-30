@@ -706,3 +706,32 @@ The three validation workflows triggered by the locator formatting correction ha
 These results establish disposable CI acceptance for the current source and test suite. They do not establish hosted Supabase configuration or deployment acceptance, and they do not test camera-based QR scanning or platform secure storage.
 
 **Updated status:** the pure Dart locator contract is CI-verified. The next bounded implementation is platform QR scanning/decoding and secure-storage feasibility/testing for Android and Windows. Auth integration remains deferred until those platform capabilities are validated. No hosted database, Auth settings, or deployed functions were changed.
+
+
+## 20. Flutter QR scanner and secure-storage implementation — 2026-11-30
+
+### Added source and dependencies
+
+- Added `flutter_zxing: ^4.0.0` for QR-only camera scanning using the same ZXing C++ decoder across Android and Windows.
+- Added `camera_desktop: ^2.0.0` to provide desktop camera support, including Windows Media Foundation.
+- Added `flutter_secure_storage: ^11.2.0` for platform-protected storage.
+- Added `lib/src/owner_store_qr_scanner.dart`. It opens a QR-only scanner, rejects malformed or non-ATACK store payloads while the scanner remains open, and returns only a validated `OwnerStoreLocator`. It does not authenticate, resolve accounts, or register devices.
+- Added `lib/src/owner_device_secure_storage.dart`. It validates and stores the store UUID, device UUID and 64-character device token as one versioned record under one secure-storage key. It rejects malformed/corrupted data and clears only this app-specific entry.
+- Added unit tests for credential round-trip, missing data, malformed tokens, corrupted storage, and scoped clearing. Tightened the QR parser to reject non-integer version values such as JSON `1.0`.
+- Android manifest now declares camera permission and disables Android Auto Backup to avoid restoring encrypted preferences without the corresponding Keystore key.
+
+### Security and platform boundaries
+
+- The store QR remains a non-secret locator; it contains no password, Auth session, recovery code or device token.
+- The raw device token is never written to SQLite, ordinary preferences, QR content or logs by this storage layer.
+- Android's plugin default uses RSA-OAEP key wrapping and AES-GCM, with Android Keystore-backed protection. The plugin requires Android API 23 or newer.
+- Windows support uses the plugin's Windows implementation and requires the C++ ATL components from Visual Studio Build Tools. The user's current Windows development environment was previously noted as lacking Visual Studio Build Tools, so a local Windows build will require that prerequisite.
+- `flutter_zxing` 4.0 requires Flutter 3.41 or newer; the project's CI SDK is Flutter 3.50.1. Windows camera scanning uses the additional `camera_desktop` implementation. Package metadata and platform notes: https://pub.dev/packages/flutter_zxing, https://pub.dev/packages/camera_desktop, https://pub.dev/packages/flutter_secure_storage.
+
+### CI acceptance still pending
+
+The Flutter workflow now checks formatting, analysis and unit tests, and has separate Android debug APK and Windows debug application build jobs. These jobs have been queued for the current branch revision and must complete successfully before platform build compatibility is accepted.
+
+**Not yet verified:** actual camera permission prompts and QR decoding on a physical Android device; Windows camera enumeration/preview/QR decoding on the user's PC; real Android Keystore and Windows DPAPI write/read across app restarts. Unit tests use the plugin's in-memory test implementation and do not prove native storage behavior.
+
+**Not implemented:** login UI wiring, Supabase Auth, first/next-device registration, session persistence, or recovery. No hosted database/Auth/function changes were made.
