@@ -379,3 +379,30 @@ A follow-up read of the complete Phase 1 ACL block and the exact CI application 
 A separate coverage gap remains: the current Auth smoke workflow does not invoke `create_store_for_authenticated_user` using a real authenticated JWT and assert the resulting store/profile/owner role. The grant's effective behavior must be exercised by adding that call to the disposable local Supabase integration test. Do not change the grant itself unless the actual local test disproves the source-level contract.
 
 No SQL or application code was changed as part of this correction.
+
+## 11. CI verification after first-store bootstrap smoke coverage — 2026-11-30
+
+The first-store provisioning regression was added to `tests/supabase-auth-smoke.sh`. It creates a disposable Supabase Auth identity, obtains its real access token, invokes `create_store_for_authenticated_user` through PostgREST, and verifies that the returned store and application-user profile are linked to that Auth identity, active, and assigned the initial owner role.
+
+The first assertion implementation relied on psql variable interpolation inside a dollar-quoted PL/pgSQL body. That interpolation does not occur there. The test was corrected to pass values through session settings using `set_config()` and read them with `current_setting()` inside the assertion block.
+
+**Verified CI evidence on commit `7f91a6bfc65c6df10791082189fa6065b0b74ef9`:**
+
+- SQL migration smoke run [46397395617](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46397395617): completed / success. All migration and regression steps in the `postgres-migrations` job completed successfully, including Stage 7 owner/seller security and pricing regression, followed by the complete security-catalog regression.
+- Supabase Auth integration smoke run [46397395650](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46397395650): completed / success. Local Supabase stack startup, SQL application, real Auth and PostgREST smoke test, D3.2 hardening application, and real-JWT D3.2 synchronization regression all completed successfully.
+- The Auth smoke includes the authenticated first-store RPC call and verifies the created store/profile/owner-role linkage. This closes the specific CI coverage gap identified in §6.7.
+
+**Evidence boundary:** these runs use disposable GitHub Actions Supabase infrastructure. They do not verify the user's hosted Supabase project, hosted Auth configuration, production data, or deployment behavior. No persistent database was modified, no hosted Auth setting or Edge Function was changed, and no Flutter Auth integration was performed.
+
+### Updated status
+
+- SQL migration and regression CI: **PASS** on the recorded commit.
+- Existing Auth/PostgREST and D3.2 real-JWT integration CI: **PASS** on the recorded commit.
+- First-store authenticated SQL bootstrap regression: **PASS** on the recorded commit.
+- Internal Auth identifier provisioning, idempotent server-side bootstrap, recovery-code state machine, Edge Function runtime tests, and Flutter integration: **NOT IMPLEMENTED / NOT VERIFIED**.
+- Hosted Supabase configuration and production acceptance: **NOT VERIFIED**.
+- Overall owner account/device pairing work: **IN PROGRESS; not complete**.
+
+### Next execution unit
+
+Implement and test the trusted local owner-provisioning contract before Flutter integration. This must cover generated internal Auth identity creation, password sign-in from a clean client, idempotent retry behavior, and compensation/cleanup when profile/store bootstrap fails after Auth identity creation. Edge Runtime tests must run in a dedicated CI step because the current Auth workflow excludes `edge-runtime`. Recovery remains a separate tested state machine and must not be approximated by a direct client-side Auth Admin call.
