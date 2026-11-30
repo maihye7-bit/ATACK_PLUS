@@ -50,6 +50,15 @@ BEGIN
     RAISE EXCEPTION 'Idempotent reservation did not return the original generated username';
   END IF;
 
+  -- Edge Function consumes these exact JSON properties to provision the store.
+  -- Assert both the initial reservation and an idempotent replay return them.
+  IF v_first->>'store_name' <> 'Test Store'
+     OR v_first->>'full_name' <> 'Test Owner'
+     OR v_replay->>'store_name' <> 'Test Store'
+     OR v_replay->>'full_name' <> 'Test Owner' THEN
+    RAISE EXCEPTION 'Reservation response omitted store_name/full_name required by Edge provisioning';
+  END IF;
+
   BEGIN
     PERFORM public.reserve_owner_bootstrap(
       repeat('a',64), repeat('d',64),
