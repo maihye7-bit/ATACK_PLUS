@@ -693,3 +693,16 @@ Implemented without adding plugins or connecting Auth:
 - Added `.github/workflows/flutter-owner-locator.yml` to run Dart formatting, Flutter analysis and all Flutter tests on the repair branch using Flutter 3.50.1 stable.
 
 **Not implemented:** QR camera scanning/decoding, UI integration, Supabase Auth, device registration, session persistence and Android/Windows secure storage. No new package dependency was added. These remain separate work after the pure contract is verified in CI.
+
+
+## 19. Pure locator CI acceptance — 2026-11-30
+
+The three validation workflows triggered by the locator formatting correction have now completed successfully:
+
+- Flutter owner-locator workflow, run `46435217283`: dependency installation, strict Dart formatting check, Flutter analysis, and all Flutter tests passed.
+- PostgreSQL migration/regression workflow, run `46435217122`: all migration, security, accounting, inventory, synchronization, conflict-resolution, device-lifecycle, owner/seller, and regression steps in the job completed successfully.
+- Supabase Auth integration workflow, run `46435217229`: local Supabase startup, real Auth/PostgREST integration smoke, manual first-owner provisioning regression, and D3.2 Auth/synchronization regression completed successfully.
+
+These results establish disposable CI acceptance for the current source and test suite. They do not establish hosted Supabase configuration or deployment acceptance, and they do not test camera-based QR scanning or platform secure storage.
+
+**Updated status:** the pure Dart locator contract is CI-verified. The next bounded implementation is platform QR scanning/decoding and secure-storage feasibility/testing for Android and Windows. Auth integration remains deferred until those platform capabilities are validated. No hosted database, Auth settings, or deployed functions were changed.
