@@ -25,9 +25,7 @@ jobs:
         run: flutter pub get
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
-        run: |
-          dart format lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
-          git diff -- lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
+        run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze
