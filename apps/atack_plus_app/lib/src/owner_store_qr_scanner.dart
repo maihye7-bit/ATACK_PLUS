@@ -7,9 +7,7 @@ import 'owner_store_locator.dart';
 ///
 /// The QR code is only an account locator. This function performs no
 /// authentication, account lookup, device registration, or authorization.
-Future<OwnerStoreLocator?> scanOwnerStoreLocator(
-  BuildContext context,
-) async {
+Future<OwnerStoreLocator?> scanOwnerStoreLocator(BuildContext context) async {
   final barcode = await scanBarcode(
     context,
     formats: {BarcodeFormat.qrCode},
