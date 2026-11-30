@@ -56,9 +56,8 @@ void main() {
 
     test('rejects wrong field types', () {
       expect(
-        () => OwnerStoreLocator.parseQrPayload(
-          '{"v":"1","store_id":"$storeId"}',
-        ),
+        () =>
+            OwnerStoreLocator.parseQrPayload('{"v":"1","store_id":"$storeId"}'),
         throwsFormatException,
       );
       expect(
