@@ -406,3 +406,76 @@ The first assertion implementation relied on psql variable interpolation inside 
 ### Next execution unit
 
 Implement and test the trusted local owner-provisioning contract before Flutter integration. This must cover generated internal Auth identity creation, password sign-in from a clean client, idempotent retry behavior, and compensation/cleanup when profile/store bootstrap fails after Auth identity creation. Edge Runtime tests must run in a dedicated CI step because the current Auth workflow excludes `edge-runtime`. Recovery remains a separate tested state machine and must not be approximated by a direct client-side Auth Admin call.
+
+
+## 12. Trusted owner bootstrap — second-pass design audit — 2026-11-30
+
+### 12.1 Current branch and source facts
+
+- Current inspected branch head: `a1e92054b6ae7e5245593f0eb4ad83c8d0066643`.
+- The current Auth workflow still starts Supabase with `-x ... edge-runtime ...`; Edge Runtime is excluded.
+- The repository has no tracked Edge Function implementation in the inspected branch. `supabase/config.toml` is present, but the owner bootstrap endpoint is not.
+- `create_store_for_authenticated_user(TEXT,TEXT,TEXT,TEXT,TEXT)` is `SECURITY DEFINER`, uses `search_path = public, pg_temp`, requires `auth.uid()`, rejects an Auth UID already linked in `public.users`, inserts the store, inserts the owner profile with `password_hash = NULL`, and inserts the initial `owner` role in the same SQL transaction.
+- The Phase 1 ACL explicitly revokes execution from PUBLIC and grants it to `authenticated`. The later security-catalog migration revokes PUBLIC and anon while preserving explicit authenticated/service-role grants.
+- `public.users.auth_user_id` and `public.users.username` are independently UNIQUE. The first-store RPC has no idempotency key or result-replay contract. The `EXISTS` check is not a concurrency lock; the unique Auth UID constraint is the final duplicate guard, and a losing concurrent transaction rolls back its store/profile writes.
+- The current smoke test proves the local Auth Admin API can create an email-confirmed internal identity, that the duplicate Auth identity is rejected, that password sign-in works, and that the authenticated first-store RPC works. It does not test the full operation through a trusted Edge Function, retry after a lost response, or compensation/reconciliation.
+
+### 12.2 Selected first-owner provisioning contract
+
+The first-owner operation is a public onboarding operation, not an authenticated owner action. It must therefore be implemented as a deliberately narrow Edge Function, not by placing an Admin key in Flutter.
+
+Request fields:
+- `idempotency_key`: client-generated UUID, generated once for the onboarding attempt and persisted locally until a definitive result.
+- `store_name`: required, bounded length.
+- `full_name`: required, bounded length.
+- `password`: required, validated before any Auth operation.
+
+The request must not accept a caller-supplied Auth email, phone number, application username, Auth UID, store ID, role, or device token. The backend generates the internal Auth email and unique application username.
+
+The intended sequence is:
+
+1. Validate method, content type, payload sizes and password policy. Reject malformed requests before calling Auth.
+2. Hash the idempotency key and canonical non-secret request fields. Derive a deterministic internal email in the reserved `.invalid` domain from the idempotency hash. Generate a cryptographically random internal username.
+3. Reserve the request in a server-only idempotency ledger. The ledger stores request hashes, internal identifier, generated username, non-secret store/profile fields, Auth UID, result IDs and state; it never stores the password, access/refresh tokens, or recovery code.
+4. Create the Auth identity with the server-only Admin API and `email_confirm: true`. Supabase documents that Admin `createUser` is server-only and supports explicit email confirmation; this does not send a confirmation email. See the Supabase Auth Admin reference: https://supabase.com/docs/reference/javascript/auth-admin-createuser
+5. Persist the Auth UID in the ledger. If the Admin request's response is lost, recover the identity by the deterministic internal email through a service-role-only database helper, rather than creating a second identity.
+6. Sign in through the public/anon Auth client using the same password to obtain a real user session. The Edge Function keeps the password only in request memory and returns the resulting Auth session to the client only after successful provisioning.
+7. Invoke the existing `create_store_for_authenticated_user` RPC with that user's access token. This preserves the existing `auth.uid()` and authenticated-role authorization path; do not replace it with an unrestricted service-role insert.
+8. Verify the owner profile, owner role and store linkage. Persist the result and mark the ledger completed.
+9. Return the store/app-user identifiers and Auth session. Do not return the internal email or username to the UI; do not log the session or credentials.
+
+### 12.3 Retry and failure semantics
+
+Auth Admin and PostgreSQL cannot participate in one atomic transaction. The ledger therefore acts as a recoverable state machine:
+
+- `reserved`: request accepted; Auth identity may not exist yet.
+- `auth_created`: Auth identity exists and its UID is attached to the ledger; store provisioning may be pending.
+- `completed`: the linked active owner profile, store and owner role have been verified and their IDs recorded.
+
+A retry with the same idempotency key and same non-secret request fields resumes the same request. Reusing the key with different store/profile fields is rejected. The owner must supply the same password for a retry while the Auth identity already exists; a different password must not silently overwrite it.
+
+Crash-window handling:
+- Auth creation succeeded but its response/UID persistence was lost: look up the deterministic internal Auth email, attach the existing Auth UID, then continue.
+- Auth UID persisted but store RPC has not committed: sign in and invoke the existing RPC.
+- Store RPC committed but ledger completion was lost: query by Auth UID and verify exactly the expected active owner mapping, then mark the ledger complete; do not create another store.
+- Transient failure: retain the pending ledger state for retry. Do not delete an Auth identity automatically while the request may be recoverable.
+- Permanent invalid request: reject before creating the Auth identity. Any future cleanup of abandoned pending identities must be a separately tested, auditable process; no unverified automatic deletion is allowed.
+
+A unique Auth UID and unique generated username remain database backstops, not substitutes for the idempotency ledger. Rate limiting must apply to both new reservations and repeated attempts, use a keyed HMAC fingerprint rather than storing raw IP addresses, and avoid logging caller IPs or secrets. Supabase's Edge Function environment supports server-side secret variables; local and hosted secrets must be configured separately. See https://supabase.com/docs/guides/functions/secrets.
+
+### 12.4 Local runtime and CI requirements
+
+- The local Supabase stack must include Edge Runtime; the current `-x edge-runtime` exclusion must be removed for the dedicated owner-bootstrap integration job.
+- Start the function using the Supabase CLI local function-serving path and a temporary environment file generated inside CI. Never commit local service-role values or the rate-limit HMAC secret.
+- Test successful first-owner provisioning, same-key replay, mismatched-payload rejection, duplicate Auth prevention, retry after injected failure immediately after Auth creation, retry after store commit but before ledger completion, wrong password, malformed payload, and rate limiting.
+- Assert that anon/authenticated roles cannot read or mutate the ledger or invoke its helper functions, while service_role can execute only the required helper API.
+- Confirm the function returns no internal email/username and logs no password, raw session, service-role key, or recovery code.
+- Supabase documents that `supabase start` includes the Edge Functions runtime and `supabase functions serve` serves the local function endpoint. See https://supabase.com/docs/guides/functions/development-environment.
+
+### 12.5 Implementation status and safety boundary
+
+A draft SQL ledger file was added at `docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql` in commit `80f7478aaf880175ddba785a15cf3be0361161a8`. It is **unapplied and unvalidated**: no CI workflow applies it yet, no local PostgreSQL execution has been performed, and no Edge Function implementation or runtime test has been completed. It must not be applied to a persistent database or hosted project.
+
+No hosted Supabase setting/function was changed or deployed. No Flutter Auth integration, recovery-code implementation, or device-pairing UI was started. The current branch remains `repair/verified-fixes`; no merge, rebase, or force-push was performed.
+
+**Current status:** source-level design decision established; implementation remains incomplete. The next implementation gate is to review and test the draft ledger migration on disposable Supabase, implement the Edge Function and failure-injection tests, enable Edge Runtime in dedicated CI, and obtain green runs before moving to recovery or Flutter.
