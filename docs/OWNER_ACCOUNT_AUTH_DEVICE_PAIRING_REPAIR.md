@@ -592,3 +592,46 @@ The SQL Editor transaction is a privileged persistent-database write. It must fi
 - No SQL was executed on a persistent database. No hosted Auth setting was changed. No Edge Function was deployed or disabled remotely. No Flutter Auth integration was started.
 
 **Status:** the manual approach is selected. The UUID-derived internal identifier and admin SQL provisioning transaction are recommended candidates awaiting disposable implementation tests, not yet accepted or deployed.
+
+
+## 15. Manual owner provisioning implementation draft — 2026-11-30
+
+The selected manual path now has a first executable SQL transaction and a disposable integration regression.
+
+### 15.1 Added SQL runbook
+
+New file: `docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql`.
+
+The transaction:
+- Accepts the pre-generated store UUIDv4, corresponding internal Auth email, Auth UID, store name and owner full name.
+- Requires the internal email to equal `owner-<store-uuid>@auth.atack.invalid`.
+- Verifies that the Auth UID exists, its email matches, and `email_confirmed_at` is set.
+- Verifies that the active `owner` role has the `sync.manage` permission.
+- Creates the store, linked application owner profile, internally generated unique username and initial owner role atomically.
+- Keeps `password_hash`, public email and phone fields NULL; credentials remain in Supabase Auth.
+- Allows an exact rerun as a no-op and rejects conflicting/partial existing state for manual review.
+- Does not call `auth.uid()`, impersonate a JWT, expose a service-role key, create Auth users, change Auth settings, or register devices.
+
+The script uses transaction-local settings and must be executed as one complete batch in the Supabase SQL Editor. It is an administrative database write and is not approved for the hosted project yet.
+
+### 15.2 Added disposable integration regression
+
+New file: `tests/owner-manual-provisioning-smoke.sh`.
+
+The Auth workflow now runs this test after applying the D3.2 device lifecycle SQL. It creates a disposable confirmed internal Auth identity through the local Admin API (Dashboard-equivalent Auth creation, not a test of the Dashboard UI), executes the exact SQL runbook, and checks:
+- the expected Auth-to-store-to-owner-profile mapping and exactly one owner role;
+- exact replay is a no-op and conflicting replay fails closed;
+- password sign-in works using the locator-derived internal email;
+- first-device registration succeeds only with the real owner JWT through `register_sync_device`;
+- the returned device token matches the stored SHA-256 verifier, not a plaintext database value.
+
+**Evidence boundary:** the new workflow run has not yet been inspected. A green local CI result will prove this script against disposable Supabase only. It will not prove that the hosted Dashboard's "Create new user" dialog confirms this synthetic address, nor will it authorize a hosted SQL run.
+
+### 15.3 Remaining containment and acceptance work
+
+- The old `owner-bootstrap` prototype is still started and integration-tested by the current CI workflow, and `supabase/config.toml` still declares `verify_jwt = false` for it. This is test-only repository behavior, not proof that a hosted function is deployed. It must be disabled in source and removed from the deployment path before any future function deployment; hosted deployment status remains unknown.
+- After the new CI run, inspect the actual job result and any SQL/runtime failures before marking the manual SQL runbook accepted.
+- The actual Dashboard "Create new user" action and its confirmed-email state remain unverified against the user's hosted project. Do not change hosted Auth settings to make it pass.
+- No hosted SQL, Auth setting, function deployment, or Flutter Auth integration has been performed.
+
+**Status:** manual SQL runbook and disposable regression added; acceptance pending CI. Hosted Dashboard behavior and all hosted configuration remain unverified.
