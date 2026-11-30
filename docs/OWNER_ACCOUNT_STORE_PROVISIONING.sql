@@ -4,6 +4,10 @@
 
 BEGIN;
 
+-- Remove the legacy five-argument overload (whose last two arguments had defaults).
+-- PostgREST cannot disambiguate it from the three-argument RPC when called with named JSON keys.
+DROP FUNCTION IF EXISTS public.create_store_for_authenticated_user(TEXT, TEXT, TEXT, TEXT, TEXT);
+
 CREATE OR REPLACE FUNCTION public.create_store_for_authenticated_user(
     p_store_name TEXT,
     p_full_name TEXT,
