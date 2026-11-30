@@ -361,3 +361,21 @@ Verified in the SQL definitions and the D3.2 Auth smoke script:
 6. Only then integrate Flutter Auth, secure storage and QR pairing; keep the current UI behavior separate from the backend contract until those tests pass.
 
 **Current status:** Audit remains PARTIAL. The exact D3.2 device contract is verified from source and regression coverage. First-owner Auth provisioning and recovery are NOT implemented. The first-store RPC ACL and its missing direct CI coverage are an explicit blocker. No SQL was executed on a persistent database; no hosted Auth setting or Edge Function was changed or deployed; no Flutter code was modified.
+
+
+## 6.7 Correction after tracing the complete CI SQL application order
+
+A follow-up read of the complete Phase 1 ACL block and the exact CI application sequence corrects the preliminary ACL concern in §6.2:
+
+- Phase 1 explicitly executes:
+  `REVOKE ALL ON FUNCTION public.create_store_for_authenticated_user(TEXT,TEXT,TEXT,TEXT,TEXT) FROM PUBLIC`
+  followed by:
+  `GRANT EXECUTE ON FUNCTION public.create_store_for_authenticated_user(TEXT,TEXT,TEXT,TEXT,TEXT) TO authenticated`.
+- The later Phase 3 security-catalog hardening revokes from `PUBLIC, anon`, not from `authenticated`; therefore it preserves the explicit authenticated grant.
+- The CI workflow applies Phase 1 before Phase 3 hardening, so the source migration order does not remove that grant.
+
+**Corrected conclusion:** the repository's intended SQL ACL grants the first-store RPC to authenticated users. The earlier statement that the grant appeared missing was premature and is withdrawn. This is no longer identified as a source-level ACL blocker.
+
+A separate coverage gap remains: the current Auth smoke workflow does not invoke `create_store_for_authenticated_user` using a real authenticated JWT and assert the resulting store/profile/owner role. The grant's effective behavior must be exercised by adding that call to the disposable local Supabase integration test. Do not change the grant itself unless the actual local test disproves the source-level contract.
+
+No SQL or application code was changed as part of this correction.
