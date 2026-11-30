@@ -40,7 +40,7 @@ final class FixedDecimalSqliteCodec {
           scale: scale,
           precision: precision,
         );
-      } on RangeError catch (error) {
+      } on RangeError {
         throw FormatException('Legacy decimal exceeds target precision', raw);
       }
     }
