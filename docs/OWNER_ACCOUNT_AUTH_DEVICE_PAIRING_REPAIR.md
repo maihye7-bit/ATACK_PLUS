@@ -612,7 +612,7 @@ The transaction:
 - Allows an exact rerun as a no-op and rejects conflicting/partial existing state for manual review.
 - Does not call `auth.uid()`, impersonate a JWT, expose a service-role key, create Auth users, change Auth settings, or register devices.
 
-The script uses transaction-local settings and must be executed as one complete batch in the Supabase SQL Editor. It is an administrative database write and is not approved for the hosted project yet.
+The script uses transaction-local settings and must be executed as one complete batch in the Supabase SQL Editor. Before running there, replace each psql token (for example, `:'store_id'`) with the corresponding SQL-quoted literal; the unchanged file is intended for CI/psql. It is an administrative database write and is not approved for the hosted project yet.
 
 ### 15.2 Added disposable integration regression
 
