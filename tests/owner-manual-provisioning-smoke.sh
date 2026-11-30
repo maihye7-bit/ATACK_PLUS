@@ -79,6 +79,41 @@ fi
 OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/signin.json")"
 [[ "$(jq -er '.user.id' "$TMP_DIR/signin.json")" == "$AUTH_USER_ID" ]]
 
+echo "Simulating a clean second device using the same non-secret store locator..."
+SECOND_DEVICE_EMAIL="owner-${STORE_ID}@auth.atack.invalid"
+SECOND_SIGNIN_BODY="$(jq -nc --arg email "$SECOND_DEVICE_EMAIL" --arg password "$PASSWORD" \
+  '{email:$email,password:$password}')"
+SECOND_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/second-signin.json" --write-out '%{http_code}' \
+  -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$SECOND_SIGNIN_BODY")"
+if [[ ! "$SECOND_SIGNIN_STATUS" =~ ^2 ]] || \
+   [[ "$(jq -er '.user.id' "$TMP_DIR/second-signin.json")" != "$AUTH_USER_ID" ]]; then
+  echo "FAIL: second-device locator/password sign-in did not resolve the same owner identity" >&2
+  exit 1
+fi
+
+echo "Checking that the locator alone and an incorrect password cannot authenticate..."
+WRONG_PASSWORD_BODY="$(jq -nc --arg email "$INTERNAL_EMAIL" '{email:$email,password:"incorrect-password-for-regression"}')"
+WRONG_PASSWORD_STATUS="$(curl --silent --show-error --output "$TMP_DIR/wrong-password.json" --write-out '%{http_code}' \
+  -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$WRONG_PASSWORD_BODY")"
+if [[ "$WRONG_PASSWORD_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/wrong-password.json" >/dev/null 2>&1; then
+  echo "FAIL: incorrect owner password unexpectedly created a session" >&2
+  exit 1
+fi
+
+UNKNOWN_STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
+UNKNOWN_EMAIL="owner-${UNKNOWN_STORE_ID}@auth.atack.invalid"
+UNKNOWN_LOCATOR_BODY="$(jq -nc --arg email "$UNKNOWN_EMAIL" --arg password "$PASSWORD" \
+  '{email:$email,password:$password}')"
+UNKNOWN_LOCATOR_STATUS="$(curl --silent --show-error --output "$TMP_DIR/unknown-locator.json" --write-out '%{http_code}' \
+  -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$UNKNOWN_LOCATOR_BODY")"
+if [[ "$UNKNOWN_LOCATOR_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/unknown-locator.json" >/dev/null 2>&1; then
+  echo "FAIL: unknown store locator unexpectedly created an owner session" >&2
+  exit 1
+fi
+
 echo "Verifying owner/store/permission invariants..."
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_id="$STORE_ID" -v auth_user_id="$AUTH_USER_ID" -v app_user_id="$APP_USER_ID" <<'SQL'
@@ -137,4 +172,4 @@ END
 $device_credential_assert$;
 SQL
 
-echo "PASS: manual owner Auth mapping, guarded SQL provisioning, exact replay, conflict rejection, password sign-in, and authenticated first-device registration."
+echo "PASS: manual owner provisioning, exact replay, conflict rejection, first- and second-device locator/password sign-in, invalid credential/locator rejection, and authenticated first-device registration."
