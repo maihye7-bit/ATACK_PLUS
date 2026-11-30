@@ -53,7 +53,7 @@ void main() {
 
   test('enables foreign keys for every opened database', () async {
     final owner = AtackDatabase(
-      factory: databaseFactoryFfi,
+      dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
     );
     final database = await owner.open();
@@ -78,7 +78,7 @@ void main() {
 
   test('commits successful transactions and rolls back failures', () async {
     final owner = AtackDatabase(
-      factory: databaseFactoryFfi,
+      dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
     );
     final database = await owner.open();
@@ -110,7 +110,7 @@ void main() {
 
   test('concurrent first opens share one connection', () async {
     final owner = AtackDatabase(
-      factory: databaseFactoryFfi,
+      dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
     );
 
@@ -127,7 +127,7 @@ void main() {
 
   test('repeated close is safe', () async {
     final owner = AtackDatabase(
-      factory: databaseFactoryFfi,
+      dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
     );
     await owner.open();
