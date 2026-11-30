@@ -43,10 +43,6 @@ run_manual_sql() {
 echo "Applying the same guarded SQL transaction intended for the Supabase SQL Editor..."
 run_manual_sql
 
-APP_USER_ID="$(psql "$DB_URL" -Atq -v auth_user_id="$AUTH_USER_ID" \
-  -c "SELECT id FROM public.users WHERE auth_user_id = :'auth_user_id'::uuid" 2>/dev/null || true)"
-# psql -c variable interpolation can vary with command parsing; use a quoted
-# session setting and a DO-free SELECT for a deterministic scalar lookup.
 APP_USER_ID="$(psql "$DB_URL" -Atq -v auth_user_id="$AUTH_USER_ID" <<'SQL'
 SELECT id FROM public.users WHERE auth_user_id = :'auth_user_id'::uuid;
 SQL
