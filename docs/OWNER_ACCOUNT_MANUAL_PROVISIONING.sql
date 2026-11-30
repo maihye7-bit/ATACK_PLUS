@@ -152,7 +152,12 @@ BEGIN
               AND u.is_active = TRUE
               AND u.password_hash IS NULL
        )
-       OR NOT public.has_store_permission(v_store_id, 'sync.manage') THEN
+       OR NOT EXISTS (
+            SELECT 1
+              FROM public.role_permissions rp
+              JOIN public.permissions p ON p.id = rp.permission_id
+             WHERE rp.role_id = 'owner' AND p.code = 'sync.manage'
+       ) THEN
         RAISE EXCEPTION 'Post-provisioning owner invariants failed; transaction rolled back';
     END IF;
 
