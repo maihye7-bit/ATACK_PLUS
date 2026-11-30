@@ -11,10 +11,9 @@ import 'package:sqflite_ffi/sqflite_ffi.dart';
 /// owner rather than opening the same file independently.
 class AtackDatabase {
   AtackDatabase({
-    required DatabaseFactory factory,
-    required String databasePath,
-  })  : factory = factory,
-        databasePath = databasePath;
+    required this.dbFactory,
+    required this.databasePath,
+  });
 
   static const int schemaVersion = 1;
   static const String databaseFileName = 'atack_plus.db';
