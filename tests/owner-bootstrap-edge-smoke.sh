@@ -49,6 +49,10 @@ wait_for_function() {
     sleep 2
   done
   echo "FAIL: owner-bootstrap Edge Function did not become ready"
+  if [[ -f /tmp/owner-bootstrap-edge.log ]]; then
+    echo "--- owner-bootstrap Edge Function startup log (last 80 lines) ---"
+    tail -n 80 /tmp/owner-bootstrap-edge.log
+  fi
   exit 1
 }
 
