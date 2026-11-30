@@ -1,9 +1,9 @@
 -- ATACK PLUS: manually provision the first owner after creating the Auth user
 -- in Supabase Dashboard > Authentication > Users > Add user > Create new user.
 --
--- Replace the five values in the set_config statements below with SQL-quoted
--- literals, then run this entire script in ONE SQL Editor execution. The CI
--- smoke test substitutes those same explicit placeholders before running psql.
+-- For Supabase SQL Editor, replace each psql token such as :'store_id' below
+-- with its SQL-quoted literal (for example, 'xxxxxxxx-....') before execution.
+-- Run the entire edited script as ONE SQL Editor batch. CI uses psql -v values.
 --
 -- The store UUID is a non-secret locator. The matching internal Auth email is:
 --   owner-<lowercase-store-uuid>@auth.atack.invalid
@@ -13,13 +13,13 @@
 
 BEGIN;
 
--- In SQL Editor, replace each REPLACE_WITH_* value with the exact value used
--- when creating the Auth user. Do not run the template with placeholders.
-SELECT set_config('atack.manual_owner.store_id', 'REPLACE_WITH_STORE_UUID', true);
-SELECT set_config('atack.manual_owner.auth_user_id', 'REPLACE_WITH_AUTH_USER_UUID', true);
-SELECT set_config('atack.manual_owner.internal_email', 'REPLACE_WITH_INTERNAL_AUTH_EMAIL', true);
-SELECT set_config('atack.manual_owner.store_name', 'REPLACE_WITH_STORE_NAME', true);
-SELECT set_config('atack.manual_owner.full_name', 'REPLACE_WITH_OWNER_FULL_NAME', true);
+-- In SQL Editor, replace the psql tokens with the exact SQL-quoted values
+-- used when creating the Auth user. Do not run the template unchanged.
+SELECT set_config('atack.manual_owner.store_id',  :'store_id', true);
+SELECT set_config('atack.manual_owner.auth_user_id',  :'auth_user_id', true);
+SELECT set_config('atack.manual_owner.internal_email',  :'internal_email', true);
+SELECT set_config('atack.manual_owner.store_name',  :'store_name', true);
+SELECT set_config('atack.manual_owner.full_name',  :'full_name', true);
 
 DO $manual_owner_provision$
 DECLARE
