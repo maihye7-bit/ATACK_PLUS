@@ -224,7 +224,9 @@ Deno.serve(async (req: Request) => {
         },
       );
 
-      if (!rpcError && Array.isArray(rpcData) && rpcData.length === 1) {
+      if (!rpcError && Array.isArray(rpcData) && rpcData.length === 1 &&
+          typeof rpcData[0]?.app_user_id === "string" &&
+          typeof rpcData[0]?.store_id === "string") {
         ownerResult = {
           auth_user_id: authUserId,
           app_user_id: rpcData[0].app_user_id,
@@ -236,7 +238,23 @@ Deno.serve(async (req: Request) => {
           "get_owner_bootstrap_result",
           { p_auth_user_id: authUserId },
         );
-        if (recoveryError || !recoveredResult) return json(503, { error: "bootstrap_retry_required", ...(Deno.env.get("ATACK_TEST_MODE") === "true" ? { diagnostic: recoveryError ? "owner_result_recovery_rpc_error" : "owner_result_not_found" } : {}) });
+        if (recoveryError || !recoveredResult) {
+          if (Deno.env.get("ATACK_TEST_MODE") === "true") {
+            const safeCode = typeof rpcError?.code === "string" && /^[A-Z0-9_]{1,16}$/.test(rpcError.code)
+              ? rpcError.code
+              : undefined;
+            return json(503, {
+              error: "bootstrap_retry_required",
+              diagnostic: recoveryError
+                ? "owner_result_recovery_rpc_error"
+                : rpcError
+                  ? "store_creation_rpc_error"
+                  : "store_creation_response_shape_unexpected",
+              ...(safeCode ? { diagnostic_code: safeCode } : {}),
+            });
+          }
+          return json(503, { error: "bootstrap_retry_required" });
+        }
         ownerResult = recoveredResult as typeof ownerResult;
       }
     }
