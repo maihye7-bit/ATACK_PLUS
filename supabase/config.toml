@@ -26,4 +26,5 @@ enabled = true
 enable_confirmations = false
 
 [functions.owner-bootstrap]
+# Local CI prototype only; handler returns 410 unless both test-only env flags are set.
 verify_jwt = false
