@@ -76,6 +76,45 @@ SELLER_TOKEN="$(jq -er '.access_token' <<<"${SELLER_RESPONSE}")"
 STORE_B_AUTH_ID="$(jq -er '.user.id' <<<"${STORE_B_RESPONSE}")"
 STORE_B_TOKEN="$(jq -er '.access_token' <<<"${STORE_B_RESPONSE}")"
 
+# Exercise the real first-store provisioning RPC with a JWT, rather than
+# silently bypassing it by seeding the owner profile through privileged SQL.
+echo "Verifying authenticated first-store provisioning..."
+BOOTSTRAP_RESPONSE="$(signup_identity first-store-bootstrap)"
+BOOTSTRAP_AUTH_ID="$(jq -er '.user.id' <<<"${BOOTSTRAP_RESPONSE}")"
+BOOTSTRAP_TOKEN="$(jq -er '.access_token' <<<"${BOOTSTRAP_RESPONSE}")"
+BOOTSTRAP_SUFFIX="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+BOOTSTRAP_ARGS="$(jq -nc --arg store "Auth bootstrap smoke ${BOOTSTRAP_SUFFIX}" \
+  --arg name "Auth Bootstrap Owner" --arg username "auth-bootstrap-${BOOTSTRAP_SUFFIX}" \
+  '{p_store_name:$store,p_full_name:$name,p_username:$username}')"
+BOOTSTRAP_RESULT="$(curl --fail-with-body --silent --show-error \
+  -X POST "${API_URL}/rest/v1/rpc/create_store_for_authenticated_user" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${BOOTSTRAP_TOKEN}" \
+  -H "Content-Type: application/json" --data "${BOOTSTRAP_ARGS}")"
+BOOTSTRAP_STORE_ID="$(jq -er '.[0].store_id' <<<"${BOOTSTRAP_RESULT}")"
+BOOTSTRAP_APP_USER_ID="$(jq -er '.[0].app_user_id' <<<"${BOOTSTRAP_RESULT}")"
+psql "$DB_URL" -v ON_ERROR_STOP=1 \
+  -v auth_id="$BOOTSTRAP_AUTH_ID" -v store_id="$BOOTSTRAP_STORE_ID" \
+  -v app_user_id="$BOOTSTRAP_APP_USER_ID" <<'SQL'
+DO $first_store_bootstrap$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users u
+    JOIN public.user_roles ur ON ur.user_id = u.id AND ur.role_id = 'owner'
+    WHERE u.id = :'app_user_id'::uuid
+      AND u.auth_user_id = :'auth_id'::uuid
+      AND u.store_id = :'store_id'::uuid
+      AND u.is_active = TRUE
+  ) THEN
+    RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the linked active owner profile and owner role';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.stores WHERE id = :'store_id'::uuid) THEN
+    RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the store';
+  END IF;
+END
+$first_store_bootstrap$;
+SQL
+echo "PASS: authenticated first-store RPC created the store and linked owner role."
+
 echo "Seeding isolated stores, real Auth-backed role fixtures and inventory..."
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v auth_user_id="$AUTH_USER_ID" -v user_a="$USER_A" \
