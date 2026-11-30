@@ -1,4 +1,5 @@
 name: Supabase Auth integration smoke test
+# Retry owner-bootstrap diagnostic after store-creation failure classification.
 
 on:
   push:
