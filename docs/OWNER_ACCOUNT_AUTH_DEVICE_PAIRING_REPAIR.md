@@ -414,7 +414,7 @@ Implement and test the trusted local owner-provisioning contract before Flutter 
 
 - Current inspected branch head: `a1e92054b6ae7e5245593f0eb4ad83c8d0066643`.
 - The current Auth workflow still starts Supabase with `-x ... edge-runtime ...`; Edge Runtime is excluded.
-- The repository has no tracked Edge Function implementation in the inspected branch. `supabase/config.toml` is present, but the owner bootstrap endpoint is not.
+- The current branch now contains `supabase/functions/owner-bootstrap/index.ts` and a corresponding [functions.owner-bootstrap] verify_jwt = false entry in supabase/config.toml; this is the prototype described in §12.6, not an approved production endpoint.
 - `create_store_for_authenticated_user(TEXT,TEXT,TEXT,TEXT,TEXT)` is `SECURITY DEFINER`, uses `search_path = public, pg_temp`, requires `auth.uid()`, rejects an Auth UID already linked in `public.users`, inserts the store, inserts the owner profile with `password_hash = NULL`, and inserts the initial `owner` role in the same SQL transaction.
 - The Phase 1 ACL explicitly revokes execution from PUBLIC and grants it to `authenticated`. The later security-catalog migration revokes PUBLIC and anon while preserving explicit authenticated/service-role grants.
 - `public.users.auth_user_id` and `public.users.username` are independently UNIQUE. The first-store RPC has no idempotency key or result-replay contract. The `EXISTS` check is not a concurrency lock; the unique Auth UID constraint is the final duplicate guard, and a losing concurrent transaction rolls back its store/profile writes.
@@ -537,3 +537,58 @@ This decision supersedes the public first-owner Edge Function proposal in §§11
 - Keep recovery-code design and implementation separate; no recovery mechanism is implemented by this decision.
 
 **Current status:** product choice approved; manual runbook and login-identifier mapping are not yet implemented or accepted. No hosted changes or Flutter Auth integration have been performed.
+
+
+## 14. Manual owner provisioning — follow-up technical audit — 2026-11-30
+
+This section advances the user-approved Dashboard option without authorizing any hosted action.
+
+### 14.1 Verified constraints
+
+- Supabase password sign-in requires an email/password or phone/password pair; there is no password-only Auth sign-in API. The owner-facing UI can hide the technical identifier, but the client must derive or resolve it before calling Auth.
+- The existing three-argument create_store_for_authenticated_user(p_store_name, p_full_name, p_username) requires a real authenticated JWT. It creates the store, linked application user and initial owner role transactionally. Creating an Auth user in the Dashboard alone does not create these ATACK PLUS rows.
+- The existing owner profile requires a unique non-null username, although the owner must not be asked to invent one. The provisioning process must generate it internally.
+- The current local CI smoke already demonstrates that the local Supabase Auth version accepts an email-shaped identifier under auth.atack.invalid, explicitly confirmed by the Admin API, and permits password sign-in. This is local Admin API evidence only; it does not prove hosted Dashboard behavior or the user's hosted Auth configuration.
+- Hosted Supabase email confirmation is enabled by default for new projects, and an unconfirmed email identity cannot sign in. The selected manual path must ensure the Dashboard-created identity is confirmed without sending an invitation or requiring the owner to receive email. Do not change hosted confirmation settings merely to make the flow work.
+- The current branch still contains the public owner-bootstrap prototype and verify_jwt = false local function configuration. The user's manual-creation decision does not disable a previously deployed hosted function. No hosted deployment state has been checked.
+
+### 14.2 Recommended locator-to-Auth mapping — candidate for disposable testing
+
+To avoid a public account-lookup endpoint and prevent account enumeration, test this deterministic mapping:
+
+- Generate a random UUIDv4 as the store's non-secret locator before creating the Auth identity.
+- Internal Auth email candidate: owner-<lowercase-store-uuid>@auth.atack.invalid.
+- Versioned QR payload contains only the store UUID (plus a format version/checksum if needed). It contains no Auth password, recovery code, session, device token or administrative secret.
+- The Flutter client derives the internal email from the scanned/typed store UUID and calls the normal Supabase password sign-in API. It never displays or asks the owner to type the internal email.
+- The UUID is only a locator. Knowing it must not grant a session, read access or device registration; the password and normal RLS/JWT checks remain mandatory.
+
+This candidate removes the need for a public lookup function. It is not accepted until the exact email format is tested against the current local Auth stack and its hosted compatibility is separately verified. The reserved .invalid domain must not be assumed to work on every hosted configuration solely because local CI accepts it.
+
+### 14.3 Proposed administrator runbook — not yet executable against hosted data
+
+1. Generate and record a new random store UUIDv4. Treat it as a locator, not a password or credential.
+2. Derive the internal Auth email using the exact format in §14.2.
+3. In Supabase Dashboard > Authentication > Users, create a new user (not an invitation) with that internal email and an owner-selected strong initial password. Confirm that the user is marked as email-confirmed and that no email delivery is required. If the Dashboard cannot create and confirm such an identity without an invitation, stop; do not change hosted Auth settings or substitute a public bootstrap endpoint.
+4. Record the resulting Auth UID. A separate, reviewed SQL Editor transaction must then create the store row using the preselected UUID, the linked public.users owner profile, an internally generated unique username, and the initial owner role. The transaction must verify the Auth UID/email/confirmation state, verify the owner role and sync.manage permission seed, reject any pre-existing or conflicting store/profile, and be safe to rerun only when the exact intended rows already exist.
+5. The owner signs in using the store UUID/QR plus password. After the Auth session exists, the app verifies the linked active owner profile and registers the first device through register_sync_device; no direct client insert or device-token bypass is allowed.
+
+The SQL Editor transaction is a privileged persistent-database write. It must first be authored and tested on disposable Supabase, and it must not be run against the user's hosted project without a separate explicit approval. Never use a fabricated auth.uid() claim in SQL Editor to impersonate the owner; either use the real authenticated RPC path or a deliberately reviewed admin-only transaction.
+
+### 14.4 Required disposable tests before Flutter integration
+
+- Create an internal identity with the proposed UUID-derived email, confirm it without email delivery, and sign in with password.
+- Confirm a wrong password and a wrong/unknown locator produce no session and no profile/data access.
+- Run the manual provisioning transaction and assert exactly one store, one linked active owner profile, one owner role, and sync.manage.
+- Rerun the exact completed operation and assert no duplicate rows; alter one input and assert fail-closed behavior.
+- Verify seller profile creation cannot create another owner and the owner role cannot be delegated.
+- Register the first device using the real owner JWT; verify the token is returned once, only its hash is stored, and the same owner can authenticate on a second device using the same locator/password.
+- Verify the QR/store locator alone cannot call protected RPCs or register a device.
+- Keep all tests on disposable local Supabase. Do not run this procedure on hosted data as part of CI.
+
+### 14.5 Prototype containment and current status
+
+- owner-bootstrap remains a tested prototype artifact but is superseded by the user's manual first-owner decision. It must not be deployed or exposed. Before any future function deployment, make the source fail closed and remove/disable its public route through a separately reviewed code change; a source change does not disable a function already deployed to hosted Supabase.
+- The local CI's successful prototype tests do not validate the manual Dashboard flow, the proposed UUID-derived mapping, the manual SQL transaction, or hosted Auth behavior.
+- No SQL was executed on a persistent database. No hosted Auth setting was changed. No Edge Function was deployed or disabled remotely. No Flutter Auth integration was started.
+
+**Status:** the manual approach is selected. The UUID-derived internal identifier and admin SQL provisioning transaction are recommended candidates awaiting disposable implementation tests, not yet accepted or deployed.
