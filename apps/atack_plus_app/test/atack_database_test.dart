@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,11 @@ void main() {
     final rows = await reopened.query('sample');
     expect(rows, hasLength(1));
     expect(rows.single['value'], 12345);
+    final journalMode = await reopened.rawQuery('PRAGMA journal_mode');
+    expect(
+      journalMode.single.values.single.toString().toLowerCase(),
+      'wal',
+    );
 
     await owner.close();
   });
@@ -124,6 +130,103 @@ void main() {
     final rows = await database.query('ledger_probe');
     expect(rows, hasLength(1));
     expect(rows.single['amount'], 50000);
+    await owner.close();
+  });
+
+  test('serializes concurrent write transactions on the owned connection',
+      () async {
+    final owner = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    final database = await owner.open();
+    await database.execute(
+      'CREATE TABLE transaction_order (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
+    );
+
+    final firstEntered = Completer<void>();
+    final releaseFirst = Completer<void>();
+    var secondEntered = false;
+
+    final first = owner.transaction<void>((transaction) async {
+      firstEntered.complete();
+      await releaseFirst.future;
+      await transaction.insert('transaction_order', <String, Object?>{
+        'value': 'first',
+      });
+    });
+
+    await firstEntered.future;
+    final second = owner.transaction<void>((transaction) async {
+      secondEntered = true;
+      await transaction.insert('transaction_order', <String, Object?>{
+        'value': 'second',
+      });
+    });
+
+    await Future<void>.delayed(Duration.zero);
+    expect(secondEntered, isFalse);
+
+    releaseFirst.complete();
+    await Future.wait(<Future<void>>[first, second]);
+
+    final rows = await database.query(
+      'transaction_order',
+      orderBy: 'id',
+    );
+    expect(rows.map((row) => row['value']).toList(), <String>[
+      'first',
+      'second',
+    ]);
+    await owner.close();
+  });
+
+  test('failed version upgrade preserves the original fixture atomically',
+      () async {
+    final fixture = await databaseFactoryFfi.openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(
+        version: 0,
+        onCreate: (database, version) async {
+          await database.execute(
+            'CREATE TABLE legacy_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
+          );
+          await database.insert('legacy_fixture', <String, Object?>{
+            'value': 'must-survive',
+          });
+        },
+      ),
+    );
+    expect(await fixture.getVersion(), 0);
+    await fixture.close();
+
+    final owner = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    await expectLater(
+      owner.open(),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('No approved SQLite migration exists'),
+        ),
+      ),
+    );
+
+    final unchanged = await databaseFactoryFfi.openDatabase(databasePath);
+    expect(await unchanged.getVersion(), 0);
+    final rows = await unchanged.query('legacy_fixture');
+    expect(rows, hasLength(1));
+    expect(rows.single['value'], 'must-survive');
+    expect(
+      await unchanged.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='atack_runtime_metadata'",
+      ),
+      isEmpty,
+    );
+    await unchanged.close();
     await owner.close();
   });
 
