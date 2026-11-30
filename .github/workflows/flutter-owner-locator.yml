@@ -23,12 +23,9 @@ jobs:
       - name: Install Flutter dependencies
         working-directory: apps/atack_plus_app
         run: flutter pub get
-      - name: Temporarily format and print locator contract files
+      - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
-        run: |
-          dart format lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
-          cat lib/src/owner_store_locator.dart
-          cat test/owner_store_locator_test.dart
+        run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze
