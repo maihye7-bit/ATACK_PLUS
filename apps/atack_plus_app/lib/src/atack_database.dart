@@ -13,15 +13,15 @@ class AtackDatabase {
   AtackDatabase({
     required DatabaseFactory factory,
     required String databasePath,
-  })  : _factory = factory,
-        _databasePath = databasePath;
+  })  : factory = factory,
+        databasePath = databasePath;
 
   static const int schemaVersion = 1;
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
-  final DatabaseFactory _factory;
-  final String _databasePath;
+  final DatabaseFactory factory;
+  final String databasePath;
   Database? _database;
   Future<Database>? _opening;
 
@@ -51,8 +51,6 @@ class AtackDatabase {
     return owner;
   }
 
-  String get databasePath => _databasePath;
-
   bool get isOpen => _database != null;
 
   /// Returns the one owned connection. Concurrent first calls share a single
@@ -76,8 +74,8 @@ class AtackDatabase {
   }
 
   Future<Database> _openInternal() {
-    return _factory.openDatabase(
-      _databasePath,
+    return factory.openDatabase(
+      databasePath,
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onConfigure: (database) async {
