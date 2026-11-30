@@ -255,6 +255,15 @@ Deno.serve(async (req: Request) => {
                   ? "store_creation_rpc_error"
                   : "store_creation_response_shape_unexpected",
               ...(safeCode ? { diagnostic_code: safeCode } : {}),
+              // Test-only PostgREST diagnostics. These fields never expose tokens,
+              // passwords, service-role credentials, or raw request identifiers.
+              ...(rpcError && Deno.env.get("ATACK_TEST_MODE") === "true"
+                ? {
+                    diagnostic_message: String(rpcError.message ?? "").slice(0, 400),
+                    diagnostic_details: String(rpcError.details ?? "").slice(0, 400),
+                    diagnostic_hint: String(rpcError.hint ?? "").slice(0, 400),
+                  }
+                : {}),
             });
           }
           return json(503, { error: "bootstrap_retry_required" });
