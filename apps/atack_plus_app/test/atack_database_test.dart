@@ -215,14 +215,17 @@ void main() {
       ),
     );
 
-    final unchanged = await databaseFactoryFfi.openDatabase(databasePath);
+    final unchanged = await databaseFactoryFfi.openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(version: 2),
+    );
     expect(await unchanged.getVersion(), 2);
     final rows = await unchanged.query('legacy_fixture');
     expect(rows, hasLength(1));
     expect(rows.single['value'], 'must-survive');
     expect(
       await unchanged.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='atack_runtime_metadata'",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='_atack_runtime_metadata'",
       ),
       isEmpty,
     );
