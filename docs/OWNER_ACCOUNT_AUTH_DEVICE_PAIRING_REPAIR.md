@@ -512,3 +512,28 @@ Remaining acceptance checks after the first green run:
 - Verify the eight-per-hour limiter under concurrent requests and confirm the gateway-provided client-IP header behavior in the intended hosted deployment.
 - Review whether public first-owner onboarding needs an additional owner-controlled enrollment gate before production exposure; IP throttling alone is not equivalent to proof of business ownership.
 - Verify retry behavior and session issuance against the exact hosted Supabase Auth configuration in a separately approved staging acceptance step. No hosted deployment is authorized by this document.
+
+## 13. User-approved first-owner creation decision — 2026-11-30
+
+The user selected **Option 2: create the first owner account manually through the Supabase Dashboard**, rather than exposing a public first-owner enrollment endpoint.
+
+This decision supersedes the public first-owner Edge Function proposal in §§11–12 as the selected product path. The owner-bootstrap Edge Function and its idempotency ledger remain repository artifacts from the tested prototype, but they are **not approved for deployment or public use**. A successful local CI run is not authorization to deploy them.
+
+### Required manual provisioning contract (to be specified and tested before use)
+
+1. An authorized project administrator creates the initial Supabase Auth identity manually in the Dashboard. No service-role key is placed in Flutter, source control, or user-facing configuration.
+2. The Auth identity must be linked to exactly one ATACK PLUS store and one active application owner profile, with the initial `owner` role assigned only through the approved first-store provisioning path. The exact safe Dashboard/manual procedure, including how the owner can subsequently sign in without entering an email/phone and how the internal Auth identifier is resolved by the app, is **not yet finalized**.
+3. The first device is registered only after the owner has a valid Auth session and owner profile, through the existing authenticated `register_sync_device` RPC. The QR/store locator is not an authentication factor.
+4. The public `owner-bootstrap` endpoint must not be deployed or exposed. Before any future deployment of this repository's Supabase functions, the prototype must be explicitly disabled or removed through a separately reviewed code change; merely choosing manual provisioning does not automatically disable an already deployed function.
+5. No hosted Auth settings, persistent database, or deployed function are changed by this decision. Any manual creation against the user's hosted project is a separate operation and requires the user's explicit instruction at the time.
+
+### Open work before Flutter Auth integration
+
+- Define a safe, repeatable administrator runbook for creating the Auth identity, store, owner profile and owner role without exposing privileged credentials.
+- Resolve the no-email/no-phone daily login requirement: establish how a paired device maps its non-secret store/account locator to the correct internal Auth identity before password sign-in. The locator must not itself grant access.
+- Decide how the internal Auth identifier is generated and recorded during manual setup, without making the owner type it during normal login.
+- Add disposable-environment integration tests for the manual provisioning path, owner uniqueness, owner-role assignment, authenticated first-device registration and subsequent-device login.
+- Explicitly disable the unused public bootstrap prototype in source before any deployment; do not silently leave a privileged public endpoint available.
+- Keep recovery-code design and implementation separate; no recovery mechanism is implemented by this decision.
+
+**Current status:** product choice approved; manual runbook and login-identifier mapping are not yet implemented or accepted. No hosted changes or Flutter Auth integration have been performed.
