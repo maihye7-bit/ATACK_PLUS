@@ -220,3 +220,27 @@ The repository directory listing shows `supabase/` currently contains only `conf
 | 2026-11-30 | Enumerated `supabase/` on the branch | Only `config.toml` is present; no tracked Edge Functions or migrations directory found |
 
 **Updated audit status: PARTIAL — account provisioning and device lifecycle contracts are now mapped at source level.** The remaining readiness work is to inspect the effective Auth provisioning/recovery options and the exact owner `sync.manage` grant path, then settle the bootstrap sequence without hosted changes.
+
+
+## 10. Owner permission and first-device registration path — 2026-11-30
+
+A targeted review of the Phase 1 role seed confirms that the `owner` role is assigned all permission rows inserted into `role_permissions`. The permission catalog includes `sync.manage`; the `cashier` seed is restricted to the listed seller permissions and does not receive `sync.manage`.
+
+Combined with the inspected D3.2 RPC, the intended first-device sequence at the database-contract level is:
+
+1. Create/authenticate the initial owner Auth identity through a trusted, still-to-be-designed bootstrap path.
+2. Call `create_store_for_authenticated_user` with store name, full name and an internally generated unique username; this RPC creates the first store/profile and grants the initial `owner` role.
+3. After that transaction succeeds and the owner has an authenticated session, call `register_sync_device(p_target_user_id, p_device_name, p_device_type)` with the new owner application-user UUID and the actual platform type.
+4. Store the returned raw device token once in platform-protected storage. The database stores only its SHA-256 hash.
+5. For a later device, authenticate the owner first, then register the new device using the same owner application-user UUID. The QR/store code is used only to resolve which account/store to authenticate against; it does not bypass the Auth session or `sync.manage` check.
+
+**Remaining bootstrap concern:** the first owner Auth identity must be created before `create_store_for_authenticated_user` can run, but the repository currently has no tracked Supabase Edge Function or other in-repository Auth Admin provisioning endpoint. The client must not attempt to use the service-role key. A safe bootstrap mechanism therefore remains the main architecture decision to settle.
+
+**Important qualification:** the owner permission seed is verified in the checked-in schema source. The exact permissions present in any already-hosted database still require read-only runtime verification before relying on them in deployment.
+
+### Work log update
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-11-30 | Inspected Phase 1 owner/cashier permission seed | Source grants the owner all catalogued permissions including `sync.manage`; cashier receives a restricted subset |
+| 2026-11-30 | Mapped first-store and first-device sequence | First Auth identity → first-store RPC → owner profile/role → authenticated device registration; Auth identity bootstrap remains unresolved |
