@@ -83,6 +83,7 @@ jobs:
           apply_sql docs/ATACK_PLUS_PHASE3_SECURITY_CATALOG_HARDENING.sql
           apply_sql docs/ATACK_PLUS_PHASE3_RBAC_READ_HARDENING.sql
           apply_sql docs/ATACK_PLUS_PHASE3_OWNER_SELLER_ROLE_CONSOLIDATION.sql
+          apply_sql docs/OWNER_ACCOUNT_STORE_PROVISIONING.sql
           # Stage 6 runs after final owner/seller permission consolidation.
           apply_sql docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql
           # Stage 7: real-JWT owner/seller price policy and security hardening.
