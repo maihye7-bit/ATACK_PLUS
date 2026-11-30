@@ -67,10 +67,7 @@ void main() {
     ''');
 
     await expectLater(
-      database.insert(
-        'child',
-        <String, Object?>{'parent_id': 999},
-      ),
+      database.insert('child', <String, Object?>{'parent_id': 999}),
       throwsA(isA<DatabaseException>()),
     );
 
@@ -90,18 +87,16 @@ void main() {
     );
 
     await owner.transaction((transaction) async {
-      await transaction.insert(
-        'ledger_probe',
-        <String, Object?>{'amount': 50000},
-      );
+      await transaction.insert('ledger_probe', <String, Object?>{
+        'amount': 50000,
+      });
     });
 
     await expectLater(
       owner.transaction<void>((transaction) async {
-        await transaction.insert(
-          'ledger_probe',
-          <String, Object?>{'amount': 70000},
-        );
+        await transaction.insert('ledger_probe', <String, Object?>{
+          'amount': 70000,
+        });
         throw StateError('injected failure');
       }),
       throwsA(isA<StateError>()),
