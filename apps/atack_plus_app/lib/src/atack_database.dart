@@ -10,10 +10,7 @@ import 'package:sqflite_ffi/sqflite_ffi.dart';
 /// application shutdown. Repositories must receive [database] from this
 /// owner rather than opening the same file independently.
 class AtackDatabase {
-  AtackDatabase({
-    required this.dbFactory,
-    required this.databasePath,
-  });
+  AtackDatabase({required this.dbFactory, required this.databasePath});
 
   static const int schemaVersion = 1;
   static const String databaseFileName = 'atack_plus.db';
