@@ -244,3 +244,48 @@ Combined with the inspected D3.2 RPC, the intended first-device sequence at the 
 |---|---|---|
 | 2026-11-30 | Inspected Phase 1 owner/cashier permission seed | Source grants the owner all catalogued permissions including `sync.manage`; cashier receives a restricted subset |
 | 2026-11-30 | Mapped first-store and first-device sequence | First Auth identity → first-store RPC → owner profile/role → authenticated device registration; Auth identity bootstrap remains unresolved |
+
+
+## 11. Supabase Auth API and Free-plan feasibility review — 2026-11-30
+
+Official Supabase documentation reviewed:
+
+- Password sign-in accepts an email + password or phone + password; there is no password-only Auth sign-in input.
+- `auth.admin.createUser()` and `auth.admin.updateUserById()` are server-only operations. Supabase explicitly warns never to expose the secret/service-role key in a browser/client.
+- The Admin API supports creating a user with `email_confirm: true` and changing a user's password by Auth user UUID. These capabilities make a no-email-contact workflow technically possible, provided the internal Auth identity and trusted server boundary are designed correctly.
+- Hosted projects default to requiring email confirmation unless configured otherwise; local config with confirmations disabled does not prove hosted behavior.
+- Supabase currently lists 500,000 Edge Function invocations in the Free plan quota. The Free plan has no overage charge for this line item; this is a quota, not a promise of unlimited or permanent free usage. The Free project may also pause after one week of inactivity. Current pricing/limits must be rechecked at deployment time.
+
+Official references:
+- Password sign-in: https://supabase.com/docs/reference/javascript/auth-signinwithpassword
+- Admin create user: https://supabase.com/docs/reference/javascript/auth-admin-createuser
+- Admin update user: https://supabase.com/docs/reference/javascript/auth-admin-updateuserbyid
+- Password guide and hosted email-confirmation behavior: https://supabase.com/docs/guides/auth/passwords
+- Edge Function invocation quota: https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations
+- Supabase billing / Free quotas: https://supabase.com/docs/guides/platform/billing-on-supabase
+
+### Architecture recommendation for the implementation contract
+
+**Recommended candidate, not yet deployed or runtime-validated:**
+
+1. Generate an opaque, non-secret owner account locator during first-store setup. The QR/store code carries only a versioned locator (and, if needed, a checksum); it contains no password, recovery code, Auth secret, or device token.
+2. Use a generated, non-contact internal email-shaped Auth identifier derived from a high-entropy account identifier. The owner never sees or enters it. The exact domain/format and Supabase acceptance must be verified in disposable Auth tests before adoption; do not assume arbitrary fake email domains are accepted.
+3. A small Supabase Edge Function performs only privileged initial Auth user creation with `admin.createUser`, server-side secret storage, strict input validation, idempotency and abuse/rate controls. Set email confirmation explicitly through the Admin API rather than changing hosted Auth settings. The function must not create an owner profile or grant roles on arbitrary client claims.
+4. Flutter signs in through the normal password Auth API using the internal identifier resolved from the QR/store locator. It then calls the existing authenticated first-store RPC to create the store/profile and initial owner role. The exact sequencing and cleanup behavior for partial failure must be covered by integration tests.
+5. Additional devices scan the QR/store locator, resolve the same internal identifier, sign in with the owner password, then register through the existing `register_sync_device` RPC. The QR alone is never authentication.
+6. Recovery uses a high-entropy one-time recovery code. A trusted Edge Function validates/reserves the code using a database transaction/RPC, calls `auth.admin.updateUserById` to set the new password, and finalizes consumption/rotation. It must prevent concurrent replay, rate-limit attempts, store only a verifier/hash, and never return or log the code after issuance.
+7. Do not put the service-role/secret key in Flutter. Keep the server function small and inside the existing Supabase platform; no separate paid server is proposed. Stay within Free quotas and do not enable paid overages or upgrade the plan without explicit approval.
+
+### Required proof before this candidate becomes the final contract
+
+- Verify the synthetic internal email format is accepted by the current Supabase Auth version and does not trigger email delivery.
+- Verify Admin-created confirmed users can sign in with password when hosted email confirmation is enabled, without changing hosted settings.
+- Verify Edge Function secret availability and current project plan/quotas from the user's actual Supabase project; these account-specific facts are not accessible from the repository.
+- Verify first-store RPC grants and the exact `p_store_name`, `p_full_name`, `p_username` signature in the target migration set.
+- Test idempotency and rollback/cleanup if Auth user creation succeeds but store/profile bootstrap fails.
+- Test recovery-code reservation, concurrent submissions, Auth password update failure, finalization retry and one-time rotation.
+- Verify the user's existing Free project is active and that usage stays within quotas. No deployment or hosted setting change has been made.
+
+### Updated status
+
+The architecture now has a technically plausible low-cost candidate using the existing Supabase platform, but it is **not yet approved as a final implementation contract** and has not been tested against the hosted project. The unresolved hosted-plan/configuration checks and disposable Auth integration tests remain open. No code, SQL migration, Edge Function, hosted Auth setting, or persistent database has been changed by this review.
