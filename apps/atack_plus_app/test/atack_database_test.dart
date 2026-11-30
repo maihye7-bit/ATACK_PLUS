@@ -133,8 +133,9 @@ void main() {
     await owner.close();
   });
 
-  test('serializes concurrent write transactions on the owned connection',
-      () async {
+  test(
+    'serializes concurrent write transactions on the owned connection',
+    () async {
     final owner = AtackDatabase(
       dbFactory: databaseFactoryFfi,
       databasePath: databasePath,
@@ -181,8 +182,9 @@ void main() {
     await owner.close();
   });
 
-  test('failed version upgrade preserves the original fixture atomically',
-      () async {
+  test(
+    'failed version upgrade preserves the original fixture atomically',
+    () async {
     final fixture = await databaseFactoryFfi.openDatabase(
       databasePath,
       options: OpenDatabaseOptions(
