@@ -32,7 +32,7 @@ void main() {
 
   test('rejects malformed device tokens before persistence', () async {
     final storage = OwnerDeviceSecureStorage();
-    const invalid = OwnerDeviceCredential(
+    final invalid = OwnerDeviceCredential(
       storeId: credential.storeId,
       deviceId: credential.deviceId,
       deviceToken: 'not-a-token',
@@ -47,10 +47,7 @@ void main() {
       'owner_device_pairing_v1': 'not-json',
     });
 
-    expect(
-      () => OwnerDeviceSecureStorage().read(),
-      throwsFormatException,
-    );
+    expect(() => OwnerDeviceSecureStorage().read(), throwsFormatException);
   });
 
   test('clears only the ATACK PLUS device credential entry', () async {
