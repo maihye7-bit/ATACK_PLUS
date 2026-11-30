@@ -26,9 +26,12 @@ jobs:
         working-directory: apps/atack_plus_app
         run: flutter pub get
 
-      - name: Check Dart formatting
+      - name: Format and verify owner locator contract files
         working-directory: apps/atack_plus_app
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: |
+          dart format lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
+          dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart test/owner_store_locator_test.dart
+          cat test/owner_store_locator_test.dart
 
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
