@@ -735,3 +735,56 @@ The Flutter workflow now checks formatting, analysis and unit tests, and has sep
 **Not yet verified:** actual camera permission prompts and QR decoding on a physical Android device; Windows camera enumeration/preview/QR decoding on the user's PC; real Android Keystore and Windows DPAPI write/read across app restarts. Unit tests use the plugin's in-memory test implementation and do not prove native storage behavior.
 
 **Not implemented:** login UI wiring, Supabase Auth, first/next-device registration, session persistence, or recovery. No hosted database/Auth/function changes were made.
+
+## 11. Consolidated source audit — first owner, Auth, sellers, devices and recovery (2026-12-01)
+
+**Audit outcome:** the manual Supabase Dashboard path is the selected candidate for creating the first owner. This is a source-level decision only. No hosted Auth user, SQL batch, setting, function, or database was changed. Implementation remains NOT STARTED.
+
+### 11.1 Manual first-owner path — selected candidate
+
+The current files `OWNER_ACCOUNT_MANUAL_PROVISIONING_RUNBOOK.md`, `OWNER_ACCOUNT_MANUAL_PROVISIONING.sql`, and `tests/owner-manual-provisioning-smoke.sh` describe one coherent sequence:
+
+1. Generate a fresh lowercase UUIDv4 store locator.
+2. Derive `owner-<store-uuid>@auth.atack.invalid`.
+3. Create a new confirmed Auth user in Dashboard (not an invitation) with a strong password.
+4. Record the Auth UID, then run the complete reviewed SQL transaction with the five matching values.
+5. The SQL checks the UUIDv4 format, exact email-to-locator mapping, Auth identity existence and confirmation, active owner role and `sync.manage`; it creates store/profile/owner role in one transaction. Exact replay is a no-op; partial/conflicting state fails closed.
+6. Authenticate with the derived internal email and password; only then register the first device through authenticated `register_sync_device`.
+
+The disposable regression script exercises the equivalent Auth Admin API operation, SQL transaction, exact replay, conflict rejection, password sign-in from a second-device simulation, wrong-password/unknown-locator rejection, anonymous device-registration denial, and authenticated first-device registration. **It does not exercise the Supabase Dashboard UI.** Therefore the hosted Dashboard's acceptance of `.invalid`, ability to create a confirmed user without invitation, and actual `email_confirmed_at` result remain unverified. The runbook's stop conditions remain mandatory. Do not proceed to hosted SQL until those checks are confirmed and the persistent-write approval is given.
+
+### 11.2 Automated bootstrap is not the selected production path
+
+The alternate `supabase/functions/owner-bootstrap/index.ts` is explicitly guarded: it returns HTTP 410 unless both `ATACK_TEST_MODE=true` and `ATACK_ENABLE_OWNER_BOOTSTRAP_PROTOTYPE=true`. Its configuration sets `verify_jwt=false`, so those test-only gates are security-critical. The function uses the service-role key server-side, an idempotency ledger, a keyed IP fingerprint and rate limiting, and returns a password-authenticated session. The ledger functions are granted to `service_role`, not `anon` or `authenticated`.
+
+This alternate design uses a different identifier contract from the manual path: the Edge Function hashes a UUID idempotency key to a 64-hex suffix for the internal email, while the manual path uses the UUIDv4 locator directly as the email suffix. The bootstrap ledger enforces the 64-hex format. These are distinct contracts and must not be mixed. The Edge Function is retained for disposable CI only; do not deploy, enable, or expose it as part of the manual setup.
+
+### 11.3 Flutter source correction and current state
+
+The earlier §3.1 inventory is superseded where it stated that secure-storage and QR dependencies were absent. Current `pubspec.yaml` includes `flutter_secure_storage`, `flutter_zxing`, and `camera_desktop`; helper code exists for parsing/encoding a versioned UUIDv4 store locator and storing a validated device credential. Unit tests cover locator parsing and mocked secure-storage read/write behavior.
+
+However, `supabase_flutter` is absent; `main.dart` still presents phone + password and its submit handler only displays a pending-auth message. There is no integrated Supabase Auth client, password sign-in, actual QR-to-login flow, device-registration call, or recovery UI. Mock storage tests do not prove Android Keystore or Windows native persistence. The Flutter app's successful initial emulator launch proves only build/install/startup, not authentication or data access.
+
+### 11.4 Device registration contract
+
+The current `PHASE3_REPAIR_006_DEVICE_CREDENTIAL_BINDING.sql` defines `register_sync_device(UUID,TEXT,TEXT)`. It requires a Supabase-authenticated caller with `sync.manage`, verifies that the target application user is active and in the caller's store, limits device type to PHONE/TABLET/DESKTOP, writes an audit record, stores only the SHA-256 token hash, and returns the raw token once. Rotation requires `sync.manage`; revocation is audited and irreversible. The Stage 4 migration makes device/user/store references explicit and states that `is_online` is telemetry, not authorization.
+
+Consequently, the first device must be registered only after the owner Auth identity and owner profile exist and the owner has a valid session. A QR locator alone cannot register a device. The app must persist the raw device token only through platform-protected storage and must never log it.
+
+### 11.5 Seller creation remains a separate missing server-side step
+
+The existing `create_store_user_profile` RPC accepts an already-existing `auth.users` identity and then creates the application profile/role. It does not create a Supabase Auth identity or set a password. Therefore it cannot, by itself, implement the agreed owner workflow of creating a seller using only name and phone number. A trusted server-side Auth-user creation flow and a safe first-password/credential-delivery contract are still required; do not expose service-role credentials in Flutter and do not add paid SMS/OTP. The role-management SQL prevents a seller from granting the owner role; the technical role key `cashier` currently represents the seller role in the database.
+
+### 11.6 Recovery and hosted configuration
+
+Recovery-code issuance, verification, one-time consumption, rotation, and privileged Auth password reset are not implemented. The repository contains no completed recovery path. Local `supabase/config.toml` has email confirmations disabled, but this is not evidence of hosted project settings. Hosted provider/confirmation/password settings and the behavior of the Dashboard remain unverified.
+
+### 11.7 Readiness decision and remaining sequence
+
+- **Selected:** manual Dashboard creation for the first owner, followed by the guarded SQL transaction.
+- **Not selected for production:** the test-only automated `owner-bootstrap` prototype.
+- **Verified in source/tests:** manual SQL invariants and replay behavior; owner device-registration authorization contract; locator validation and secure-storage helper tests.
+- **Not verified:** hosted Dashboard behavior, hosted Auth settings, hosted SQL execution, real QR scan, native secure-storage behavior on Android/Windows, actual Flutter Auth integration, seller Auth identity provisioning, and recovery.
+- **Not performed:** no hosted account creation, no hosted SQL execution, no Auth-setting change, no function deployment, no persistent database mutation.
+
+The next implementation package must remain one integrated boundary: (1) verify the hosted Dashboard preconditions read-only; (2) settle the seller Auth provisioning path; (3) design and test recovery without SMS; (4) wire Auth, owner login, QR pairing and device registration; (5) verify native secure storage on Android and Windows; and (6) run disposable-Supabase integration tests plus existing owner/seller and device regressions. Only after that package is reviewed should any hosted SQL or Auth changes be separately authorized.
