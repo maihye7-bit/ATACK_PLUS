@@ -563,3 +563,155 @@ Stage 7 gate is verified; staging and client acceptance remain separate Stage 8 
 - Preserve all approved business decisions, authorization boundaries, and the prohibition on generic financial/inventory conflict overwrites.
 
 **Next action:** perform the Flutter readiness audit described in 18.1.2 against the current `repair/verified-fixes` branch, then report the findings and one integrated Flutter implementation plan before changing application code.
+
+
+## 19. Flutter/WSL environment verification and Android build diagnosis — 2026-12-01
+
+This section records the Flutter/WSL validation performed after the approved
+Flutter-first execution sequence. It is an environment and readiness record;
+it does not mark Flutter implementation, Android acceptance, or Stage 8 as
+complete.
+
+### 19.1 Repository and toolchain baseline
+
+- Working branch: `repair/verified-fixes`, tracking
+  `origin/repair/verified-fixes`.
+- Application directory:
+  `apps/atack_plus_app`.
+- Flutter SDK used in WSL: Flutter 3.50.1 stable, Dart 3.14.0.
+- Android SDK root: `/home/maihye/Android/Sdk`; Android SDK Platform 36
+  and Build Tools 36.0.0 were already installed. Java is OpenJDK 17.
+- The WSL Flutter environment initially reported missing Linux native build
+  tools (clang++, CMake, Ninja and pkg-config). The first `flutter test`
+  attempt stopped in the `flutter_zxing 4.0.0` native-asset hook because no
+  Linux host compiler was configured. After the host build-tool prerequisite
+  was addressed, the test command completed successfully.
+- `flutter pub get --enforce-lockfile` completed successfully. Seven newer
+  package versions were reported as incompatible with current dependency
+  constraints; no dependency upgrade was approved.
+- `flutter analyze` completed with **No issues found**.
+- A Dart formatter dry-run,
+  `dart format --output=none --set-exit-if-changed lib test`, reported
+  formatting differences in eight files:
+  `lib/main.dart`, `lib/src/fixed4.dart`,
+  `lib/src/fixed_decimal.dart`, `test/atack_database_test.dart`,
+  `test/fixed4_test.dart`,
+  `test/fixed_decimal_sqlite_codec_test.dart`,
+  `test/fixed_decimal_test.dart`, and `test/widget_test.dart`.
+  This was a dry-run and did not format or modify those files. Formatting
+  changes remain unapproved and should be reviewed separately.
+- `flutter test` subsequently completed with **55 tests passed**.
+  The output included the expected rejection message from the test that
+  opens a version-2 SQLite fixture with a version-1 database implementation:
+  `SQLite downgrade is not supported: 2 to 1`. The test passed. Its current
+  name says “failed version upgrade preserves the original fixture
+  atomically”, although the observed scenario is a downgrade rejection;
+  correct the test name when a bounded test-maintenance change is approved.
+- These are WSL/Linux-host test results. They do not prove execution on a
+  physical Android device, Windows desktop, or a populated offline-sync
+  workflow.
+
+### 19.2 First Android debug APK attempt — blocked by WSL out-of-memory kill
+
+Command:
+`flutter build apk --debug`
+
+Observed progress:
+- Flutter prepared Android profile/release artifacts for arm, arm64 and x64.
+- Android NDK 28.2 (r28c) was downloaded and unpacked.
+- Android SDK Platform 35 revision 2 was installed and its license accepted.
+- Gradle then failed with `Gradle build daemon disappeared unexpectedly`.
+  The attempt ran for approximately 659.8 seconds and ended with exit code 1.
+- The Gradle daemon log showed JVM arguments
+  `-Xmx8G`, `-XX:MaxMetaspaceSize=4G`, and
+  `-XX:ReservedCodeCacheSize=512m`.
+
+The subsequent Linux kernel log establishes the cause:
+`DartWorker invoked oom-killer`, followed by
+`Out of memory: Killed process ... (java)`. This is direct evidence that
+the Java/Gradle process was killed by the Linux OOM killer; it is not evidence
+of a Dart source, Android manifest, or application compilation error.
+
+Resource observations made after the failed build:
+- `free -h`: total memory 1.7 GiB; available memory 741 MiB at the time
+  of inspection.
+- Swap: 1.0 GiB total, 661 MiB used.
+- `/sys/fs/cgroup/memory.max` returned `max`; this does not negate the
+  observed global OOM kill.
+- Root filesystem: 946 GiB available; Windows C: volume: 75 GiB available.
+  Disk capacity was not the limiting factor indicated by the evidence.
+- `GRADLE_OPTS` was empty.
+- No `~/.gradle/gradle.properties` override was found by the inspected
+  command. The app's `android/gradle.properties` contains the 8 GiB heap
+  and 4 GiB metaspace settings.
+- No `.wslconfig` file was found at
+  `/mnt/c/Users/Win10LTSC/.wslconfig` during the check. This check only
+  establishes absence at that tested path.
+
+### 19.3 Proposed resource-limited Gradle retry — not yet applied/verified
+
+A proposed local-only adjustment was given to the user:
+- Back up `apps/atack_plus_app/android/gradle.properties` as
+  `gradle.properties.backup`.
+- Reduce Gradle JVM settings from `-Xmx8G` and `MaxMetaspaceSize=4G`
+  to `-Xmx768m` and `MaxMetaspaceSize=384m`, and reduce reserved
+  code cache to 128 MiB.
+- Set `org.gradle.workers.max=1`.
+- Retry `flutter build apk --debug`.
+
+**State at the time this record was written:** the user has not yet provided
+output confirming that these proposed changes were applied, and no second
+Android build result is available. Therefore do not describe the resource
+settings as changed, the APK as built, or the Android build gate as passed.
+Before retrying, inspect the current `gradle.properties` and backup state;
+do not overwrite an existing backup without checking it. If the retry still
+fails, inspect current memory/swap pressure and the new Gradle/kernel logs
+before changing more settings.
+
+### 19.4 Working-tree changes and preservation rules
+
+After the first Android build attempt, `git status --short --branch`
+reported:
+- Modified:
+  `apps/atack_plus_app/windows/flutter/generated_plugin_registrant.cc`
+  and `apps/atack_plus_app/windows/flutter/generated_plugins.cmake`.
+- Untracked:
+  a file literally named `-files --others --exclude-standard`.
+
+The two tracked Windows files contain generated plugin-registration changes
+for `camera_desktop`, `file_selector_windows`,
+`flutter_secure_storage_windows`, and FFI plugin `jni`. Their changes
+were inspected but have not been approved for commit or revert. Retain them
+until their intended Windows plugin configuration is audited; do not discard
+them merely because the current build target is Android.
+
+The untracked file was previously inspected as an ASCII text listing of Git
+commit history, likely created by an earlier malformed shell command. The
+user has not authorized its deletion. Do not delete, rename, stage, or commit
+it without explicit approval.
+
+No evidence in the supplied command output establishes that the working tree
+is otherwise clean after the build. Recheck `git status` before any commit.
+
+### 19.5 Current status and next action
+
+| Check | Evidence/status |
+|---|---|
+| `flutter pub get --enforce-lockfile` | PASS |
+| `flutter analyze` | PASS — no issues |
+| Dart formatting check | Reports 8 files needing formatting; dry-run only |
+| `flutter test` | PASS — 55 tests |
+| Android debug APK | BLOCKED — Gradle Java process killed by OOM |
+| Windows plugin-generated files | Modified; review pending |
+| Untracked history-text file | Present; deletion not authorized |
+| Android device install/runtime | NOT RUN |
+| Windows desktop build/runtime | NOT RUN |
+| Flutter business workflows and offline synchronization | NOT RUN |
+
+Next action: confirm the current state of
+`apps/atack_plus_app/android/gradle.properties` and the proposed backup,
+then perform one resource-limited Android debug build attempt. Keep the
+application source, package versions, Windows generated files, and unrelated
+untracked file untouched during this environment diagnosis. A successful
+APK build is only a build milestone; device installation, runtime behavior,
+and end-to-end synchronization acceptance remain separate open checks.
