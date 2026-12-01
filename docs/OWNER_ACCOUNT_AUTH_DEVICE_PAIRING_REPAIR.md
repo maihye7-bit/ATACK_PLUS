@@ -788,3 +788,17 @@ Recovery-code issuance, verification, one-time consumption, rotation, and privil
 - **Not performed:** no hosted account creation, no hosted SQL execution, no Auth-setting change, no function deployment, no persistent database mutation.
 
 The next implementation package must remain one integrated boundary: (1) verify the hosted Dashboard preconditions read-only; (2) settle the seller Auth provisioning path; (3) design and test recovery without SMS; (4) wire Auth, owner login, QR pairing and device registration; (5) verify native secure storage on Android and Windows; and (6) run disposable-Supabase integration tests plus existing owner/seller and device regressions. Only after that package is reviewed should any hosted SQL or Auth changes be separately authorized.
+
+## 12. Seller phone identity and temporary-password decisions — 2026-12-01
+
+The owner has confirmed that a seller's phone number must be **globally unique across ATACK PLUS stores**, not merely unique within one store. The implementation must compare a canonical normalized phone value so formatting differences cannot create duplicate identities. The canonicalization/accepted-input contract must be specified and tested before schema or login changes; do not silently assume that raw display strings are unique.
+
+The owner has also confirmed the agreed credential behavior:
+
+- The owner creates a seller using the seller's name and phone number only; no SMS/OTP is sent.
+- A trusted server-side function generates a strong random temporary password and creates the Supabase Auth identity. The service-role key must never be shipped to Flutter.
+- The temporary password is returned to the owner only at creation time and must not be stored or logged in plaintext.
+- Changing the temporary password is **optional**. A seller may sign in, sell, and synchronize without changing it. No forced-change flag, first-login gate, or sync restriction may be introduced.
+- A later voluntary password-change path may be provided in account settings. Password recovery remains a separate unimplemented contract and must not be improvised.
+
+This is an accepted product requirement, not evidence that seller provisioning or phone-based login has been implemented or tested. No hosted database, Auth configuration, or Edge Function was changed by recording this decision.
