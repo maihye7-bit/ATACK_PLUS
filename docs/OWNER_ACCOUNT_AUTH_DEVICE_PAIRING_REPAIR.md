@@ -802,3 +802,20 @@ The owner has also confirmed the agreed credential behavior:
 - A later voluntary password-change path may be provided in account settings. Password recovery remains a separate unimplemented contract and must not be improvised.
 
 This is an accepted product requirement, not evidence that seller provisioning or phone-based login has been implemented or tested. No hosted database, Auth configuration, or Edge Function was changed by recording this decision.
+
+
+## 13. Canonical phone-number contract — 2026-12-01
+
+The owner approved Algeria (+213) as the default country only when a number is entered in national format. The canonical representation is E.164:
+
+- Algerian national form: exactly 10 digits beginning with 0; remove the leading 0 and prefix +213 (example: 0550 123 456 becomes +213550123456).
+- International form: accept + followed by a valid E.164 digit sequence, or 00 followed by the same international sequence.
+- Ignore common display separators (spaces, parentheses, hyphens, periods).
+- Reject ambiguous national input without the leading 0, extensions, letters, and malformed/out-of-range E.164 values.
+- Enforce uniqueness globally across all stores on the canonical value, not on the display phone string.
+
+A source migration and regression script have been added:
+- `docs/ATACK_PLUS_PHONE_IDENTITY_GLOBAL_UNIQUENESS.sql`
+- `tests/phone-identity-global-uniqueness-regression.sql`
+
+The migration performs a preflight and fails closed if existing non-empty phone values are invalid or if canonical duplicates already exist. It does not silently rewrite invalid numbers, delete accounts, or resolve collisions automatically. The user-facing display value remains in `users.phone`; `users.phone_normalized` is the canonical identity key. The migration and test have **not yet been executed** against a disposable database, so this is source work only. No hosted database was changed.
