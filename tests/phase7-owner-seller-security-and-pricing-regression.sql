@@ -305,6 +305,15 @@ $product_unit_audit$;
 UPDATE public.product_units SET sale_price=100
  WHERE product_id='50000000-0000-4000-8000-000000000001' AND unit_id='pcs';
 
+SELECT set_config('atack.stage7.seller_device_id',
+  device_result->>'device_id',TRUE),
+       set_config('atack.stage7.seller_device_token',
+  device_result->>'device_token',TRUE)
+  FROM (SELECT public.register_sync_device(
+    '99300000-0000-4000-8000-000000000001',
+    'Stage 7 discount seller device','DESKTOP'
+  ) AS device_result) AS registered_device;
+
 SET LOCAL ROLE authenticated;
 DO $owner_configuration$
 DECLARE v_result JSONB; v_denied BOOLEAN:=FALSE;
@@ -376,14 +385,18 @@ END
 $seller_denials$;
 
 DO $seller_at_cap$
-DECLARE v_result JSONB; v_payload JSONB;
+DECLARE
+  v_result JSONB;
+  v_payload JSONB;
+  v_device UUID:=current_setting('atack.stage7.seller_device_id')::UUID;
+  v_device_token TEXT:=current_setting('atack.stage7.seller_device_token');
 BEGIN
   v_payload:=jsonb_build_object('id','80400000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-AT-CAP','paid_amount',90,'payment_method','CASH',
     'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
       'quantity',1,'unit_id','pcs','unit_price',90,'discount_amount',0)));
   v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
-    '60400000-0000-4000-8000-000000000001',v_payload);
+    '60400000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Seller discount at the exact owner ceiling was rejected: %',v_result;
   END IF;
@@ -391,7 +404,11 @@ END
 $seller_at_cap$;
 
 DO $seller_price_floor$
-DECLARE v_denied BOOLEAN:=FALSE; v_payload JSONB;
+DECLARE
+  v_denied BOOLEAN:=FALSE;
+  v_payload JSONB;
+  v_device UUID:=current_setting('atack.stage7.seller_device_id')::UUID;
+  v_device_token TEXT:=current_setting('atack.stage7.seller_device_token');
 BEGIN
   v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-OVER-CAP','paid_amount',80,'payment_method','CASH',
@@ -399,7 +416,7 @@ BEGIN
       'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
   BEGIN
     PERFORM public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
-      '60300000-0000-4000-8000-000000000001',v_payload);
+      '60300000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
   EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Seller completed a 20%% discount without owner approval'; END IF;
@@ -421,14 +438,18 @@ $owner_exception$;
 
 SELECT set_config('request.jwt.claim.sub','20300000-0000-4000-8000-000000000001',TRUE);
 DO $approved_sale$
-DECLARE v_result JSONB; v_payload JSONB;
+DECLARE
+  v_result JSONB;
+  v_payload JSONB;
+  v_device UUID:=current_setting('atack.stage7.seller_device_id')::UUID;
+  v_device_token TEXT:=current_setting('atack.stage7.seller_device_token');
 BEGIN
   v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-OWNER-APPROVED','paid_amount',80,'payment_method','CASH',
     'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
       'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
   v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
-    '60300000-0000-4000-8000-000000000001',v_payload);
+    '60300000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Owner-approved seller discount was rejected: %',v_result;
   END IF;

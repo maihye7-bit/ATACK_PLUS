@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
     entry_number TEXT NOT NULL,
     entry_date TEXT NOT NULL,
     description TEXT,
-    source_type TEXT CHECK(source_type IN ('SALE', 'PURCHASE', 'RETURN', 'PAYMENT', 'EXPENSE', 'REVENUE', 'ADJUSTMENT', 'TRANSFER')),
+    source_type TEXT CHECK(source_type IN ('SALE', 'PURCHASE', 'RETURN', 'RETURN_SETTLEMENT', 'PAYMENT', 'EXPENSE', 'REVENUE', 'ADJUSTMENT', 'TRANSFER')),
     source_id TEXT CHECK(length(source_id) = 36),
     total_debit NUMERIC(18,4) NOT NULL DEFAULT 0,
     total_credit NUMERIC(18,4) NOT NULL DEFAULT 0,

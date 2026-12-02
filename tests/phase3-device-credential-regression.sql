@@ -83,11 +83,16 @@ DECLARE
   v_device TEXT := current_setting('atack_test.d32_r2_device_id');
   v_token TEXT := current_setting('atack_test.d32_r2_token_v1');
   v_outbox UUID;
+  v_page JSONB;
   v_result JSONB;
   v_denied BOOLEAN := FALSE;
   v_error TEXT;
 BEGIN
   IF NOT has_function_privilege(current_user,
+      'public.get_unsynced_records_page(uuid,text,text,text)','EXECUTE')
+     OR NOT has_function_privilege(current_user,
+      'public.acknowledge_sync_cursor(uuid,text,text,uuid,text)','EXECUTE')
+     OR has_function_privilege(current_user,
       'public.get_unsynced_records(uuid,text,text,bigint,text)','EXECUTE')
      OR has_function_privilege(current_user,
       'public.get_unsynced_records(uuid,text,text,bigint)','EXECUTE')
@@ -96,17 +101,55 @@ BEGIN
      OR has_function_privilege(current_user,
       'public.create_outbox_entry(uuid,text,text,text,uuid,uuid,jsonb)','EXECUTE')
      OR has_function_privilege(current_user,
-      'public.apply_outbox_operation(uuid)','EXECUTE') THEN
+      'public.apply_outbox_operation(uuid)','EXECUTE')
+     OR has_function_privilege(current_user,
+      'public.process_sale_invoice(uuid,uuid,jsonb)','EXECUTE')
+     OR has_function_privilege(current_user,
+      'public.process_sale_return(uuid,uuid,jsonb)','EXECUTE')
+     OR NOT has_function_privilege(current_user,
+      'public.process_sale_invoice(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+     OR NOT has_function_privilege(current_user,
+      'public.process_sale_return(uuid,uuid,jsonb,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Tokenless sync RPC remains executable by authenticated';
   END IF;
 
-  PERFORM * FROM public.get_unsynced_records(v_store,v_device,'products',0,v_token);
-  IF NOT public.acknowledge_sync_cursor(v_store,v_device,'products',0,v_token) THEN
-    RAISE EXCEPTION 'Assigned device could not acknowledge its initial cursor';
+  v_denied := FALSE;
+  BEGIN
+    PERFORM public.process_sale_invoice(
+      v_store,gen_random_uuid(),'{}'::JSONB,v_device::UUID,repeat('f',64)
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'Sale RPC accepted an invalid device credential';
+  END IF;
+
+  v_denied := FALSE;
+  BEGIN
+    PERFORM public.process_sale_return(
+      v_store,gen_random_uuid(),'{}'::JSONB,v_device::UUID,repeat('f',64)
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'Sale return RPC accepted an invalid device credential';
+  END IF;
+
+  v_page:=public.get_unsynced_records_page(v_store,v_device,'products',v_token);
+  IF v_page->>'delivery_id' IS NULL
+     OR NOT public.acknowledge_sync_cursor(
+       v_store,v_device,'products',(v_page->>'delivery_id')::UUID,v_token) THEN
+    RAISE EXCEPTION 'Assigned device could not Pull and acknowledge its delivery page';
   END IF;
 
   BEGIN
-    PERFORM * FROM public.get_unsynced_records(v_store,v_device,'products',0,repeat('0',64));
+    PERFORM public.get_unsynced_records_page(v_store,v_device,'products',repeat('0',64));
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
     IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
@@ -142,9 +185,9 @@ DO $seller_b_impersonation$
 DECLARE denied BOOLEAN := FALSE; v_error TEXT;
 BEGIN
   BEGIN
-    PERFORM * FROM public.get_unsynced_records(
+  PERFORM public.get_unsynced_records_page(
       '10000000-0000-4000-8000-000000000001',
-      current_setting('atack_test.d32_r2_device_id'),'products',0,
+    current_setting('atack_test.d32_r2_device_id'),'products',
       current_setting('atack_test.d32_r2_token_v1')
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
@@ -153,6 +196,34 @@ BEGIN
     denied := TRUE;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Seller B impersonated Seller A device'; END IF;
+
+  denied := FALSE;
+  BEGIN
+    PERFORM public.process_sale_invoice(
+      '10000000-0000-4000-8000-000000000001',gen_random_uuid(),'{}'::JSONB,
+      current_setting('atack_test.d32_r2_device_id')::UUID,
+      current_setting('atack_test.d32_r2_token_v1')
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
+    denied := TRUE;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'Seller B used Seller A device for a sale'; END IF;
+
+  denied := FALSE;
+  BEGIN
+    PERFORM public.process_sale_return(
+      '10000000-0000-4000-8000-000000000001',gen_random_uuid(),'{}'::JSONB,
+      current_setting('atack_test.d32_r2_device_id')::UUID,
+      current_setting('atack_test.d32_r2_token_v1')
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
+    denied := TRUE;
+  END;
+  IF NOT denied THEN RAISE EXCEPTION 'Seller B used Seller A device for a sale return'; END IF;
 
   denied := FALSE;
   BEGIN
@@ -198,9 +269,9 @@ DO $rotated_token_checks$
 DECLARE denied BOOLEAN := FALSE; v_error TEXT;
 BEGIN
   BEGIN
-    PERFORM * FROM public.get_unsynced_records(
+    PERFORM public.get_unsynced_records_page(
       '10000000-0000-4000-8000-000000000001',
-      current_setting('atack_test.d32_r2_device_id'),'products',0,
+      current_setting('atack_test.d32_r2_device_id'),'products',
       current_setting('atack_test.d32_r2_token_v1')
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
@@ -209,9 +280,9 @@ BEGIN
     denied := TRUE;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Rotated-out device token was still accepted'; END IF;
-  PERFORM * FROM public.get_unsynced_records(
+  PERFORM public.get_unsynced_records_page(
     '10000000-0000-4000-8000-000000000001',
-    current_setting('atack_test.d32_r2_device_id'),'products',0,
+    current_setting('atack_test.d32_r2_device_id'),'products',
     current_setting('atack_test.d32_r2_token_v2')
   );
   RAISE NOTICE 'PASS: rotated token works and previous token is rejected';
@@ -239,9 +310,9 @@ DO $revoked_device_denial$
 DECLARE denied BOOLEAN := FALSE; v_error TEXT;
 BEGIN
   BEGIN
-    PERFORM * FROM public.get_unsynced_records(
+    PERFORM public.get_unsynced_records_page(
       '10000000-0000-4000-8000-000000000001',
-      current_setting('atack_test.d32_r2_device_id'),'products',0,
+      current_setting('atack_test.d32_r2_device_id'),'products',
       current_setting('atack_test.d32_r2_token_v2')
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN

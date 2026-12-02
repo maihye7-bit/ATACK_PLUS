@@ -1,13 +1,60 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+import 'dart:io';
 
-void main() {
-  runApp(const AtackPlusApp());
+import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/account_login_page.dart';
+import 'package:atack_plus/src/app_config.dart';
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/owner_seller_management_page.dart';
+import 'package:atack_plus/src/secure_auth_local_storage.dart';
+import 'package:atack_plus/src/seller_business_page.dart';
+import 'package:atack_plus/src/sync_device_credential_storage.dart';
+import 'package:atack_plus/src/sync_engine.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqflite_ffi/sqflite_ffi.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final config = AppConfig.fromEnvironment();
+  final configError = config.validationError;
+  if (configError != null) {
+    runApp(AtackPlusApp(configurationError: configError));
+    return;
+  }
+
+  await Supabase.initialize(
+    url: config.supabaseUrl,
+    publishableKey: config.supabasePublishableKey,
+    authOptions: FlutterAuthClientOptions(
+      localStorage: SecureAuthLocalStorage(),
+      detectSessionInUri: false,
+    ),
+  );
+  final database = await AtackDatabase.openInApplicationSupport(
+    factory: sqfliteDatabaseFactoryFfi,
+  );
+  runApp(
+    AtackPlusApp(
+      service: AccountAuthService(Supabase.instance.client),
+      database: database,
+    ),
+  );
 }
 
 class AtackPlusApp extends StatelessWidget {
-  const AtackPlusApp({super.key});
+  const AtackPlusApp({
+    this.service,
+    this.database,
+    this.configurationError,
+    super.key,
+  });
 
   static const Color brandColor = Color(0xFF087E78);
+
+  final AccountAuthService? service;
+  final AtackDatabase? database;
+  final String? configurationError;
 
   @override
   Widget build(BuildContext context) {
@@ -15,7 +62,6 @@ class AtackPlusApp extends StatelessWidget {
       seedColor: brandColor,
       brightness: Brightness.light,
     );
-
     return MaterialApp(
       title: 'ATACK PLUS',
       debugShowCheckedModeBanner: false,
@@ -23,7 +69,6 @@ class AtackPlusApp extends StatelessWidget {
         useMaterial3: true,
         colorScheme: colorScheme,
         scaffoldBackgroundColor: const Color(0xFFF3F6F7),
-        fontFamily: null,
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
@@ -43,54 +88,190 @@ class AtackPlusApp extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             borderSide: const BorderSide(color: brandColor, width: 1.6),
           ),
-          errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Colors.redAccent),
-          ),
-          focusedErrorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Colors.redAccent, width: 1.6),
-          ),
         ),
       ),
-      home: const LoginPage(),
+      home: configurationError != null
+          ? _ConfigurationErrorPage(message: configurationError!)
+          : service == null
+          ? const _ConfigurationErrorPage(message: 'خدمة المصادقة غير مهيأة.')
+          : database == null
+          ? const _ConfigurationErrorPage(
+              message: 'قاعدة البيانات المحلية غير مهيأة.',
+            )
+          : _AuthGate(service: service!, database: database!),
     );
   }
 }
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+class _AuthGate extends StatefulWidget {
+  const _AuthGate({required this.service, required this.database});
+
+  final AccountAuthService service;
+  final AtackDatabase database;
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  State<_AuthGate> createState() => _AuthGateState();
 }
 
-class _LoginPageState extends State<LoginPage> {
-  final _formKey = GlobalKey<FormState>();
-  final _phoneController = TextEditingController();
-  final _passwordController = TextEditingController();
-
-  bool _obscurePassword = true;
+class _AuthGateState extends State<_AuthGate> {
+  late Future<AuthenticatedAccount?> _initialAccount;
+  AuthenticatedAccount? _account;
 
   @override
-  void dispose() {
-    _phoneController.dispose();
-    _passwordController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _initialAccount = widget.service.currentAccount();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  void _authenticated(AuthenticatedAccount account) {
+    setState(() => _account = account);
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'واجهة الدخول جاهزة. سيتم ربط المصادقة بعد مطابقة عقد الخادم.',
-          textDirection: TextDirection.rtl,
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
+  Future<void> _signedOut() async {
+    await widget.service.signOut();
+    if (!mounted) return;
+    setState(() {
+      _account = null;
+      _initialAccount = Future<AuthenticatedAccount?>.value();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = _account;
+    if (account != null) {
+      if (account.isOwner) {
+        return OwnerSellerManagementPage(
+          account: account,
+          service: widget.service,
+          onSignedOut: _signedOut,
+        );
+      }
+      return _SellerHomePage(
+        account: account,
+        service: widget.service,
+        database: widget.database,
+        onSignedOut: _signedOut,
+      );
+    }
+
+    return FutureBuilder<AuthenticatedAccount?>(
+      future: _initialAccount,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return _SessionErrorPage(
+            onRetry: () {
+              setState(() {
+                _initialAccount = widget.service.currentAccount();
+              });
+            },
+            onSignOut: _signedOut,
+          );
+        }
+        final initial = snapshot.data;
+        if (initial != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _account == null) {
+              setState(() => _account = initial);
+            }
+          });
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return AccountLoginPage(
+          authGateway: widget.service,
+          onAuthenticated: _authenticated,
+        );
+      },
     );
+  }
+}
+
+class _SellerHomePage extends StatefulWidget {
+  const _SellerHomePage({
+    required this.account,
+    required this.service,
+    required this.database,
+    required this.onSignedOut,
+  });
+
+  final AuthenticatedAccount account;
+  final AccountAuthService service;
+  final AtackDatabase database;
+  final VoidCallback onSignedOut;
+
+  @override
+  State<_SellerHomePage> createState() => _SellerHomePageState();
+}
+
+class _SellerHomePageState extends State<_SellerHomePage> {
+  late Future<SyncDeviceCredential?> _deviceCredential;
+  String? _pairedDeviceId;
+  bool _isSyncing = false;
+  String? _syncMessage;
+  SyncRunResult? _syncResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _deviceCredential = widget.service.deviceCredential(widget.account);
+  }
+
+  Future<void> _synchronize(SyncDeviceCredential credential) async {
+    if (_isSyncing) return;
+    setState(() {
+      _isSyncing = true;
+      _syncMessage = null;
+    });
+    try {
+      final result = await SyncEngine(
+        client: widget.service.client,
+        database: widget.database,
+        credential: credential,
+      ).synchronize();
+      if (mounted) {
+        setState(() {
+          _syncResult = result;
+          _syncMessage = 'اكتملت المزامنة.';
+        });
+      }
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(
+          () => _syncMessage = error.code == '401' || error.code == '403'
+              ? 'انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط.'
+              : 'تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.',
+        );
+      }
+    } on AccountAuthFailure catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } on SocketException {
+      if (mounted) {
+        setState(
+          () => _syncMessage =
+              'لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+        );
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(
+          () => _syncMessage =
+              'انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } on StateError catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
   }
 
   @override
@@ -98,47 +279,105 @@ class _LoginPageState extends State<LoginPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 900;
-
-            if (isWide) {
-              return Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: _BrandPanel(),
-                  ),
-                  Expanded(
-                    flex: 6,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(32),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: _buildLoginCard(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+        appBar: AppBar(
+          title: const Text('حساب البائع'),
+          actions: [
+            IconButton(
+              tooltip: 'تسجيل الخروج',
+              onPressed: widget.onSignedOut,
+              icon: const Icon(Icons.logout),
+            ),
+          ],
+        ),
+        body: FutureBuilder<SyncDeviceCredential?>(
+          future: _deviceCredential,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(
+                child: Text('تعذر قراءة بيانات اعتماد الجهاز الآمنة.'),
               );
             }
-
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 32,
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final credential = snapshot.data;
+            if (credential == null) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'لم يعتمد مالك المتجر هذا الجهاز بعد. سجّل خروجك واطلب من المالك تسجيل الدخول هنا وربط الجهاز بحسابك.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
+              );
+            }
+            if (_pairedDeviceId != credential.deviceId) {
+              _pairedDeviceId = credential.deviceId;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _synchronize(credential);
+              });
+            }
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
+                  constraints: const BoxConstraints(maxWidth: 520),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const _CompactBrand(),
-                      const SizedBox(height: 28),
-                      _buildLoginCard(),
+                      const Icon(Icons.verified_user, size: 52),
+                      const SizedBox(height: 12),
+                      Text(
+                        'مرحباً ${widget.account.fullName}',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _isSyncing
+                            ? null
+                            : () => _synchronize(credential),
+                        icon: _isSyncing
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.sync),
+                        label: Text(
+                          _isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SellerBusinessPage(
+                              storeId: widget.account.storeId,
+                              userId: widget.account.userId,
+                              database: widget.database,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.point_of_sale),
+                        label: const Text('المبيعات والمرتجعات'),
+                      ),
+                      if (_syncMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(_syncMessage!, textAlign: TextAlign.center),
+                      ],
+                      if (_syncResult case final result?) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'عمليات أُرسلت: ${result.syncedOperations} · '
+                          'تعارضات محفوظة: ${result.conflictedOperations} · '
+                          'قيد الانتظار: ${result.pendingOperations} · '
+                          'أحداث مستلمة: ${result.pulledEvents}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -149,266 +388,89 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
-
-  Widget _buildLoginCard() {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: Color(0xFFE6ECEE)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'مرحباً بعودتك',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF172B2B),
-                    ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'سجّل الدخول للمتابعة إلى حسابك',
-                style: TextStyle(
-                  color: Color(0xFF687879),
-                  height: 1.6,
-                ),
-              ),
-              const SizedBox(height: 28),
-              const Text(
-                'رقم الهاتف',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 9),
-              TextFormField(
-                key: const Key('phone-field'),
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.left,
-                decoration: const InputDecoration(
-                  hintText: 'مثال: 0550123456',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-                validator: (value) {
-                  final phone = value?.trim() ?? '';
-                  if (phone.isEmpty) return 'أدخل رقم الهاتف';
-                  if (!RegExp(r'^[0-9+()\s-]{8,20}$').hasMatch(phone)) {
-                    return 'تحقق من صيغة رقم الهاتف';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'كلمة المرور',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 9),
-              TextFormField(
-                key: const Key('password-field'),
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  hintText: 'أدخل كلمة المرور',
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                    key: const Key('password-visibility-toggle'),
-                    tooltip: _obscurePassword ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
-                    onPressed: () {
-                      setState(() {
-                        _obscurePassword = !_obscurePassword;
-                      });
-                    },
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                  ),
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'أدخل كلمة المرور';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                height: 54,
-                child: FilledButton(
-                  key: const Key('login-submit'),
-                  onPressed: _submit,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AtackPlusApp.brandColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    'تسجيل الدخول',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'الدخول متاح للحسابات التي أنشأها مالك المتجر.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFF748384),
-                  fontSize: 12,
-                  height: 1.6,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
-class _CompactBrand extends StatelessWidget {
-  const _CompactBrand();
+class _ConfigurationErrorPage extends StatelessWidget {
+  const _ConfigurationErrorPage({required this.message});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        _BrandMark(size: 66),
-        SizedBox(height: 14),
-        Text(
-          'ATACK PLUS',
-          style: TextStyle(
-            color: Color(0xFF173B3A),
-            fontSize: 24,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.2,
-          ),
-        ),
-        SizedBox(height: 5),
-        Text(
-          'إدارة تجارتك بالجملة بكل سهولة',
-          style: TextStyle(color: Color(0xFF718181)),
-        ),
-      ],
-    );
-  }
-}
-
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF103C3A),
-      padding: const EdgeInsets.all(48),
-      child: const Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _BrandMark(size: 78, inverse: true),
-          SizedBox(height: 28),
-          Text(
-            'ATACK PLUS',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 34,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.4,
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.settings_outlined, size: 48),
+                      const SizedBox(height: 16),
+                      Text(
+                        'إعداد الاتصال مطلوب',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(message, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'شغّل التطبيق مع --dart-define=SUPABASE_URL=... و --dart-define=SUPABASE_PUBLISHABLE_KEY=... .',
+                        textAlign: TextAlign.center,
+                        textDirection: TextDirection.ltr,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-          SizedBox(height: 16),
-          Text(
-            'منصة واحدة لإدارة البيع بالجملة والمخزون والمبيعات.',
-            style: TextStyle(
-              color: Color(0xFFD0E3E1),
-              fontSize: 18,
-              height: 1.8,
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionErrorPage extends StatelessWidget {
+  const _SessionErrorPage({required this.onRetry, required this.onSignOut});
+
+  final VoidCallback onRetry;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'تعذر التحقق من الحساب. تحقق من الاتصال وإعدادات الخادم.',
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: onRetry,
+                  child: const Text('إعادة المحاولة'),
+                ),
+                TextButton(
+                  onPressed: onSignOut,
+                  child: const Text('تسجيل الخروج'),
+                ),
+              ],
             ),
           ),
-          SizedBox(height: 36),
-          _FeatureLine(
-            icon: Icons.storefront_outlined,
-            text: 'إدارة المتجر والبائعين',
-          ),
-          SizedBox(height: 18),
-          _FeatureLine(
-            icon: Icons.inventory_2_outlined,
-            text: 'متابعة المنتجات والمخزون',
-          ),
-          SizedBox(height: 18),
-          _FeatureLine(
-            icon: Icons.sync_alt,
-            text: 'مزامنة منظمة بين الأجهزة',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BrandMark extends StatelessWidget {
-  const _BrandMark({required this.size, this.inverse = false});
-
-  final double size;
-  final bool inverse;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: inverse ? Colors.white.withValues(alpha: 0.12) : AtackPlusApp.brandColor,
-        borderRadius: BorderRadius.circular(size * 0.28),
-      ),
-      child: Icon(
-        Icons.store_mall_directory_outlined,
-        size: size * 0.55,
-        color: Colors.white,
-      ),
-    );
-  }
-}
-
-class _FeatureLine extends StatelessWidget {
-  const _FeatureLine({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, color: const Color(0xFF8ED3C9), size: 24),
-        const SizedBox(width: 14),
-        Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
         ),
-      ],
+      ),
     );
   }
 }

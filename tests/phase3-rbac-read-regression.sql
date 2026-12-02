@@ -15,10 +15,8 @@ BEGIN
       ('customer_ledgers','customers.payments'),('customer_payments','customers.payments'),
       ('payment_allocations','customers.payments'),('supplier_ledger','suppliers.payments'),
       ('supplier_payments','suppliers.payments'),('expenses','reports.financial'),
-      ('revenues','reports.financial'),('processed_operations','sync.manage'),
-      ('sync_cursors','sync.manage'),('store_sync_counters','sync.manage'),
-      ('change_log','sync.manage'),('sync_outbox','sync.manage'),
-      ('sync_conflicts','sync.manage'),('tombstones','sync.manage'),
+      ('revenues','reports.financial'),('sync_outbox','sync.manage'),
+      ('sync_conflicts','sync.manage'),
       ('purchase_returns','purchases.read'),('purchase_return_items','purchases.read'),
       ('stock_adjustments','inventory.adjust'),
       ('inventory_batches','inventory.adjust'),('stock_alerts','inventory.adjust'),('chart_of_accounts','reports.financial'),
@@ -45,6 +43,14 @@ BEGIN
     END IF;
     v_count:=v_count+1;
   END LOOP;
+
+  IF has_table_privilege('authenticated','public.change_log','SELECT')
+     OR has_table_privilege('authenticated','public.processed_operations','SELECT')
+     OR has_table_privilege('authenticated','public.sync_cursors','SELECT')
+     OR has_table_privilege('authenticated','public.store_sync_counters','SELECT')
+     OR has_table_privilege('authenticated','public.tombstones','SELECT') THEN
+    RAISE EXCEPTION 'Internal sync state must remain inaccessible to authenticated table reads';
+  END IF;
 
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public'
       AND tablename='users' AND policyname='rbac_read_users'

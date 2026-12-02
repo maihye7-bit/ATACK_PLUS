@@ -6,7 +6,18 @@ set -euo pipefail
 : "${ANON_KEY:?ANON_KEY is required}"
 : "${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}"
 
-EMAIL="auth-smoke-${GITHUB_RUN_ID:-local}@example.test"
+API_HOST="${API_URL#*://}"
+API_HOST="${API_HOST%%[:/]*}"
+DB_AUTHORITY="${DB_URL#*://}"
+DB_AUTHORITY="${DB_AUTHORITY#*@}"
+DB_HOST="${DB_AUTHORITY%%[:/]*}"
+if [[ "$API_URL" != http://* ||
+      ( "$API_HOST" != 127.0.0.1 && "$API_HOST" != localhost ) ||
+      ( "$DB_HOST" != 127.0.0.1 && "$DB_HOST" != localhost ) ]]; then
+  echo "Refusing to run Auth smoke tests against a non-local Supabase project." >&2
+  exit 2
+fi
+
 PASSWORD="AtackPlus-Auth-Smoke-2026!"
 STORE_A="a1000000-0000-4000-8000-000000000001"
 STORE_B="b1000000-0000-4000-8000-000000000002"
@@ -49,7 +60,6 @@ SELLER_OWN_PAYMENT_OPERATION="a5000000-0000-4000-8000-000000000019"
 PRICE_INVOICE_ID="a9000000-0000-4000-8000-000000000001"
 PRICE_ITEM_ID="a9000000-0000-4000-8000-000000000002"
 PRICE_OPERATION_ID="a9000000-0000-4000-8000-000000000003"
-SYNC_DEVICE_A="a7000000-0000-4000-8000-000000000001"
 OUTBOX_CATEGORY_ID="a7000000-0000-4000-8000-000000000002"
 OUTBOX_IDEMPOTENCY_KEY="a7000000-0000-4000-8000-000000000003"
 CONFLICT_CATEGORY_ID="a7000000-0000-4000-8000-000000000004"
@@ -57,19 +67,44 @@ CONFLICT_ID="a7000000-0000-4000-8000-000000000005"
 SELLER_CONFLICT_CATEGORY_ID="a7000000-0000-4000-8000-000000000006"
 SELLER_CONFLICT_ID="a7000000-0000-4000-8000-000000000007"
 
-signup_identity() {
+create_identity() {
   local label="$1"
-  curl --fail-with-body --silent --show-error \
-    -X POST "${API_URL}/auth/v1/signup" \
+  local email create_response auth_user_id signin_response
+  email="auth-smoke-${GITHUB_RUN_ID:-local}-${label}@example.test"
+  create_response="$(curl --fail-with-body --silent --show-error \
+    -X POST "${API_URL}/auth/v1/admin/users" \
+    -H "apikey: ${SERVICE_ROLE_KEY}" \
+    -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
+    -H "Content-Type: application/json" \
+    --data "$(jq -nc --arg email "$email" --arg password "$PASSWORD" \
+      '{email:$email,password:$password,email_confirm:true}')")"
+  auth_user_id="$(jq -er '.id' <<<"${create_response}")"
+  signin_response="$(curl --fail-with-body --silent --show-error \
+    -X POST "${API_URL}/auth/v1/token?grant_type=password" \
     -H "apikey: ${ANON_KEY}" \
     -H "Content-Type: application/json" \
-    --data "$(jq -nc --arg email "auth-smoke-${GITHUB_RUN_ID:-local}-${label}@example.test" --arg password "${PASSWORD}" '{email:$email,password:$password}')"
+    --data "$(jq -nc --arg email "$email" --arg password "$PASSWORD" \
+      '{email:$email,password:$password}')")"
+  jq -nc --arg user_id "$auth_user_id" \
+    --arg access_token "$(jq -er '.access_token' <<<"${signin_response}")" \
+    '{user:{id:$user_id},access_token:$access_token}'
 }
 
-echo "Creating real Supabase Auth identities for the store owner and sellers..."
-OWNER_RESPONSE="$(signup_identity owner)"
-SELLER_RESPONSE="$(signup_identity seller)"
-STORE_B_RESPONSE="$(signup_identity store-b)"
+echo "Confirming public Auth signup is disabled..."
+PUBLIC_SIGNUP_STATUS="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+  -X POST "${API_URL}/auth/v1/signup" \
+  -H "apikey: ${ANON_KEY}" -H "Content-Type: application/json" \
+  --data "$(jq -nc --arg email "public-signup-${GITHUB_RUN_ID:-local}@example.test" \
+    --arg password "$PASSWORD" '{email:$email,password:$password}')")"
+if [[ "${PUBLIC_SIGNUP_STATUS}" =~ ^2 ]]; then
+  echo "Public Auth signup unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+
+echo "Creating real Supabase Auth identities through the local Auth Admin API..."
+OWNER_RESPONSE="$(create_identity owner)"
+SELLER_RESPONSE="$(create_identity seller)"
+STORE_B_RESPONSE="$(create_identity store-b)"
 AUTH_USER_ID="$(jq -er '.user.id' <<<"${OWNER_RESPONSE}")"
 OWNER_TOKEN="$(jq -er '.access_token' <<<"${OWNER_RESPONSE}")"
 SELLER_AUTH_ID="$(jq -er '.user.id' <<<"${SELLER_RESPONSE}")"
@@ -77,123 +112,6 @@ SELLER_TOKEN="$(jq -er '.access_token' <<<"${SELLER_RESPONSE}")"
 STORE_B_AUTH_ID="$(jq -er '.user.id' <<<"${STORE_B_RESPONSE}")"
 STORE_B_TOKEN="$(jq -er '.access_token' <<<"${STORE_B_RESPONSE}")"
 
-# Exercise the real first-store provisioning RPC with a JWT, rather than
-# silently bypassing it by seeding the owner profile through privileged SQL.
-echo "Verifying authenticated first-store provisioning..."
-# Guard against PostgREST overload ambiguity: exactly one public RPC with the
-# three-argument signature must exist after migrations have been applied.
-psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
-DO $assert_owner_provisioning_signature$
-DECLARE
-  v_matches INTEGER;
-BEGIN
-  SELECT count(*) INTO v_matches
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-   WHERE n.nspname = 'public'
-     AND p.proname = 'create_store_for_authenticated_user';
-  IF v_matches <> 1 OR NOT EXISTS (
-    SELECT 1
-      FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public'
-       AND p.proname = 'create_store_for_authenticated_user'
-       AND p.pronargs = 3
-       AND p.pronargdefaults = 0
-  ) THEN
-    RAISE EXCEPTION 'Expected exactly one unambiguous three-argument owner provisioning RPC; found % overload(s)', v_matches;
-  END IF;
-END
-$assert_owner_provisioning_signature$;
-SQL
-# Verify that a server-created internal email-shaped Auth identifier can be
-# used from a clean client without exposing it in the owner-facing UI.
-# This is a local compatibility preflight; it does not implement the trusted
-# production provisioning endpoint.
-BOOTSTRAP_SUFFIX="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
-BOOTSTRAP_INTERNAL_EMAIL="owner-${BOOTSTRAP_SUFFIX}@auth.atack.invalid"
-BOOTSTRAP_CREATE_BODY="$(jq -nc --arg email "${BOOTSTRAP_INTERNAL_EMAIL}" --arg password "${PASSWORD}" \
-  '{email:$email,password:$password,email_confirm:true}')"
-BOOTSTRAP_CREATE_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-create.json -w '%{http_code}' \
-  -X POST "${API_URL}/auth/v1/admin/users" \
-  -H "apikey: ${SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
-  -H "Content-Type: application/json" --data "${BOOTSTRAP_CREATE_BODY}")"
-if [[ ! "${BOOTSTRAP_CREATE_STATUS}" =~ ^2 ]]; then
-  echo "Could not create disposable internal owner Auth identity: HTTP ${BOOTSTRAP_CREATE_STATUS}" >&2
-  cat /tmp/atack-owner-auth-create.json >&2
-  exit 1
-fi
-BOOTSTRAP_AUTH_ID="$(jq -er '.id' /tmp/atack-owner-auth-create.json)"
-DUPLICATE_CREATE_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-duplicate.json -w '%{http_code}' \
-  -X POST "${API_URL}/auth/v1/admin/users" \
-  -H "apikey: ${SERVICE_ROLE_KEY}" -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
-  -H "Content-Type: application/json" --data "${BOOTSTRAP_CREATE_BODY}")"
-if [[ "${DUPLICATE_CREATE_STATUS}" =~ ^2 ]]; then
-  echo "Duplicate internal Auth identity creation unexpectedly succeeded" >&2
-  exit 1
-fi
-BOOTSTRAP_SIGNIN_BODY="$(jq -nc --arg email "${BOOTSTRAP_INTERNAL_EMAIL}" --arg password "${PASSWORD}" \
-  '{email:$email,password:$password}')"
-BOOTSTRAP_SIGNIN_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-auth-signin.json -w '%{http_code}' \
-  -X POST "${API_URL}/auth/v1/token?grant_type=password" \
-  -H "apikey: ${ANON_KEY}" -H "Content-Type: application/json" --data "${BOOTSTRAP_SIGNIN_BODY}")"
-if [[ ! "${BOOTSTRAP_SIGNIN_STATUS}" =~ ^2 ]]; then
-  echo "Internal Auth identity could not sign in with password: HTTP ${BOOTSTRAP_SIGNIN_STATUS}" >&2
-  cat /tmp/atack-owner-auth-signin.json >&2
-  exit 1
-fi
-BOOTSTRAP_TOKEN="$(jq -er '.access_token' /tmp/atack-owner-auth-signin.json)"
-if [[ "$(jq -er '.user.id' /tmp/atack-owner-auth-signin.json)" != "${BOOTSTRAP_AUTH_ID}" ]]; then
-  echo "Internal Auth sign-in returned a different Auth identity" >&2
-  exit 1
-fi
-echo "PASS: local Admin API created a unique internal Auth identity; duplicate creation was rejected; password sign-in succeeded."
-BOOTSTRAP_ARGS="$(jq -nc --arg store "Auth bootstrap smoke ${BOOTSTRAP_SUFFIX}" \
-  --arg name "Auth Bootstrap Owner" --arg username "auth-bootstrap-${BOOTSTRAP_SUFFIX}" \
-  '{p_store_name:$store,p_full_name:$name,p_username:$username}')"
-BOOTSTRAP_RPC_STATUS="$(curl --silent --show-error -o /tmp/atack-owner-store-rpc.json -w '%{http_code}' \
-  -X POST "${API_URL}/rest/v1/rpc/create_store_for_authenticated_user" \
-  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${BOOTSTRAP_TOKEN}" \
-  -H "Content-Type: application/json" --data "${BOOTSTRAP_ARGS}")"
-if [[ ! "${BOOTSTRAP_RPC_STATUS}" =~ ^2 ]]; then
-  echo "Authenticated first-store RPC failed: HTTP ${BOOTSTRAP_RPC_STATUS}" >&2
-  cat /tmp/atack-owner-store-rpc.json >&2
-  exit 1
-fi
-BOOTSTRAP_RESULT="$(cat /tmp/atack-owner-store-rpc.json)"
-# PostgREST may serialize a single composite RPC result as either a one-row
-# array or an object depending on the exposed function return contract.
-BOOTSTRAP_STORE_ID="$(jq -er 'if type == "array" then .[0].store_id else .store_id end' <<<"${BOOTSTRAP_RESULT}")"
-BOOTSTRAP_APP_USER_ID="$(jq -er 'if type == "array" then .[0].app_user_id else .app_user_id end' <<<"${BOOTSTRAP_RESULT}")"
-psql "$DB_URL" -v ON_ERROR_STOP=1 \
-  -v auth_id="$BOOTSTRAP_AUTH_ID" -v store_id="$BOOTSTRAP_STORE_ID" \
-  -v app_user_id="$BOOTSTRAP_APP_USER_ID" <<'SQL'
-SELECT set_config('atack.bootstrap.auth_id', :'auth_id', false);
-SELECT set_config('atack.bootstrap.store_id', :'store_id', false);
-SELECT set_config('atack.bootstrap.app_user_id', :'app_user_id', false);
-DO $first_store_bootstrap$
-DECLARE
-  v_auth_id UUID := current_setting('atack.bootstrap.auth_id')::UUID;
-  v_store_id UUID := current_setting('atack.bootstrap.store_id')::UUID;
-  v_app_user_id UUID := current_setting('atack.bootstrap.app_user_id')::UUID;
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM public.users u
-    JOIN public.user_roles ur ON ur.user_id = u.id AND ur.role_id = 'owner'
-    WHERE u.id = v_app_user_id
-      AND u.auth_user_id = v_auth_id
-      AND u.store_id = v_store_id
-      AND u.is_active = TRUE
-  ) THEN
-    RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the linked active owner profile and owner role';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.stores WHERE id = v_store_id) THEN
-    RAISE EXCEPTION 'Authenticated first-store bootstrap did not create the store';
-  END IF;
-END
-$first_store_bootstrap$;
-SQL
-echo "PASS: authenticated first-store RPC created the store and linked owner role."
 
 echo "Seeding isolated stores, real Auth-backed role fixtures and inventory..."
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
@@ -203,7 +121,7 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_a="$STORE_A" -v store_b="$STORE_B" \
   -v product_a="$PRODUCT_A" -v product_b="$PRODUCT_B" \
   -v store_b_user="$STORE_B_USER" -v supplier_a="$SUPPLIER_A" \
-  -v customer_a="$CUSTOMER_A" -v customer_b="$CUSTOMER_B" -v sync_device_a="$SYNC_DEVICE_A" \
+  -v customer_a="$CUSTOMER_A" -v customer_b="$CUSTOMER_B" \
   -v conflict_category="$CONFLICT_CATEGORY_ID" -v conflict_id="$CONFLICT_ID" \
   -v seller_conflict_category="$SELLER_CONFLICT_CATEGORY_ID" -v seller_conflict_id="$SELLER_CONFLICT_ID" <<'SQL'
 INSERT INTO public.stores(id,name) VALUES
@@ -264,9 +182,6 @@ VALUES ('a5000000-0000-4000-8000-000000000014','a5000000-0000-4000-8000-00000000
 INSERT INTO public.customer_ledgers(customer_id,type,amount,balance,reference_id,description,created_by)
 VALUES (:'customer_b'::uuid,'PAYMENT',-1,10,'a5000000-0000-4000-8000-000000000014',
         'Owner-only customer payment fixture',:'user_a'::uuid);
-
-INSERT INTO public.devices(id,store_id,device_name,device_type)
-VALUES (:'sync_device_a'::uuid,:'store_a'::uuid,'Auth Smoke Sync Device','DESKTOP');
 
 -- Stage 6: seed one owner-resolvable metadata conflict and one seller-denied conflict.
 INSERT INTO public.categories(id,store_id,name,is_active)
@@ -333,6 +248,17 @@ rpc_call() {
   fi
   printf '%s' "${body}"
 }
+
+OWNER_DEVICE_RESULT="$(rpc_call "$OWNER_TOKEN" "register_sync_device" \
+  "$(jq -nc --arg user "$USER_A" \
+    '{p_target_user_id:$user,p_device_name:"Auth smoke owner device",p_device_type:"DESKTOP"}')")"
+SYNC_DEVICE_A="$(jq -er '.device_id' <<<"$OWNER_DEVICE_RESULT")"
+SYNC_DEVICE_TOKEN="$(jq -er '.device_token' <<<"$OWNER_DEVICE_RESULT")"
+SELLER_DEVICE_RESULT="$(rpc_call "$OWNER_TOKEN" "register_sync_device" \
+  "$(jq -nc --arg user "$SELLER_USER" \
+    '{p_target_user_id:$user,p_device_name:"Auth smoke seller device",p_device_type:"DESKTOP"}')")"
+SELLER_DEVICE_ID="$(jq -er '.device_id' <<<"$SELLER_DEVICE_RESULT")"
+SELLER_DEVICE_TOKEN="$(jq -er '.device_token' <<<"$SELLER_DEVICE_RESULT")"
 
 echo "Verifying Stage 6 conflict resolution with real owner/seller JWTs..."
 CONFLICT_ARGS="$(jq -nc --arg conflict "${CONFLICT_ID}" --arg user "${USER_A}" '{p_conflict_id:$conflict,p_resolution:"ACCEPT_REMOTE",p_resolved_by:$user,p_reason:"Owner accepted reviewed metadata snapshot",p_merged_json:null}')"
@@ -409,7 +335,7 @@ expect_rpc_error "NULL role-management action" "${OWNER_TOKEN}" "manage_store_us
   "$(jq -nc --arg user "${SELLER_USER}" '{p_target_user_id:$user,p_role_id:"cashier",p_action:null}')" "P0001"
 
 echo "Verifying create_store_user_profile cannot create a second owner or be used by a seller..."
-SECOND_OWNER_RESPONSE="$(signup_identity second-owner-attempt)"
+SECOND_OWNER_RESPONSE="$(create_identity second-owner-attempt)"
 SECOND_OWNER_AUTH_ID="$(jq -er '.user.id' <<<"${SECOND_OWNER_RESPONSE}")"
 SECOND_OWNER_ARGS="$(jq -nc --arg auth "${SECOND_OWNER_AUTH_ID}" \
   '{p_auth_user_id:$auth,p_username:"stage7-second-owner-attempt",p_full_name:"Second Owner Attempt",p_role_id:"owner"}')"
@@ -435,25 +361,28 @@ echo "Verifying business RPC permission boundaries and a successful seller sale.
 SALE_PAYLOAD="$(jq -nc --arg id "${SALE_ID}" --arg item "${SALE_ITEM_ID}" --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" \
   --arg number "AUTH-RPC-${GITHUB_RUN_ID:-local}" \
   '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:5,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:5,discount_amount:0}]}')"
-SALE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${SALE_OPERATION}" --argjson payload "${SALE_PAYLOAD}" \
-  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+SALE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${SALE_OPERATION}" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "${SALE_PAYLOAD}" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 SALE_RESULT="$(rpc_call "${SELLER_TOKEN}" "process_sale_invoice" "${SALE_ARGS}")"
 if [[ "$(jq -r '.success' <<<"${SALE_RESULT}")" != "true" ]]; then
   echo "Seller's permitted sale RPC did not succeed: ${SALE_RESULT}" >&2
   exit 1
 fi
 
-expect_rpc_denied "owner invoking a business RPC for another store" "${OWNER_TOKEN}" "process_sale_invoice" \
-  "$(jq -nc --arg store "${STORE_B}" --arg op "b5000000-0000-4000-8000-000000000005" --argjson payload "${SALE_PAYLOAD}" \
-    '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+expect_rpc_error "owner invoking a business RPC for another store" "${OWNER_TOKEN}" "process_sale_invoice" \
+  "$(jq -nc --arg store "${STORE_B}" --arg op "b5000000-0000-4000-8000-000000000005" \
+    --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" --argjson payload "${SALE_PAYLOAD}" \
+    '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')" "P0001"
 
 echo "Verifying Push/Outbox enqueue and apply with a real Supabase Auth JWT..."
 OUTBOX_RECORD="$(jq -nc --arg id "$OUTBOX_CATEGORY_ID" --arg store "$STORE_A" '{id:$id,store_id:$store,name:"JWT Outbox category",is_active:true}')"
-OUTBOX_ARGS="$(jq -nc --arg store "$STORE_A" --arg device "$SYNC_DEVICE_A" --arg record "$OUTBOX_CATEGORY_ID" --arg key "$OUTBOX_IDEMPOTENCY_KEY" --argjson payload "$OUTBOX_RECORD" '{p_store_id:$store,p_device_id:$device,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:$payload}')"
+OUTBOX_ARGS="$(jq -nc --arg store "$STORE_A" --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" --arg record "$OUTBOX_CATEGORY_ID" --arg key "$OUTBOX_IDEMPOTENCY_KEY" --argjson payload "$OUTBOX_RECORD" '{p_store_id:$store,p_device_id:$device,p_device_token:$token,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:$payload}')"
 OUTBOX_ID="$(rpc_call "$OWNER_TOKEN" "create_outbox_entry" "$OUTBOX_ARGS" | jq -er '.')"
 OUTBOX_REPLAY_ID="$(rpc_call "$OWNER_TOKEN" "create_outbox_entry" "$OUTBOX_ARGS" | jq -er '.')"
 [[ "$OUTBOX_ID" == "$OUTBOX_REPLAY_ID" ]] || { echo "JWT Push replay created a duplicate Outbox entry" >&2; exit 1; }
-APPLY_ARGS="$(jq -nc --arg id "$OUTBOX_ID" '{p_outbox_id:$id}')"
+APPLY_ARGS="$(jq -nc --arg id "$OUTBOX_ID" --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" \
+  '{p_outbox_id:$id,p_device_id:$device,p_device_token:$token}')"
 APPLY_RESULT="$(rpc_call "$OWNER_TOKEN" "apply_outbox_operation" "$APPLY_ARGS")"
 [[ "$(jq -r '.success' <<<"$APPLY_RESULT")" == "true" ]] || { echo "JWT Outbox apply failed: $APPLY_RESULT" >&2; exit 1; }
 APPLY_REPLAY="$(rpc_call "$OWNER_TOKEN" "apply_outbox_operation" "$APPLY_ARGS")"
@@ -515,9 +444,9 @@ BEGIN
 END
 $assert_soft_delete_rpc$;
 SQL
-CROSS_STORE_ARGS="$(jq -nc --arg device "$SYNC_DEVICE_A" --arg record "a7000000-0000-4000-8000-000000000004" --arg key "a7000000-0000-4000-8000-000000000005" '{p_store_id:"b1000000-0000-4000-8000-000000000002",p_device_id:$device,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:{id:$record,store_id:"b1000000-0000-4000-8000-000000000002",name:"Cross-store JWT Push"}}')"
+CROSS_STORE_ARGS="$(jq -nc --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" --arg record "a7000000-0000-4000-8000-000000000004" --arg key "a7000000-0000-4000-8000-000000000005" '{p_store_id:"b1000000-0000-4000-8000-000000000002",p_device_id:$device,p_device_token:$token,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:{id:$record,store_id:"b1000000-0000-4000-8000-000000000002",name:"Cross-store JWT Push"}}')"
 expect_rpc_error "JWT Push targeting another store" "$OWNER_TOKEN" "create_outbox_entry" "$CROSS_STORE_ARGS" "P0001"
-PROTECTED_PUSH_ARGS="$(jq -nc --arg store "$STORE_A" --arg device "$SYNC_DEVICE_A" --arg record "a7000000-0000-4000-8000-000000000006" --arg key "a7000000-0000-4000-8000-000000000007" '{p_store_id:$store,p_device_id:$device,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:{id:$record,store_id:$store,name:"Protected JWT Push",created_by:"forbidden"}}')"
+PROTECTED_PUSH_ARGS="$(jq -nc --arg store "$STORE_A" --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" --arg record "a7000000-0000-4000-8000-000000000006" --arg key "a7000000-0000-4000-8000-000000000007" '{p_store_id:$store,p_device_id:$device,p_device_token:$token,p_table_name:"categories",p_operation:"INSERT",p_record_uuid:$record,p_idempotency_key:$key,p_record_json:{id:$record,store_id:$store,name:"Protected JWT Push",created_by:"forbidden"}}')"
 expect_rpc_error "JWT Push containing protected columns" "$OWNER_TOKEN" "create_outbox_entry" "$PROTECTED_PUSH_ARGS" "P0001"
 psql "$DB_URL" -v ON_ERROR_STOP=1 -v outbox_category="$OUTBOX_CATEGORY_ID" -v store_a="$STORE_A" <<'SQL'
 SELECT set_config('atack.test.outbox_category', :'outbox_category', false);
@@ -566,11 +495,15 @@ ADJUSTMENT_RESULT="$(rpc_call "$OWNER_TOKEN" "process_stock_adjustment" "$ADJUST
 [[ "$(jq -r '.success' <<<"$ADJUSTMENT_RESULT")" == "true" ]] || { echo "Stock adjustment failed: $ADJUSTMENT_RESULT" >&2; exit 1; }
 
 FOREIGN_SALE_RETURN_PAYLOAD="$(jq -nc --arg id "a6000000-0000-4000-8000-000000000030" --arg invoice "a5000000-0000-4000-8000-000000000009" '{id:$id,invoice_id:$invoice,return_number:"AUTH-FOREIGN-SELLER-RETURN",items:[]}')"
-FOREIGN_SALE_RETURN_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "a6000000-0000-4000-8000-000000000031" --argjson payload "$FOREIGN_SALE_RETURN_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+FOREIGN_SALE_RETURN_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "a6000000-0000-4000-8000-000000000031" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$FOREIGN_SALE_RETURN_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 expect_rpc_error "seller returning another seller's invoice" "$SELLER_TOKEN" "process_sale_return" "$FOREIGN_SALE_RETURN_ARGS" "P0001"
 
 SALE_RETURN_PAYLOAD="$(jq -nc --arg id "$SALE_RETURN_ID" --arg invoice "$SALE_ID" --arg product "$PRODUCT_A" --arg item "$SALE_ITEM_ID" '{id:$id,invoice_id:$invoice,return_number:"AUTH-SRET-001",refund_method:"CREDIT",items:[{invoice_item_id:$item,product_id:$product,quantity:1,unit_id:"pcs"}]}')"
-SALE_RETURN_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SALE_RETURN_OPERATION" --argjson payload "$SALE_RETURN_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+SALE_RETURN_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SALE_RETURN_OPERATION" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$SALE_RETURN_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 SALE_RETURN_RESULT="$(rpc_call "$SELLER_TOKEN" "process_sale_return" "$SALE_RETURN_ARGS")"
 [[ "$(jq -r '.success' <<<"$SALE_RETURN_RESULT")" == "true" ]] || { echo "Sale return failed: $SALE_RETURN_RESULT" >&2; exit 1; }
 
@@ -598,7 +531,9 @@ STOCK_AFTER_CLOSURE="$(psql "$DB_URL" -Atqc "SELECT quantity FROM public.stock W
 
 echo "Verifying customer and supplier payment RPCs and accounting journals..."
 CUSTOMER_SALE_PAYLOAD="$(jq -nc --arg id "$CUSTOMER_SALE_ID" --arg item "$CUSTOMER_SALE_ITEM_ID" --arg product "$PRODUCT_A" --arg customer "$CUSTOMER_A" --arg number "AUTH-CUST-SALE-$GITHUB_RUN_ID" '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:0,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:8,discount_amount:0}]}')"
-CUSTOMER_SALE_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$CUSTOMER_SALE_OPERATION" --argjson payload "$CUSTOMER_SALE_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+CUSTOMER_SALE_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$CUSTOMER_SALE_OPERATION" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$CUSTOMER_SALE_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 CUSTOMER_SALE_RESULT="$(rpc_call "$SELLER_TOKEN" "process_sale_invoice" "$CUSTOMER_SALE_ARGS")"
 [[ "$(jq -r '.success' <<<"$CUSTOMER_SALE_RESULT")" == "true" ]] || { echo "Unpaid customer sale failed: $CUSTOMER_SALE_RESULT" >&2; exit 1; }
 
@@ -803,7 +738,9 @@ PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_
   --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
   '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
 PRICE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${PRICE_OPERATION_ID}" \
-  --argjson payload "${PRICE_PAYLOAD}" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" \
+  --argjson payload "${PRICE_PAYLOAD}" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 expect_rpc_denied "seller sale discount above owner ceiling" "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}"
 expect_rpc_denied "seller self-approving exceptional discount" "${SELLER_TOKEN}" "approve_sale_discount" \
   "$(jq -nc --arg invoice "${PRICE_INVOICE_ID}" --arg seller "${SELLER_USER}" --arg product "${PRODUCT_A}" \

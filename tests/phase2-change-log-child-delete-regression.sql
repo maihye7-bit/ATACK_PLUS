@@ -3,8 +3,13 @@
 BEGIN;
 INSERT INTO public.units(id,name,symbol) VALUES ('pcs','Piece','pc') ON CONFLICT(id) DO NOTHING;
 INSERT INTO public.stores(id,name) VALUES ('31000000-0000-4000-8000-000000000001','D3.1 Test Store');
-INSERT INTO public.users(id,store_id,username,full_name) VALUES
- ('32000000-0000-4000-8000-000000000001','31000000-0000-4000-8000-000000000001','d31_change_log_owner','D3.1 Test User');
+INSERT INTO auth.users(id) VALUES ('53000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.users(id,auth_user_id,store_id,username,full_name) VALUES
+ ('32000000-0000-4000-8000-000000000001','53000000-0000-4000-8000-000000000001',
+  '31000000-0000-4000-8000-000000000001','d31_change_log_owner','D3.1 Test User');
+INSERT INTO public.user_roles(user_id,role_id)
+VALUES ('32000000-0000-4000-8000-000000000001','owner');
 INSERT INTO public.products(id,store_id,name,primary_unit_id) VALUES
  ('33000000-0000-4000-8000-000000000001','31000000-0000-4000-8000-000000000001','D3.1 Product','pcs');
 INSERT INTO public.customers(id,store_id,code,name) VALUES
@@ -28,6 +33,7 @@ INSERT INTO public.stock(id,product_id,location_id,quantity) VALUES
  ('45000000-0000-4000-8000-000000000001','33000000-0000-4000-8000-000000000001','main',5);
 INSERT INTO public.purchase_items(id,purchase_id,product_id,quantity,quantity_unit_id,unit_price,cost_per_unit,line_total) VALUES
  ('46000000-0000-4000-8000-000000000001','37000000-0000-4000-8000-000000000001','33000000-0000-4000-8000-000000000001',1,'pcs',2,2,2);
+SELECT set_config('request.jwt.claim.sub','53000000-0000-4000-8000-000000000001',TRUE);
 INSERT INTO public.invoice_items(id,invoice_id,product_id,quantity,quantity_unit_id,unit_price,cost_per_unit,line_total) VALUES
  ('47000000-0000-4000-8000-000000000001','36000000-0000-4000-8000-000000000001','33000000-0000-4000-8000-000000000001',1,'pcs',10,2,10);
 INSERT INTO public.payment_allocations(id,payment_id,invoice_id,allocated_amount) VALUES
@@ -48,7 +54,6 @@ INSERT INTO public.purchase_return_items(id,return_id,product_id,quantity,quanti
 DELETE FROM public.product_units WHERE id='44000000-0000-4000-8000-000000000001';
 DELETE FROM public.stock WHERE id='45000000-0000-4000-8000-000000000001';
 DELETE FROM public.purchase_items WHERE id='46000000-0000-4000-8000-000000000001';
-DELETE FROM public.invoice_items WHERE id='47000000-0000-4000-8000-000000000001';
 DELETE FROM public.payment_allocations WHERE id='48000000-0000-4000-8000-000000000001';
 DELETE FROM public.customer_ledgers WHERE id='49000000-0000-4000-8000-000000000001';
 DELETE FROM public.supplier_ledger WHERE id='4a000000-0000-4000-8000-000000000001';
@@ -64,7 +69,6 @@ BEGIN
   ('product_units','44000000-0000-4000-8000-000000000001'::uuid),
   ('stock','45000000-0000-4000-8000-000000000001'::uuid),
   ('purchase_items','46000000-0000-4000-8000-000000000001'::uuid),
-  ('invoice_items','47000000-0000-4000-8000-000000000001'::uuid),
   ('payment_allocations','48000000-0000-4000-8000-000000000001'::uuid),
   ('customer_ledgers','49000000-0000-4000-8000-000000000001'::uuid),
   ('supplier_ledger','4a000000-0000-4000-8000-000000000001'::uuid),
@@ -82,6 +86,29 @@ BEGIN
  END LOOP;
 END;
 $child_events$;
+
+-- A sale-price snapshot is immutable audit evidence and intentionally prevents
+-- deleting its invoice item; it is not a child-delete Change Log case.
+DO $sale_price_snapshot_retention$
+DECLARE denied BOOLEAN:=FALSE;
+BEGIN
+ BEGIN
+  DELETE FROM public.invoice_items WHERE id='47000000-0000-4000-8000-000000000001';
+ EXCEPTION WHEN foreign_key_violation THEN denied:=TRUE;
+ END;
+ IF NOT denied OR NOT EXISTS (SELECT 1 FROM public.invoice_items
+     WHERE id='47000000-0000-4000-8000-000000000001') THEN
+  RAISE EXCEPTION 'Invoice item deletion bypassed immutable sale-price audit retention';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.change_log
+     WHERE store_id='31000000-0000-4000-8000-000000000001'
+       AND table_name='invoice_items'
+       AND record_uuid='47000000-0000-4000-8000-000000000001'
+       AND operation='DELETE') THEN
+  RAISE EXCEPTION 'Rejected invoice-item deletion emitted a DELETE Change Log event';
+ END IF;
+END;
+$sale_price_snapshot_retention$;
 
 -- Direct deletion of a store-owned child must create its own event.
 INSERT INTO public.categories(id,store_id,name) VALUES

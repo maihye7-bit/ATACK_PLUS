@@ -1,0 +1,181 @@
+import 'dart:io';
+
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/offline_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  late Directory temporaryDirectory;
+  late AtackDatabase database;
+  late OfflineStore store;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    temporaryDirectory = await Directory.systemTemp.createTemp(
+      'atack-plus-offline-store-',
+    );
+    database = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+    );
+    await database.open();
+    store = OfflineStore(database);
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  test(
+    'applies snapshot records and newer change events idempotently',
+    () async {
+      await store.applySnapshotRecords(
+        storeId: 'store-a',
+        tableName: 'products',
+        records: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'product-a',
+            'store_id': 'store-a',
+            'name': 'Dish soap',
+          },
+        ],
+      );
+
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'products',
+        page: <String, dynamic>{
+          'delivery_id': 'delivery-1',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'products',
+              'record_uuid': 'product-a',
+              'event_type': 'UPDATE',
+              'sync_cursor': 5,
+              'record_json': <String, dynamic>{
+                'id': 'product-a',
+                'store_id': 'store-a',
+                'name': 'Updated name',
+              },
+            },
+          ],
+        },
+      );
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'products',
+        page: <String, dynamic>{
+          'delivery_id': 'delivery-2',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'products',
+              'record_uuid': 'product-a',
+              'event_type': 'UPDATE',
+              'sync_cursor': 4,
+              'record_json': <String, dynamic>{
+                'id': 'product-a',
+                'store_id': 'store-a',
+                'name': 'Stale name',
+              },
+            },
+          ],
+        },
+      );
+
+      final records = await store.records(
+        storeId: 'store-a',
+        tableName: 'products',
+      );
+      expect(records.single['name'], 'Updated name');
+    },
+  );
+
+  test(
+    'tombstones prevent replayed updates from resurrecting deleted data',
+    () async {
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'tombstones',
+        page: <String, dynamic>{
+          'delivery_id': 'delivery-delete',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'products',
+              'record_uuid': 'product-a',
+              'event_type': 'DELETE',
+              'operation': 'DELETE',
+              'tombstone_id': 'tombstone-a',
+              'sync_cursor': 5,
+              'record_json': <String, dynamic>{
+                'event_type': 'DELETE',
+                'store_id': 'store-a',
+                'table_name': 'products',
+                'record_uuid': 'product-a',
+                'tombstone_id': 'tombstone-a',
+                'deleted_at': '2026-01-01T00:00:00Z',
+              },
+            },
+          ],
+        },
+      );
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'products',
+        page: <String, dynamic>{
+          'delivery_id': 'delivery-replay',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'products',
+              'record_uuid': 'product-a',
+              'event_type': 'INSERT',
+              'sync_cursor': 6,
+              'record_json': <String, dynamic>{
+                'id': 'product-a',
+                'store_id': 'store-a',
+                'name': 'Resurrected',
+              },
+            },
+          ],
+        },
+      );
+
+      expect(
+        await store.records(storeId: 'store-a', tableName: 'products'),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'conflicted business operations remain durable and are not retried',
+    () async {
+      await store.enqueueOperation(
+        operationId: 'operation-a',
+        storeId: 'store-a',
+        userId: 'seller-a',
+        operationType: 'SALE_INVOICE',
+        entityId: 'invoice-a',
+        payload: <String, Object?>{'id': 'invoice-a', 'items': <Object>[]},
+      );
+
+      await store.markOperationConflict(
+        operationId: 'operation-a',
+        errorCode: 'BUSINESS_REJECTED',
+      );
+
+      expect(await store.pendingOperations('store-a'), isEmpty);
+      expect(await store.countOperations('store-a', 'CONFLICT'), 1);
+      final databaseConnection = await database.open();
+      final conflicts = await databaseConnection.query('sync_conflicts');
+      final outbox = await databaseConnection.query('sync_outbox');
+      expect(conflicts.single['error_code'], 'BUSINESS_REJECTED');
+      expect(outbox.single['payload_json'], contains('invoice-a'));
+    },
+  );
+}

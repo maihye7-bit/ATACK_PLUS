@@ -5,6 +5,7 @@ DO $extension_integrity$
 DECLARE
   s1 UUID:=gen_random_uuid(); s2 UUID:=gen_random_uuid();
   u1 UUID:=gen_random_uuid(); u2 UUID:=gen_random_uuid();
+  auth1 UUID:=gen_random_uuid(); auth2 UUID:=gen_random_uuid();
   sup1 UUID:=gen_random_uuid(); sup2 UUID:=gen_random_uuid();
   cus1 UUID:=gen_random_uuid();
   p1 UUID:=gen_random_uuid(); p2 UUID:=gen_random_uuid();
@@ -23,9 +24,11 @@ DECLARE
   v_failed BOOLEAN;
 BEGIN
   INSERT INTO public.stores(id,name) VALUES(s1,'Extension store A'),(s2,'Extension store B');
-  INSERT INTO public.users(id,store_id,username,full_name) VALUES
-    (u1,s1,'extension_owner_a','Extension Owner A'),
-    (u2,s2,'extension_owner_b','Extension Owner B');
+  INSERT INTO public.users(id,auth_user_id,store_id,username,full_name) VALUES
+    (u1,auth1,s1,'extension_owner_a','Extension Owner A'),
+    (u2,auth2,s2,'extension_owner_b','Extension Owner B');
+  INSERT INTO public.user_roles(user_id,role_id,granted_by) VALUES
+    (u1,'owner',u1),(u2,'owner',u2);
   INSERT INTO public.suppliers(id,store_id,code,name,current_debt) VALUES
     (sup1,s1,'EX-SUP-A','Extension Supplier A',1000),
     (sup2,s2,'EX-SUP-B','Extension Supplier B',1000);
@@ -42,8 +45,15 @@ BEGIN
     VALUES(inv1,s1,'EX-INV-A','SALE',NOW(),cus1,u1),
           (inv2,s2,'EX-INV-B','SALE',NOW(),NULL,u2),
           (inv3,s1,'EX-INV-A2','SALE',NOW(),cus1,u1);
+  PERFORM set_config('request.jwt.claim.sub',auth1::TEXT,TRUE);
   INSERT INTO public.invoice_items(id,invoice_id,product_id,quantity,quantity_unit_id,unit_price,line_total)
-    VALUES(ii1,inv1,p1,2,'pcs',10,20),(ii2,inv2,p2,2,'pcs',10,20),(ii3,inv3,p1,1,'pcs',10,10);
+    VALUES(ii1,inv1,p1,2,'pcs',10,20);
+  PERFORM set_config('request.jwt.claim.sub',auth2::TEXT,TRUE);
+  INSERT INTO public.invoice_items(id,invoice_id,product_id,quantity,quantity_unit_id,unit_price,line_total)
+    VALUES(ii2,inv2,p2,2,'pcs',10,20);
+  PERFORM set_config('request.jwt.claim.sub',auth1::TEXT,TRUE);
+  INSERT INTO public.invoice_items(id,invoice_id,product_id,quantity,quantity_unit_id,unit_price,line_total)
+    VALUES(ii3,inv3,p1,1,'pcs',10,10);
 
   INSERT INTO public.sales_returns(id,store_id,return_number,original_invoice_id,created_by)
     VALUES(sr1,s1,'EX-SRET-A',inv1,u1);

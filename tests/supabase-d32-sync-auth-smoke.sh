@@ -4,6 +4,19 @@ set -euo pipefail
 : "${API_URL:?API_URL is required}"
 : "${DB_URL:?DB_URL is required}"
 : "${ANON_KEY:?ANON_KEY is required}"
+: "${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}"
+
+API_HOST="${API_URL#*://}"
+API_HOST="${API_HOST%%[:/]*}"
+DB_AUTHORITY="${DB_URL#*://}"
+DB_AUTHORITY="${DB_AUTHORITY#*@}"
+DB_HOST="${DB_AUTHORITY%%[:/]*}"
+if [[ "$API_URL" != http://* ||
+      ( "$API_HOST" != 127.0.0.1 && "$API_HOST" != localhost ) ||
+      ( "$DB_HOST" != 127.0.0.1 && "$DB_HOST" != localhost ) ]]; then
+  echo "Refusing to run D3.2 Auth smoke tests against a non-local Supabase project." >&2
+  exit 2
+fi
 
 PASSWORD='AtackPlus-D32-Auth-2026!'
 STORE='d1000000-0000-4000-8000-000000000001'
@@ -15,13 +28,27 @@ OWNER_INVOICE='d5000000-0000-4000-8000-000000000001'
 SELLER_INVOICE='d5000000-0000-4000-8000-000000000002'
 PURCHASE_EVENT='d6000000-0000-4000-8000-000000000001'
 
-signup_identity() {
+create_identity() {
   local label="$1"
-  curl --fail-with-body --silent --show-error \
-    -X POST "${API_URL}/auth/v1/signup" \
+  local email create_response auth_user_id signin_response
+  email="d32-auth-${GITHUB_RUN_ID:-local}-${label}@example.test"
+  create_response="$(curl --fail-with-body --silent --show-error \
+    -X POST "${API_URL}/auth/v1/admin/users" \
+    -H "apikey: ${ANON_KEY}" \
+    -H "Authorization: Bearer ${SERVICE_ROLE_KEY}" \
+    -H "Content-Type: application/json" \
+    --data "$(jq -nc --arg email "$email" --arg password "$PASSWORD" \
+      '{email:$email,password:$password,email_confirm:true}')")"
+  auth_user_id="$(jq -er '.id' <<<"${create_response}")"
+  signin_response="$(curl --fail-with-body --silent --show-error \
+    -X POST "${API_URL}/auth/v1/token?grant_type=password" \
     -H "apikey: ${ANON_KEY}" \
     -H "Content-Type: application/json" \
-    --data "$(jq -nc --arg email "d32-auth-${GITHUB_RUN_ID:-local}-${label}@example.test" --arg password "${PASSWORD}" '{email:$email,password:$password}')"
+    --data "$(jq -nc --arg email "$email" --arg password "$PASSWORD" \
+      '{email:$email,password:$password}')")"
+  jq -nc --arg user_id "$auth_user_id" \
+    --arg access_token "$(jq -er '.access_token' <<<"${signin_response}")" \
+    '{user:{id:$user_id},access_token:$access_token}'
 }
 
 rpc_call() {
@@ -54,9 +81,9 @@ expect_rpc_error() {
   fi
 }
 
-echo "Creating real Supabase Auth identities for D3.2 owner and seller..."
-OWNER_RESPONSE="$(signup_identity owner)"
-SELLER_RESPONSE="$(signup_identity seller)"
+echo "Creating real Supabase Auth identities via the local Auth Admin API..."
+OWNER_RESPONSE="$(create_identity owner)"
+SELLER_RESPONSE="$(create_identity seller)"
 OWNER_AUTH_ID="$(jq -er '.user.id' <<<"${OWNER_RESPONSE}")"
 OWNER_TOKEN="$(jq -er '.access_token' <<<"${OWNER_RESPONSE}")"
 SELLER_AUTH_ID="$(jq -er '.user.id' <<<"${SELLER_RESPONSE}")"

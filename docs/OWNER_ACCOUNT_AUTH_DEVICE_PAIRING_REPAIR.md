@@ -2,8 +2,16 @@
 
 **Branch:** `repair/verified-fixes`  
 **Baseline commit:** `e9be65e` (Flutter scaffold upload)  
-**Record status:** Audit findings recorded; implementation not started  
-**Last reviewed:** 2026-11-30
+**Record status:** Historical repair record; current first-owner decision is manual provisioning
+**Last reviewed:** 2026-12-02
+
+> **Decision update (2026-12-02):** The first owner is created manually in Supabase
+> Dashboard and linked to the store using
+> `docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql`. The authenticated
+> `create_store_for_authenticated_user` RPC and the `owner-bootstrap` prototype
+> are retired and must not be used. Sections below that describe those paths
+> record earlier proposals and CI history; they are superseded by this decision.
+> The hosted SQL execution and Dashboard behavior remain unapproved/unverified.
 
 > This document is the working repair record for the owner account and device-access flow. It distinguishes verified repository facts, approved product decisions, proposed implementation work, and items that still require runtime verification. Recording a step does not mean it has been implemented or accepted.
 
@@ -775,6 +783,8 @@ Consequently, the first device must be registered only after the owner Auth iden
 
 The existing `create_store_user_profile` RPC accepts an already-existing `auth.users` identity and then creates the application profile/role. It does not create a Supabase Auth identity or set a password. Therefore it cannot, by itself, implement the agreed owner workflow of creating a seller using only name and phone number. A trusted server-side Auth-user creation flow and a safe first-password/credential-delivery contract are still required; do not expose service-role credentials in Flutter and do not add paid SMS/OTP. The role-management SQL prevents a seller from granting the owner role; the technical role key `cashier` currently represents the seller role in the database.
 
+**Status note (2026-12-02):** the local source now includes the `create-seller-account` Edge Function, seller-provisioning migration, and protected client-side pending-request storage. Client storage tests pass locally, but Auth/Edge integration has not yet been run in this environment. This does not establish hosted readiness.
+
 ### 11.6 Recovery and hosted configuration
 
 Recovery-code issuance, verification, one-time consumption, rotation, and privileged Auth password reset are not implemented. The repository contains no completed recovery path. Local `supabase/config.toml` has email confirmations disabled, but this is not evidence of hosted project settings. Hosted provider/confirmation/password settings and the behavior of the Dashboard remain unverified.
@@ -796,10 +806,14 @@ The owner has confirmed that a seller's phone number must be **globally unique a
 The owner has also confirmed the agreed credential behavior:
 
 - The owner creates a seller using the seller's name and phone number only; no SMS/OTP is sent.
-- A trusted server-side function generates a strong random temporary password and creates the Supabase Auth identity. The service-role key must never be shipped to Flutter.
-- The temporary password is returned to the owner only at creation time and must not be stored or logged in plaintext.
+- A trusted server-side function derives a strong temporary password using a server-only HMAC secret and creates the Supabase Auth identity. The deterministic derivation lets an exact retry recover the same credential; the service-role key must never be shipped to Flutter.
+- The temporary password is returned to the authorized owner on creation and may be returned again only for an exact retry bound to that same owner, store and request. It must not be stored or logged in plaintext.
 - Changing the temporary password is **optional**. A seller may sign in, sell, and synchronize without changing it. No forced-change flag, first-login gate, or sync restriction may be introduced.
 - A later voluntary password-change path may be provided in account settings. Password recovery remains a separate unimplemented contract and must not be improvised.
+
+Before sending a seller-provisioning request, the client stores the idempotency key and the original owner, store, name and normalized-phone values in platform-protected storage; it never stores the temporary password. An exact retry is allowed only for the same authenticated owner, store and original payload. A different payload using the same key is rejected, and another identity must not receive the original result. The client keeps the pending request until the owner confirms receipt, then removes it. These guarantees require local Auth/Edge integration tests before being treated as verified.
+
+The local Edge request parser accepts only `idempotency_key`, `full_name` and `phone`, and enforces an 8 KiB body limit while reading the stream. Its service-independent tests run with `node --experimental-strip-types --test tests/seller-provisioning-edge.test.mjs`; they do not replace Auth/RPC integration tests.
 
 This is an accepted product requirement, not evidence that seller provisioning or phone-based login has been implemented or tested. No hosted database, Auth configuration, or Edge Function was changed by recording this decision.
 

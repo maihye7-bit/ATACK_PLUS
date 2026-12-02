@@ -1,61 +1,136 @@
-﻿
-
+import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/account_login_page.dart';
 import 'package:flutter/foundation.dart' show Key;
-import 'package:material_ui/material_ui.dart' show SnackBar;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:atack_plus/main.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
+
+class _FakeAuthGateway implements AccountAuthGateway {
+  String? signedInPhone;
+  String? signedInQr;
+
+  @override
+  Future<AuthenticatedAccount> signInOwner({
+    required String qrPayload,
+    required String password,
+  }) async {
+    signedInQr = qrPayload;
+    return const AuthenticatedAccount(
+      authUserId: '123e4567-e89b-42d3-a456-426614174010',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      storeId: '123e4567-e89b-42d3-a456-426614174000',
+      fullName: 'Owner',
+      roleId: 'owner',
+    );
+  }
+
+  @override
+  Future<AuthenticatedAccount> signInSeller({
+    required String phone,
+    required String password,
+  }) async {
+    signedInPhone = phone;
+    return const AuthenticatedAccount(
+      authUserId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174013',
+      storeId: '123e4567-e89b-42d3-a456-426614174000',
+      fullName: 'Seller',
+      roleId: 'cashier',
+      phone: '+213550123456',
+    );
+  }
+
+  @override
+  Future<AuthenticatedAccount?> currentAccount() async => null;
+
+  @override
+  Future<void> signOut() async {}
+}
 
 void main() {
-  testWidgets('displays the Arabic login screen', (tester) async {
-    await tester.pumpWidget(const AtackPlusApp());
+  testWidgets('displays seller login and validates empty credentials', (
+    tester,
+  ) async {
+    final gateway = _FakeAuthGateway();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
+      ),
+    );
 
     expect(find.text('ATACK PLUS'), findsOneWidget);
     expect(find.byKey(const Key('phone-field')), findsOneWidget);
     expect(find.byKey(const Key('password-field')), findsOneWidget);
-    expect(find.byKey(const Key('login-submit')), findsOneWidget);
-  });
-
-  testWidgets('validates empty login fields', (tester) async {
-    await tester.pumpWidget(const AtackPlusApp());
 
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('phone-field')), findsOneWidget);
-    expect(find.byKey(const Key('password-field')), findsOneWidget);
+    expect(find.text('تحقق من صيغة رقم الهاتف'), findsOneWidget);
+    expect(gateway.signedInPhone, isNull);
   });
 
-  testWidgets('shows pending authentication message', (tester) async {
-    await tester.pumpWidget(const AtackPlusApp());
+  testWidgets('seller login forwards entered phone to the auth gateway', (
+    tester,
+  ) async {
+    final gateway = _FakeAuthGateway();
+    AuthenticatedAccount? authenticated;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLoginPage(
+          authGateway: gateway,
+          onAuthenticated: (account) => authenticated = account,
+        ),
+      ),
+    );
 
+    await tester.enterText(find.byKey(const Key('phone-field')), '0550123456');
     await tester.enterText(
-      find.byKey(const Key('phone-field')),
-      '0550123456',
+      find.byKey(const Key('password-field')),
+      'test-password',
+    );
+    await tester.tap(find.byKey(const Key('login-submit')));
+    await tester.pumpAndSettle();
+
+    expect(gateway.signedInPhone, '0550123456');
+    expect(authenticated?.roleId, 'cashier');
+  });
+
+  testWidgets('switching to owner login requires a valid store QR payload', (
+    tester,
+  ) async {
+    final gateway = _FakeAuthGateway();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
+      ),
+    );
+
+    await tester.tap(find.text('مالك'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('store-locator-field')),
+      '{"v":1,"store_id":"123e4567-e89b-42d3-a456-426614174000"}',
     );
     await tester.enterText(
       find.byKey(const Key('password-field')),
       'test-password',
     );
-
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(gateway.signedInQr, contains('"store_id"'));
   });
 
-  testWidgets('password visibility toggle works', (tester) async {
-    await tester.pumpWidget(const AtackPlusApp());
-
-    final passwordFinder =
-        find.byKey(const Key('password-field'));
-
-    expect(passwordFinder, findsOneWidget);
-
-    await tester.tap(
-      find.byKey(const Key('password-visibility-toggle')),
+  testWidgets('password visibility toggle remains available', (tester) async {
+    final gateway = _FakeAuthGateway();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
+      ),
     );
+
+    await tester.tap(find.byKey(const Key('password-visibility-toggle')));
     await tester.pump();
 
-    expect(passwordFinder, findsOneWidget);
+    expect(find.byKey(const Key('password-field')), findsOneWidget);
   });
 }

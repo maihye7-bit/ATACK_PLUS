@@ -43,7 +43,7 @@ Do not apply this migration to production before a full backup and staging valid
   "id": "uuid-of-return",
   "invoice_id": "original-invoice-uuid",
   "return_number": "RET-001",
-  "refund_method": "CREDIT",
+  "refund_method": "CREDIT|CASH|OWNER_SETTLEMENT",
   "return_condition": "GOOD|DEFECTIVE|UNSALEABLE",
   "reason": "Customer requested return",
   "items": [
@@ -66,7 +66,11 @@ Do not apply this migration to production before a full backup and staging valid
   "success": true,
   "replayed": false,
   "return_id": "uuid",
-  "total_amount": 100.0000
+  "total_amount": 100.0000,
+  "applied_to_debt": 0.0000,
+  "customer_credit_created": 100.0000,
+  "cash_refunded": 0.0000,
+  "owner_settlement_pending": false
 }
 ```
 
@@ -77,8 +81,25 @@ Do not apply this migration to production before a full backup and staging valid
 - Binds the return to the original invoice line and caps returned quantity at the unreturned sold quantity.
 - Uses the original line's net sale value and original cost snapshot; caller-supplied price is not trusted.
 - GOOD items increase stock at original cost; DEFECTIVE/UNSALEABLE items are recorded without increasing saleable stock.
-- Applies the return against outstanding customer debt first; any excess becomes customer credit.
-- Automatic cash/card/bank payouts are disabled; return value is credited to the customer.
+- `CREDIT` requires a customer account; it clears outstanding debt first and records any excess as customer credit.
+- `CASH` requires `sales.return.settle` (or owner authority); it clears outstanding debt first and records only the remainder as cash paid.
+- `OWNER_SETTLEMENT` is for invoices without a customer account; it records the full amount as a store liability, not a customer or fake account.
+- The return stock location is derived from the original sale movements; the client-supplied location is not trusted.
+- The return RPC atomically balances its refund/liability and inventory/COGS entries; the later owner payout separately clears the liability to cash.
+
+### 2. Anonymous Return Cash Settlement
+
+**RPC**: `process_customer_return_settlement`
+
+Owners call this after paying an outstanding anonymous return in cash:
+
+```json
+{
+  "return_id": "uuid-of-owner-settled-return"
+}
+```
+
+The RPC requires `users.manage`, posts a balanced debit to account `2110` and credit to cash account `1000`, records the owner and timestamp, and rejects a second payout. Replaying the same operation ID is idempotent.
 
 ### 2. Purchase Return
 
@@ -312,6 +333,10 @@ The authenticated mobile/desktop client must use the device-credential and deliv
 - `revoke_sync_device(p_device_id)`: owner revokes the device credential. A revoked device cannot Pull or ACK.
 
 Store the raw device token only in the platform secure credential store (Android Keystore / Windows protected credential storage). Never write it to logs, analytics, ordinary preferences, crash reports or Outbox payloads.
+
+### Business writes
+
+Authenticated sale and sale-return RPCs require `p_device_id` and `p_device_token` in addition to the store, operation ID and payload. The credential is a separate RPC argument; do not add it to the business payload or persist it with the Outbox operation. The token must belong to the authenticated user and the supplied store. Tokenless legacy overloads are not executable by `authenticated`.
 
 ### Pull page
 

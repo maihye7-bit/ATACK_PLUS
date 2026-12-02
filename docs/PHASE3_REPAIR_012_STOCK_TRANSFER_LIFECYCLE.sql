@@ -175,6 +175,10 @@ BEGIN
         UNION ALL
         SELECT store_id FROM public.purchase_returns WHERE id=NEW.source_id
       ) AS return_sources LIMIT 1;
+    WHEN 'RETURN_SETTLEMENT' THEN
+      SELECT store_id INTO v_store FROM public.sales_returns
+       WHERE id=NEW.source_id AND refund_method='OWNER_SETTLEMENT'
+         AND settled_amount>0 FOR SHARE;
     WHEN 'PAYMENT' THEN
       PERFORM 1 FROM public.customer_payments WHERE id=NEW.source_id FOR SHARE;
       PERFORM 1 FROM public.supplier_payments WHERE id=NEW.source_id FOR SHARE;

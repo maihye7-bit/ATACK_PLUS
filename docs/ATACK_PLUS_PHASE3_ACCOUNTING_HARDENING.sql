@@ -40,6 +40,7 @@ BEGIN
     (p_store_id,'1300','Trade Receivables','CURRENT_ASSET',TRUE),
     (p_store_id,'2000','Trade Payables','CURRENT_LIABILITY',TRUE),
     (p_store_id,'2100','Customer Credit Balances','CURRENT_LIABILITY',TRUE),
+    (p_store_id,'2110','Unsettled Anonymous Customer Returns','CURRENT_LIABILITY',TRUE),
     (p_store_id,'2200','Supplier Advances','CURRENT_ASSET',TRUE),
     (p_store_id,'4000','Sales Revenue','REVENUE',TRUE),
     (p_store_id,'4010','Sales Returns','REVENUE',TRUE),
@@ -182,7 +183,7 @@ DECLARE
   v_existing_credit NUMERIC(18,4);
   v_existing_count INTEGER;
 BEGIN
-  IF p_source_type NOT IN ('SALE','PURCHASE','RETURN','PAYMENT','EXPENSE','REVENUE','ADJUSTMENT','TRANSFER')
+  IF p_source_type NOT IN ('SALE','PURCHASE','RETURN','RETURN_SETTLEMENT','PAYMENT','EXPENSE','REVENUE','ADJUSTMENT','TRANSFER')
      OR p_source_id IS NULL OR p_posted_by IS NULL THEN
     RAISE EXCEPTION 'Invalid journal source or posting user';
   END IF;
@@ -429,6 +430,7 @@ AS $sale_return_accounting$
 DECLARE
  v_result JSONB; v_id UUID:=(p_payload->>'id')::UUID; v_user UUID;
  v_total NUMERIC(18,4); v_applied NUMERIC(18,4); v_credit NUMERIC(18,4);
+ v_cash NUMERIC(18,4); v_refund_method TEXT;
  v_inventory NUMERIC(18,4); v_lines JSONB:='[]'::JSONB; v_audit_items JSONB;
 BEGIN
   -- A seller may return only invoices attributed to that seller. The owner,
@@ -457,8 +459,8 @@ BEGIN
    PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
    RETURN v_result;
  END IF;
- SELECT created_by,total_amount,applied_to_debt,customer_credit_created
-   INTO v_user,v_total,v_applied,v_credit
+ SELECT created_by,total_amount,applied_to_debt,customer_credit_created,cash_refunded,refund_method
+   INTO v_user,v_total,v_applied,v_credit,v_cash,v_refund_method
    FROM public.sales_returns WHERE id=v_id AND store_id=p_store_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Sales return missing after successful RPC'; END IF;
  v_applied:=COALESCE(v_applied,0);
@@ -475,7 +477,8 @@ BEGIN
    jsonb_build_object('id',sr.id,'store_id',sr.store_id,'return_number',sr.return_number,
      'original_invoice_id',sr.original_invoice_id,'reason',sr.reason,'refund_method',sr.refund_method,
      'total_amount',sr.total_amount,'applied_to_debt',v_applied,
-     'customer_credit_created',v_credit,'items',v_audit_items)
+     'customer_credit_created',v_credit,'cash_refunded',COALESCE(v_cash,0),
+     'settled_amount',sr.settled_amount,'items',v_audit_items)
  FROM public.sales_returns sr WHERE sr.id=v_id AND sr.store_id=p_store_id;
  PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
  IF v_total>0 THEN
@@ -486,6 +489,12 @@ BEGIN
  END IF;
  IF v_credit>0 THEN
    v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','2100','entry_type','CREDIT','amount',v_credit,'description','Customer credit balance created'));
+ END IF;
+ IF COALESCE(v_cash,0)>0 THEN
+   v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','1000','entry_type','CREDIT','amount',v_cash,'description','Cash refund paid'));
+ END IF;
+ IF v_refund_method='OWNER_SETTLEMENT' AND v_total>0 THEN
+   v_lines:=v_lines||jsonb_build_array(jsonb_build_object('account_code','2110','entry_type','CREDIT','amount',v_total,'description','Anonymous customer return payable'));
  END IF;
  SELECT COALESCE(SUM(total_value),0) INTO v_inventory
    FROM public.stock_movements WHERE reference_id=v_id AND reference_type='return' AND type='RETURN_IN';
@@ -501,6 +510,64 @@ BEGIN
  RETURN v_result;
 END;
 $sale_return_accounting$;
+
+-- Owner cash settlement of an anonymous return is atomic, audited and one-time.
+CREATE OR REPLACE FUNCTION public.process_customer_return_settlement(
+ p_store_id UUID,p_operation_id UUID,p_payload JSONB
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $customer_return_settlement$
+DECLARE
+ v_return_id UUID:=NULLIF(p_payload->>'return_id','')::UUID;
+ v_user UUID; v_replay BOOLEAN; v_amount NUMERIC(18,4);
+ v_method TEXT; v_settled_amount NUMERIC(18,4); v_lines JSONB;
+BEGIN
+ SELECT c.app_user_id,c.already_processed INTO v_user,v_replay
+   FROM public._claim_business_operation(
+     p_store_id,p_operation_id,'customer_return_settlement',v_return_id,p_payload,'users.manage'
+   ) c;
+ IF v_replay THEN
+   RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'return_id',v_return_id);
+ END IF;
+
+ SELECT refund_method,total_amount,settled_amount
+   INTO v_method,v_amount,v_settled_amount
+   FROM public.sales_returns
+  WHERE id=v_return_id AND store_id=p_store_id
+  FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Sales return not found'; END IF;
+ IF v_method<>'OWNER_SETTLEMENT' THEN
+   RAISE EXCEPTION 'Only anonymous returns can be settled by the owner';
+ END IF;
+ IF v_amount<=0 THEN RAISE EXCEPTION 'Return settlement amount must be positive'; END IF;
+ IF v_settled_amount<>0 THEN RAISE EXCEPTION 'Anonymous return has already been settled'; END IF;
+
+ PERFORM set_config('app.return_rpc_audit_owned','true',TRUE);
+ UPDATE public.sales_returns
+    SET settled_amount=v_amount,settled_by=v_user,settled_at=NOW(),
+        settlement_operation_id=p_operation_id
+  WHERE id=v_return_id AND store_id=p_store_id;
+ INSERT INTO public.audit_logs(store_id,user_id,entity_type,entity_id,action,new_values_json)
+ VALUES(p_store_id,v_user,'sales_returns',v_return_id,'SETTLE',
+   jsonb_build_object('refund_method','CASH','settled_amount',v_amount,
+     'settlement_operation_id',p_operation_id));
+ PERFORM set_config('app.return_rpc_audit_owned','false',TRUE);
+
+ v_lines:=jsonb_build_array(
+   jsonb_build_object('account_code','2110','entry_type','DEBIT','amount',v_amount,
+     'description','Settle anonymous customer return payable'),
+   jsonb_build_object('account_code','1000','entry_type','CREDIT','amount',v_amount,
+     'description','Owner cash settlement')
+ );
+ PERFORM public._post_journal_entry(
+   p_store_id,'RETURN_SETTLEMENT',v_return_id,
+   'Anonymous customer return settlement '||v_return_id::TEXT,v_user,v_lines
+ );
+ RETURN jsonb_build_object('success',TRUE,'replayed',FALSE,'return_id',v_return_id,
+   'settled_amount',v_amount);
+END;
+$customer_return_settlement$;
 
 -- Purchase returns reduce supplier payables or create supplier advances; no cash payout.
 ALTER FUNCTION public.process_purchase_return(UUID,UUID,JSONB) RENAME TO process_purchase_return_pre_accounting;
@@ -566,8 +633,10 @@ $purchase_return_accounting$;
 
 REVOKE ALL ON FUNCTION public.process_sale_return_pre_accounting(UUID,UUID,JSONB) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.process_purchase_return_pre_accounting(UUID,UUID,JSONB) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.process_customer_return_settlement(UUID,UUID,JSONB) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.process_sale_return(UUID,UUID,JSONB) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.process_purchase_return(UUID,UUID,JSONB) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.process_customer_return_settlement(UUID,UUID,JSONB) TO authenticated;
 
 -- Subsequent purchase receipts reclassify goods-in-transit into inventory.
 ALTER FUNCTION public.process_purchase_receipt(UUID,UUID,JSONB) RENAME TO process_purchase_receipt_pre_accounting;
@@ -855,6 +924,7 @@ REVOKE ALL ON FUNCTION public.process_purchase(UUID,UUID,JSONB) FROM PUBLIC,anon
 REVOKE ALL ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.process_sale_return(UUID,UUID,JSONB) FROM PUBLIC,anon;
+REVOKE ALL ON FUNCTION public.process_customer_return_settlement(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.process_purchase_return(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.process_purchase_receipt(UUID,UUID,JSONB) FROM PUBLIC,anon;
 REVOKE ALL ON FUNCTION public.process_purchase_amendment(UUID,UUID,JSONB) FROM PUBLIC,anon;
@@ -863,5 +933,6 @@ GRANT EXECUTE ON FUNCTION public.process_sale_invoice(UUID,UUID,JSONB) TO authen
 GRANT EXECUTE ON FUNCTION public.process_purchase(UUID,UUID,JSONB) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.process_customer_return_settlement(UUID,UUID,JSONB) TO authenticated;
 
 COMMIT;

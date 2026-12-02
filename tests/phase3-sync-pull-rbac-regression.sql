@@ -2,12 +2,6 @@
 -- Runs after RBAC read hardening and owner/seller role consolidation.
 BEGIN;
 
-INSERT INTO public.devices(id,store_id,device_name,device_type)
-VALUES ('99300000-0000-4000-8000-000000000001',
-        '10000000-0000-4000-8000-000000000001',
-        'D3.2 R1 Pull visibility test','DESKTOP')
-ON CONFLICT (id) DO NOTHING;
-
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
 VALUES
  ('99100000-0000-4000-8000-000000000011','20100000-0000-4000-8000-000000000011',
@@ -24,6 +18,48 @@ VALUES
  ('99100000-0000-4000-8000-000000000012','cashier'),
  ('99100000-0000-4000-8000-000000000013','owner')
 ON CONFLICT (user_id,role_id) DO NOTHING;
+
+CREATE TEMP TABLE d32_r1_temp_context(id INTEGER) ON COMMIT DROP;
+CREATE FUNCTION pg_temp.d32_r1_pull_ids(p_table_name TEXT)
+RETURNS TABLE(record_uuid UUID)
+LANGUAGE sql
+AS $pull_ids$
+  SELECT (event->>'record_uuid')::UUID
+    FROM jsonb_array_elements(
+      public.get_unsynced_records_page(
+        '10000000-0000-4000-8000-000000000001',
+        current_setting('atack_test.d32_r1_device'),
+        p_table_name,
+        current_setting('atack_test.d32_r1_token')
+      )->'events'
+    ) AS event
+$pull_ids$;
+GRANT EXECUTE ON FUNCTION pg_temp.d32_r1_pull_ids(TEXT) TO authenticated;
+
+SELECT set_config('request.jwt.claim.sub','20100000-0000-4000-8000-000000000013',TRUE);
+SELECT set_config('request.jwt.claim.role','authenticated',TRUE);
+SET LOCAL ROLE authenticated;
+DO $register_pull_devices$
+DECLARE
+  v_owner JSONB;
+  v_seller_a JSONB;
+  v_seller_b JSONB;
+BEGIN
+  v_owner:=public.register_sync_device(
+    '99100000-0000-4000-8000-000000000013','D3.2 R1 Owner Device','DESKTOP');
+  v_seller_a:=public.register_sync_device(
+    '99100000-0000-4000-8000-000000000011','D3.2 R1 Seller A Device','DESKTOP');
+  v_seller_b:=public.register_sync_device(
+    '99100000-0000-4000-8000-000000000012','D3.2 R1 Seller B Device','DESKTOP');
+  PERFORM set_config('atack_test.d32_r1_owner_device',v_owner->>'device_id',TRUE);
+  PERFORM set_config('atack_test.d32_r1_owner_token',v_owner->>'device_token',TRUE);
+  PERFORM set_config('atack_test.d32_r1_seller_a_device',v_seller_a->>'device_id',TRUE);
+  PERFORM set_config('atack_test.d32_r1_seller_a_token',v_seller_a->>'device_token',TRUE);
+  PERFORM set_config('atack_test.d32_r1_seller_b_device',v_seller_b->>'device_id',TRUE);
+  PERFORM set_config('atack_test.d32_r1_seller_b_token',v_seller_b->>'device_token',TRUE);
+END
+$register_pull_devices$;
+RESET ROLE;
 
 INSERT INTO public.customers(id,store_id,code,name)
 VALUES ('99200000-0000-4000-8000-000000000001',
@@ -175,106 +211,72 @@ SELECT public.log_change(
 -- Seller A: only its own sales chain and shared product data are visible.
 SELECT set_config('request.jwt.claim.sub','20100000-0000-4000-8000-000000000011',TRUE);
 SELECT set_config('request.jwt.claim.role','authenticated',TRUE);
+SELECT set_config('atack_test.d32_r1_device',
+  current_setting('atack_test.d32_r1_seller_a_device'),TRUE);
+SELECT set_config('atack_test.d32_r1_token',
+  current_setting('atack_test.d32_r1_seller_a_token'),TRUE);
 SET LOCAL ROLE authenticated;
 DO $seller_a_pull$
 DECLARE n INTEGER;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not isolate invoice headers';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoice_items',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoice_items')
       WHERE record_uuid='99500000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoice_items',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoice_items')
       WHERE record_uuid='99500000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not inherit invoice-item ownership';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','return_items',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('return_items')
       WHERE record_uuid='99700000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','return_items',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('return_items')
       WHERE record_uuid='99700000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not inherit return-item invoice ownership';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','payment_allocations',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('payment_allocations')
       WHERE record_uuid='aaa00000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','payment_allocations',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('payment_allocations')
       WHERE record_uuid='aaa00000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not enforce both payment and invoice ownership';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','sales_returns',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('sales_returns')
       WHERE record_uuid='99600000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','sales_returns',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('sales_returns')
       WHERE record_uuid='99600000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not inherit original invoice ownership for sales returns';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','customer_ledgers',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('customer_ledgers')
       WHERE record_uuid='99900000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','customer_ledgers',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('customer_ledgers')
       WHERE record_uuid='99900000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not isolate customer ledger rows';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','customer_payments',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('customer_payments')
       WHERE record_uuid='99800000-0000-4000-8000-000000000011')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','customer_payments',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('customer_payments')
       WHERE record_uuid='99800000-0000-4000-8000-000000000012') THEN
     RAISE EXCEPTION 'Seller A Pull did not isolate customer payments';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','supplier_payments',0)
+  IF EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('supplier_payments')
       WHERE record_uuid='99500000-0000-4000-8000-000000000022') THEN
     RAISE EXCEPTION 'Seller Pull exposed supplier payment events without suppliers.payments';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','purchases',0)
+  IF EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('purchases')
       WHERE record_uuid='99500000-0000-4000-8000-000000000021') THEN
     RAISE EXCEPTION 'Seller Pull exposed a purchase event without purchases.read';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','products',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('products')
       WHERE record_uuid='50000000-0000-4000-8000-000000000001') THEN
     RAISE EXCEPTION 'Seller Pull hid shared product data';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','tombstones',0)
-      WHERE record_uuid='99500000-0000-4000-8000-000000000031')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','tombstones',0)
-      WHERE record_uuid='99500000-0000-4000-8000-000000000032') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('tombstones')
+      WHERE record_uuid='50000000-0000-4000-8000-000000000001')
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('tombstones')
+      WHERE record_uuid='99500000-0000-4000-8000-000000000041') THEN
     RAISE EXCEPTION 'Seller Pull did not scope tombstones to readable master data';
   END IF;
   RAISE NOTICE 'PASS: seller Pull is restricted to own sales chain, shared products and authorized tombstones';
@@ -284,16 +286,16 @@ RESET ROLE;
 
 -- Seller B sees its own records, not Seller A's.
 SELECT set_config('request.jwt.claim.sub','20100000-0000-4000-8000-000000000012',TRUE);
+SELECT set_config('atack_test.d32_r1_device',
+  current_setting('atack_test.d32_r1_seller_b_device'),TRUE);
+SELECT set_config('atack_test.d32_r1_token',
+  current_setting('atack_test.d32_r1_seller_b_token'),TRUE);
 SET LOCAL ROLE authenticated;
 DO $seller_b_pull$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000012')
-     OR EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+     OR EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000011') THEN
     RAISE EXCEPTION 'Seller B Pull did not isolate invoice headers';
   END IF;
@@ -303,29 +305,23 @@ RESET ROLE;
 
 -- Owner retains store-wide visibility, including purchase and supplier tombstone events.
 SELECT set_config('request.jwt.claim.sub','20100000-0000-4000-8000-000000000013',TRUE);
+SELECT set_config('atack_test.d32_r1_device',
+  current_setting('atack_test.d32_r1_owner_device'),TRUE);
+SELECT set_config('atack_test.d32_r1_token',
+  current_setting('atack_test.d32_r1_owner_token'),TRUE);
 SET LOCAL ROLE authenticated;
 DO $owner_pull$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+  IF NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000011')
-     OR NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','invoices',0)
+     OR NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('invoices')
       WHERE record_uuid='99400000-0000-4000-8000-000000000012')
-     OR NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','supplier_payments',0)
+     OR NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('supplier_payments')
       WHERE record_uuid='99500000-0000-4000-8000-000000000022')
-     OR NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','purchases',0)
+     OR NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('purchases')
       WHERE record_uuid='99500000-0000-4000-8000-000000000021')
-     OR NOT EXISTS (SELECT 1 FROM public.get_unsynced_records(
-      '10000000-0000-4000-8000-000000000001',
-      '99300000-0000-4000-8000-000000000001','tombstones',0)
-      WHERE record_uuid='99500000-0000-4000-8000-000000000032') THEN
+     OR NOT EXISTS (SELECT 1 FROM pg_temp.d32_r1_pull_ids('tombstones')
+      WHERE record_uuid='99500000-0000-4000-8000-000000000041') THEN
     RAISE EXCEPTION 'Owner Pull lost store-wide visibility';
   END IF;
   RAISE NOTICE 'PASS: owner Pull retains store-wide visibility';

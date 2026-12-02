@@ -1,5 +1,5 @@
 name: Supabase Auth integration smoke test
-# Retry owner-bootstrap diagnostic after store-creation failure classification.
+# Exercises manual first-owner and owner-managed seller provisioning locally.
 
 on:
   push:
@@ -37,7 +37,13 @@ jobs:
             echo "SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
 
-      - name: Start owner bootstrap Edge Function locally
+      - name: Apply canonical Supabase migrations to the local stack
+        run: supabase db reset --local
+
+      - name: Assert manual first-owner provisioning boundary
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/manual-owner-only-regression.sql
+
+      - name: Start seller provisioning Edge Function locally
         shell: bash
         run: |
           set -euo pipefail
@@ -47,82 +53,32 @@ jobs:
             printf 'SUPABASE_URL=%s\n' "$API_URL"
             printf 'SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
             printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
-            printf 'OWNER_BOOTSTRAP_RATE_LIMIT_SECRET=%s\n' "$(openssl rand -hex 32)"
-            printf 'ATACK_TEST_MODE=true\n'
-            printf 'ATACK_ENABLE_OWNER_BOOTSTRAP_PROTOTYPE=true\n'
+            printf 'SELLER_TEMP_PASSWORD_SECRET=%s\n' "$(openssl rand -hex 32)"
           } > "$FUNCTION_ENV"
-          supabase functions serve owner-bootstrap --env-file "$FUNCTION_ENV" > /tmp/owner-bootstrap-edge.log 2>&1 &
-          echo "$!" > /tmp/owner-bootstrap-edge.pid
-
-      - name: Apply ATACK PLUS SQL to Supabase PostgreSQL
-        run: |
-          set -euo pipefail
-          apply_sql() {
-            echo "Applying $1"
-            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$1"
-          }
-          apply_sql docs/POSTGRES_SCHEMA_PHASE1_FIXED.sql
-          apply_sql docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql
-          apply_sql docs/ATACK_PLUS_PHASE2_BUSINESS_RPCS.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_RETURNS_INVENTORY_ACCOUNTING.sql
-          apply_sql docs/ATACK_PLUS_BUSINESS_RETURNS_REPAIR.sql
-          apply_sql docs/ATACK_PLUS_PURCHASE_RECEIVING_EXTENSIONS.sql
-          apply_sql docs/ATACK_PLUS_PURCHASE_AMENDMENTS.sql
-          apply_sql docs/ATACK_PLUS_PURCHASE_RETURN_RECEIPT_LINK.sql
-          apply_sql docs/ATACK_PLUS_STOCK_ADJUSTMENT_REPAIR.sql
-          apply_sql docs/PHASE3_REPAIR_010_STORE_SCOPED_WAREHOUSES.sql
-          apply_sql docs/PHASE3_REPAIR_011_NEGATIVE_STOCK_AUDIT.sql
-          apply_sql docs/ATACK_PLUS_BUSINESS_OPERATION_LOCK_ORDER_REPAIR.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_SECURITY_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_ACCOUNTING_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_SYNC_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_SYNC_PUSH_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_AUDIT_SECURITY_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_AUDIT_EVENT_COVERAGE.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_USER_ROLE_DEVICE_SECURITY.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_USER_ACCOUNT_SECURITY.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_SECURITY_CATALOG_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_RBAC_READ_HARDENING.sql
-          apply_sql docs/ATACK_PLUS_PHASE3_OWNER_SELLER_ROLE_CONSOLIDATION.sql
-          apply_sql docs/OWNER_ACCOUNT_STORE_PROVISIONING.sql
-          # Stage 6 runs after final owner/seller permission consolidation.
-          apply_sql docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql
-          # Stage 7: real-JWT owner/seller price policy and security hardening.
-          apply_sql docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
-          sleep 3
+          supabase functions serve create-seller-account --env-file "$FUNCTION_ENV" > /tmp/create-seller-account-edge.log 2>&1 &
+          echo "$!" > /tmp/create-seller-account-edge.pid
+          ready=false
+          for attempt in {1..30}; do
+            if curl --fail --silent --show-error -X OPTIONS \
+              -H "apikey: $ANON_KEY" \
+              "$API_URL/functions/v1/create-seller-account" >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat /tmp/create-seller-account-edge.log >&2
+            exit 1
+          fi
+          rm -f "$FUNCTION_ENV"
 
       - name: Run real Auth and PostgREST integration smoke test
         run: bash tests/supabase-auth-smoke.sh
-      - name: Run owner bootstrap ledger SQL regression
-        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/owner-bootstrap-ledger-regression.sql"
-      - name: Run owner bootstrap Edge Function integration smoke
-        run: bash tests/owner-bootstrap-edge-smoke.sh
+      - name: Run phone identity regression
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 -f "tests/phone-identity-global-uniqueness-regression.sql"
 
-      # Apply the approved D3.2 synchronization contract after the legacy
-      # Auth/business smoke has completed, then exercise the new API with real JWTs.
-      - name: Apply D3.2 sync hardening to Supabase Auth stack
-        run: |
-          set -euo pipefail
-          apply_sql() {
-            echo "Applying $1"
-            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$1"
-          }
-          apply_sql docs/PHASE3_REPAIR_005_SYNC_PULL_RBAC.sql
-          apply_sql docs/PHASE3_REPAIR_006_DEVICE_CREDENTIAL_BINDING.sql
-          apply_sql docs/PHASE3_REPAIR_007_SYNC_DELIVERY_ACK.sql
-          apply_sql docs/PHASE3_REPAIR_008_TOMBSTONE_EVENT_CONTRACT.sql
-          apply_sql docs/PHASE3_REPAIR_009_TOMBSTONE_SYNC_STATE_SEMANTICS.sql
-          apply_sql docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql
-          apply_sql docs/PHASE5_REPAIR_001_STABLE_DELIVERY_REPLAY.sql
-          # Stage 3 Parts C2/D/E: apply transfer, auditable count and ledger contracts
-          # on the real Supabase PostgreSQL stack after device/Pull dependencies.
-          apply_sql docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql
-          apply_sql docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
-          sleep 3
-
-      - name: Run manual first-owner provisioning integration regression
+      - name: Run manual owner and seller provisioning integration regression
         run: bash tests/owner-manual-provisioning-smoke.sh
 
       - name: Run D3.2 real Auth and PostgREST synchronization regression

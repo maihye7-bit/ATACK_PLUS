@@ -1,4 +1,10 @@
--- Owner account bootstrap: first authenticated owner creates exactly one store.
+-- DEPRECATED: do not apply this file.
+-- It grants authenticated callers access to self-service first-store creation,
+-- which conflicts with the approved manual first-owner provisioning decision.
+-- The canonical migration chain drops this RPC. See
+-- docs/OWNER_ACCOUNT_MANUAL_PROVISIONING_RUNBOOK.md.
+--
+-- Historical owner account bootstrap: first authenticated owner creates exactly one store.
 -- This migration replaces the definition that previously existed only in a legacy
 -- archived schema file, which is not part of the CI migration sequence.
 

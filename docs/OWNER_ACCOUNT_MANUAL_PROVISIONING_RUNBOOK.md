@@ -71,7 +71,7 @@ The proposed QR payload is versioned and contains only the store locator:
 - A copied QR code must never grant a session, read store data, register a device, or bypass RLS.
 - The app must reject unsupported versions, malformed UUIDs, and non-v4 UUIDs before attempting sign-in.
 
-The exact QR payload is a proposed client contract; it has not yet been implemented or accepted by an end-to-end Flutter test.
+The Flutter source parses this payload and accepts it in the owner login form. The widget test uses a fake authentication gateway; it does not verify a camera scan or a real Supabase sign-in.
 
 ## 6. First login and device registration
 

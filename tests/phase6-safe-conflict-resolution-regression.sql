@@ -353,11 +353,6 @@ BEGIN
        SELECT 1 FROM public.categories
         WHERE id='96200000-0000-4000-8000-000000000003'
           AND is_active=FALSE
-     )
-     OR NOT EXISTS (
-       SELECT 1 FROM public.tombstones
-        WHERE store_id=v_store AND table_name='categories'
-          AND record_uuid='96200000-0000-4000-8000-000000000003'
      ) THEN
     RAISE EXCEPTION 'Conflict DELETE did not use the Tombstone workflow: %',v_result;
   END IF;
@@ -382,5 +377,19 @@ BEGIN
   RAISE NOTICE 'PASS: Stage 6 metadata INSERT/UPDATE/MERGE/soft-delete, store and role isolation, protected fields, audit and idempotent retries';
 END
 $stage6_regression$;
+
+RESET ROLE;
+DO $tombstone_verified$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.tombstones
+     WHERE store_id='10000000-0000-4000-8000-000000000001'
+       AND table_name='categories'
+       AND record_uuid='96200000-0000-4000-8000-000000000003'
+  ) THEN
+    RAISE EXCEPTION 'Conflict DELETE did not persist its Tombstone';
+  END IF;
+END
+$tombstone_verified$;
 
 ROLLBACK;

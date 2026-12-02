@@ -19,12 +19,15 @@ enabled = true
 site_url = "http://127.0.0.1:3000"
 additional_redirect_urls = ["http://localhost:3000"]
 jwt_expiry = 3600
-enable_signup = true
+enable_signup = false
 
 [auth.email]
 enabled = true
 enable_confirmations = false
 
 [functions.owner-bootstrap]
-# Local CI prototype only; handler returns 410 unless both test-only env flags are set.
-verify_jwt = false
+# Retired prototype; manual first-owner provisioning is the supported path.
+verify_jwt = true
+
+[functions.create-seller-account]
+verify_jwt = true

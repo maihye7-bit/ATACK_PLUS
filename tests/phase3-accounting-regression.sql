@@ -31,11 +31,9 @@ BEGIN
  END IF;
 
  FOREACH v_proc IN ARRAY ARRAY[
-   'public.process_sale_invoice(uuid,uuid,jsonb)',
    'public.process_purchase(uuid,uuid,jsonb)',
    'public.process_customer_payment(uuid,uuid,jsonb)',
    'public.process_supplier_payment(uuid,uuid,jsonb)',
-   'public.process_sale_return(uuid,uuid,jsonb)',
    'public.process_purchase_return(uuid,uuid,jsonb)',
    'public.process_purchase_receipt(uuid,uuid,jsonb)',
    'public.process_purchase_amendment(uuid,uuid,jsonb)',
@@ -46,6 +44,20 @@ BEGIN
      RAISE EXCEPTION 'Accounting RPC grants are unsafe for %',v_proc;
    END IF;
  END LOOP;
+ IF has_function_privilege('anon',
+      'public.process_sale_invoice(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+    OR has_function_privilege('anon',
+      'public.process_sale_return(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+    OR has_function_privilege('authenticated',
+      'public.process_sale_invoice(uuid,uuid,jsonb)','EXECUTE')
+    OR has_function_privilege('authenticated',
+      'public.process_sale_return(uuid,uuid,jsonb)','EXECUTE')
+    OR NOT has_function_privilege('authenticated',
+      'public.process_sale_invoice(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege('authenticated',
+      'public.process_sale_return(uuid,uuid,jsonb,uuid,text)','EXECUTE') THEN
+   RAISE EXCEPTION 'Sale and return RPC grants must require device credentials';
+ END IF;
 
  -- A sale on credit, followed by a bank transfer collection, must create two distinct journals.
  INSERT INTO public.customers(id,store_id,code,name,current_debt,credit_balance,is_active)

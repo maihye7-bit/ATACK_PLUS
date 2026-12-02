@@ -49,10 +49,7 @@ void main() {
     expect(rows, hasLength(1));
     expect(rows.single['value'], 12345);
     final journalMode = await reopened.rawQuery('PRAGMA journal_mode');
-    expect(
-      journalMode.single.values.single.toString().toLowerCase(),
-      'wal',
-    );
+    expect(journalMode.single.values.single.toString().toLowerCase(), 'wal');
 
     await owner.close();
   });
@@ -81,6 +78,48 @@ void main() {
     expect(pragma.single.values.single, 1);
     await owner.close();
   });
+
+  test(
+    'migrates the metadata-only v1 database without losing metadata',
+    () async {
+      final fixture = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE _atack_runtime_metadata (
+              key TEXT PRIMARY KEY NOT NULL,
+              value TEXT NOT NULL
+            )
+          ''');
+            await database.insert('_atack_runtime_metadata', <String, Object?>{
+              'key': 'database_format',
+              'value': 'atack_plus_sqlite_v1',
+            });
+          },
+        ),
+      );
+      await fixture.close();
+
+      final owner = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      final database = await owner.open();
+
+      expect(await database.getVersion(), AtackDatabase.schemaVersion);
+      expect(await database.query('sync_outbox'), isEmpty);
+      expect(await database.query('sync_records'), isEmpty);
+      final metadata = await database.query(
+        '_atack_runtime_metadata',
+        where: 'key = ?',
+        whereArgs: <Object?>['database_format'],
+      );
+      expect(metadata.single['value'], 'atack_plus_sqlite_v2');
+      await owner.close();
+    },
+  );
 
   test('configures WAL journaling and normal synchronous mode', () async {
     final owner = AtackDatabase(
@@ -136,104 +175,103 @@ void main() {
   test(
     'serializes concurrent write transactions on the owned connection',
     () async {
-    final owner = AtackDatabase(
-      dbFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
-    final database = await owner.open();
-    await database.execute(
-      'CREATE TABLE transaction_order (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
-    );
+      final owner = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      final database = await owner.open();
+      await database.execute(
+        'CREATE TABLE transaction_order (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
+      );
 
-    final firstEntered = Completer<void>();
-    final releaseFirst = Completer<void>();
-    var secondEntered = false;
+      final firstEntered = Completer<void>();
+      final releaseFirst = Completer<void>();
+      var secondEntered = false;
 
-    final first = owner.transaction<void>((transaction) async {
-      firstEntered.complete();
-      await releaseFirst.future;
-      await transaction.insert('transaction_order', <String, Object?>{
-        'value': 'first',
+      final first = owner.transaction<void>((transaction) async {
+        firstEntered.complete();
+        await releaseFirst.future;
+        await transaction.insert('transaction_order', <String, Object?>{
+          'value': 'first',
+        });
       });
-    });
 
-    await firstEntered.future;
-    final second = owner.transaction<void>((transaction) async {
-      secondEntered = true;
-      await transaction.insert('transaction_order', <String, Object?>{
-        'value': 'second',
+      await firstEntered.future;
+      final second = owner.transaction<void>((transaction) async {
+        secondEntered = true;
+        await transaction.insert('transaction_order', <String, Object?>{
+          'value': 'second',
+        });
       });
-    });
 
-    await Future<void>.delayed(Duration.zero);
-    expect(secondEntered, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(secondEntered, isFalse);
 
-    releaseFirst.complete();
-    await Future.wait(<Future<void>>[first, second]);
+      releaseFirst.complete();
+      await Future.wait(<Future<void>>[first, second]);
 
-    final rows = await database.query(
-      'transaction_order',
-      orderBy: 'id',
-    );
-    expect(rows.map((row) => row['value']).toList(), <String>[
-      'first',
-      'second',
-    ]);
-    await owner.close();
-  });
+      final rows = await database.query('transaction_order', orderBy: 'id');
+      expect(rows.map((row) => row['value']).toList(), <String>[
+        'first',
+        'second',
+      ]);
+      await owner.close();
+    },
+  );
 
   test(
     'failed version upgrade preserves the original fixture atomically',
     () async {
-    final fixture = await databaseFactoryFfi.openDatabase(
-      databasePath,
-      options: OpenDatabaseOptions(
-        version: 2,
-        onCreate: (database, version) async {
-          await database.execute(
-            'CREATE TABLE legacy_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
-          );
-          await database.insert('legacy_fixture', <String, Object?>{
-            'value': 'must-survive',
-          });
-        },
-      ),
-    );
-    expect(await fixture.getVersion(), 2);
-    await fixture.close();
-
-    final owner = AtackDatabase(
-      dbFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
-    await expectLater(
-      owner.open(),
-      throwsA(
-        isA<StateError>().having(
-          (error) => error.message,
-          'message',
-          contains('SQLite downgrade is not supported'),
+      final fixture = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (database, version) async {
+            await database.execute(
+              'CREATE TABLE legacy_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
+            );
+            await database.insert('legacy_fixture', <String, Object?>{
+              'value': 'must-survive',
+            });
+          },
         ),
-      ),
-    );
+      );
+      expect(await fixture.getVersion(), 3);
+      await fixture.close();
 
-    final unchanged = await databaseFactoryFfi.openDatabase(
-      databasePath,
-      options: OpenDatabaseOptions(version: 2),
-    );
-    expect(await unchanged.getVersion(), 2);
-    final rows = await unchanged.query('legacy_fixture');
-    expect(rows, hasLength(1));
-    expect(rows.single['value'], 'must-survive');
-    expect(
-      await unchanged.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='_atack_runtime_metadata'",
-      ),
-      isEmpty,
-    );
-    await unchanged.close();
-    await owner.close();
-  });
+      final owner = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      await expectLater(
+        owner.open(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('SQLite downgrade is not supported'),
+          ),
+        ),
+      );
+
+      final unchanged = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(version: 3),
+      );
+      expect(await unchanged.getVersion(), 3);
+      final rows = await unchanged.query('legacy_fixture');
+      expect(rows, hasLength(1));
+      expect(rows.single['value'], 'must-survive');
+      expect(
+        await unchanged.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='_atack_runtime_metadata'",
+        ),
+        isEmpty,
+      );
+      await unchanged.close();
+      await owner.close();
+    },
+  );
 
   test('concurrent first opens share one connection', () async {
     final owner = AtackDatabase(

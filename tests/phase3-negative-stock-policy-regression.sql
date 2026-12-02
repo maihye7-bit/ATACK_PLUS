@@ -49,13 +49,12 @@ BEGIN
     v_payload:=jsonb_build_object(
         'id',v_invoice,'invoice_number','D016-NEG-001','paid_amount',75,'payment_method','CASH',
         'reason','Approved emergency sale before replenishment',
-        'device_id',v_device,'device_token',v_token,
         'location_id',v_location,
         'items',jsonb_build_array(jsonb_build_object(
             'product_id',v_product,'quantity',5,'unit_id','pcs','unit_price',15
         ))
     );
-    v_result:=public.process_sale_invoice(v_store,v_operation,v_payload);
+    v_result:=public.process_sale_invoice(v_store,v_operation,v_payload,v_device,v_token);
     IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
         RAISE EXCEPTION 'Authorized negative sale did not succeed: %',v_result;
     END IF;
@@ -84,7 +83,7 @@ BEGIN
     END IF;
 
     -- Idempotent replay does not create a second movement or audit event.
-    v_result:=public.process_sale_invoice(v_store,v_operation,v_payload);
+    v_result:=public.process_sale_invoice(v_store,v_operation,v_payload,v_device,v_token);
     IF COALESCE((v_result->>'replayed')::BOOLEAN,FALSE) IS NOT TRUE THEN
         RAISE EXCEPTION 'Negative sale retry was not idempotent';
     END IF;
@@ -98,7 +97,7 @@ BEGIN
         PERFORM public.process_sale_invoice(v_store,
             'a3000000-0000-4000-8000-000000000095'::UUID,
             (v_payload - 'reason') || jsonb_build_object('id','a3000000-0000-4000-8000-000000000096',
-                'invoice_number','D016-NEG-NOREASON'));
+                'invoice_number','D016-NEG-NOREASON'),v_device,v_token);
     EXCEPTION WHEN OTHERS THEN v_rejected:=TRUE;
     END;
     IF NOT v_rejected THEN RAISE EXCEPTION 'Negative sale without reason was accepted'; END IF;
@@ -108,9 +107,9 @@ BEGIN
     BEGIN
         PERFORM public.process_sale_invoice(v_store,
             'a3000000-0000-4000-8000-000000000097'::UUID,
-            (v_payload - 'device_id' - 'device_token') || jsonb_build_object('id','a3000000-0000-4000-8000-000000000098',
-                'invoice_number','D016-NEG-NODEVICE'));
-    EXCEPTION WHEN OTHERS THEN v_rejected:=TRUE;
+            (v_payload || jsonb_build_object('id','a3000000-0000-4000-8000-000000000098',
+                'invoice_number','D016-NEG-NODEVICE')),NULL::UUID,NULL::TEXT);
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN v_rejected:=TRUE;
     END;
     IF NOT v_rejected THEN RAISE EXCEPTION 'Negative sale without device credential was accepted'; END IF;
 
@@ -167,8 +166,9 @@ BEGIN
             'a3000000-0000-4000-8000-000000000102'::UUID,
             v_payload || jsonb_build_object('id','a3000000-0000-4000-8000-000000000103',
                 'invoice_number','D016-REVOKED-DEVICE','paid_amount',15,'payment_method','CASH','items',
-                jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1,'unit_id','pcs','unit_price',15))));
-    EXCEPTION WHEN OTHERS THEN v_rejected:=TRUE;
+                jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1,'unit_id','pcs','unit_price',15))),
+            v_device,v_token);
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN v_rejected:=TRUE;
     END;
     IF NOT v_rejected THEN RAISE EXCEPTION 'Revoked device credential authorized negative stock'; END IF;
 END

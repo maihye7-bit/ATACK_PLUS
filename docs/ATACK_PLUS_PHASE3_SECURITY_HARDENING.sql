@@ -10,7 +10,7 @@ DECLARE
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'stock','stock_movements',
-    'purchase_returns','purchase_return_items','stock_adjustments',
+    'sales_returns','return_items','purchase_returns','purchase_return_items','stock_adjustments',
     'inventory_batches','stock_alerts','chart_of_accounts',
     'journal_entries','general_ledger',
     'purchase_receipts','purchase_receipt_items',
@@ -25,6 +25,8 @@ BEGIN
 
     IF t='purchase_return_items' THEN
       v_read_expr := 'EXISTS (SELECT 1 FROM public.purchase_returns pr WHERE pr.id = purchase_return_items.return_id AND pr.store_id = public.current_user_store_id())';
+    ELSIF t='return_items' THEN
+      v_read_expr := 'EXISTS (SELECT 1 FROM public.sales_returns sr WHERE sr.id = return_items.return_id AND sr.store_id = public.current_user_store_id())';
     ELSE
       v_read_expr := format('store_id = public.current_user_store_id()');
     END IF;

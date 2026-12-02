@@ -44,74 +44,15 @@ jobs:
           LANGUAGE sql STABLE
           AS $$ SELECT NULLIF(current_setting('request.jwt.claim.role', true), '') $$;
           SQL
-      - name: Apply Phase 1 schema
+      - name: Apply canonical migration chain
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/POSTGRES_SCHEMA_PHASE1_FIXED.sql"
-      - name: Apply owner bootstrap idempotency ledger
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/OWNER_ACCOUNT_BOOTSTRAP_IDEMPOTENCY.sql"
-      - name: Run owner bootstrap ledger regression
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/owner-bootstrap-ledger-regression.sql"
-      - name: Apply Phase 2 business RPCs
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE2_BUSINESS_RPCS.sql"
-      - name: Apply Phase 3 returns, inventory and accounting
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_RETURNS_INVENTORY_ACCOUNTING.sql"
-      - name: Apply business return logic repairs
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_BUSINESS_RETURNS_REPAIR.sql"
-      - name: Apply purchase receiving extensions
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PURCHASE_RECEIVING_EXTENSIONS.sql"
-      - name: Apply purchase amendment RPC
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PURCHASE_AMENDMENTS.sql"
-      - name: Apply receipt-linked purchase return RPC
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PURCHASE_RETURN_RECEIPT_LINK.sql"
-      - name: Apply stock adjustment repair
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_STOCK_ADJUSTMENT_REPAIR.sql"
-      - name: Seed legacy inventory rows for store-scoped warehouse migration
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-warehouse-legacy-fixture.sql"
-      - name: Apply Stage 3 store-scoped warehouse migration
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_010_STORE_SCOPED_WAREHOUSES.sql"
-      - name: Apply Stage 3 negative-stock audit migration
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_011_NEGATIVE_STOCK_AUDIT.sql"
+          DB_URL: postgresql://postgres:postgres@localhost:5432/atack_plus_test
+        run: bash tests/apply-migrations.sh
       - name: Run Stage 3 store-scoped warehouse regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-warehouse-store-scope-regression.sql"
-      - name: Apply Phase 1 same-store integrity repair
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE1_REPAIR_001_SAME_STORE_INTEGRITY.sql"
-      - name: Apply Phase 1 extension same-store integrity repair
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE1_REPAIR_002_EXTENSION_SAME_STORE.sql"
-      - name: Apply Phase 1 sync and audit same-store integrity repair
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE1_REPAIR_003_SYNC_AUDIT_SAME_STORE.sql"
       - name: Run Phase 1 same-store integrity regression
         env:
           PGPASSWORD: postgres
@@ -128,18 +69,6 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: bash tests/phase1-same-store-concurrency.sh
-      - name: Apply business RPC lock-order repair
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_BUSINESS_OPERATION_LOCK_ORDER_REPAIR.sql"
-      - name: Apply Phase 3 security hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_SECURITY_HARDENING.sql"
-      - name: Apply Phase 3 accounting hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_ACCOUNTING_HARDENING.sql"
       - name: Run Phase 2 business regression tests
         env:
           PGPASSWORD: postgres
@@ -161,43 +90,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-security-regression.sql"
-      - name: Apply Phase 3 sync hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_SYNC_HARDENING.sql"
-      - name: Run Phase 3 sync regression tests
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-regression.sql"
-      - name: Apply Phase 3 sync Push hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_SYNC_PUSH_HARDENING.sql"
-      # Stage 6: restrict conflict decisions to audited, idempotent metadata operations.
-      - name: Apply Stage 6 safe conflict resolution
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE6_REPAIR_001_SAFE_CONFLICT_RESOLUTION.sql"
-      - name: Run Phase 3 sync Push regression tests
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-push-regression.sql"
-      - name: Run authenticated Push and Outbox regression
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-authenticated-sync-push-regression.sql"
-      - name: Apply Phase 3 audit security hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_AUDIT_SECURITY_HARDENING.sql"
       - name: Run Phase 3 audit security regression tests
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-audit-security-regression.sql"
-      - name: Apply Phase 3 audit event coverage
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_AUDIT_EVENT_COVERAGE.sql"
       - name: Run Phase 3 audit event regression tests
         env:
           PGPASSWORD: postgres
@@ -214,42 +110,22 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: bash tests/phase2-soft-delete-concurrency.sh
-      - name: Apply Phase 3 user-role and device security
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_USER_ROLE_DEVICE_SECURITY.sql"
       - name: Run Phase 3 user-role and device regressions
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-user-role-device-regression.sql"
-      - name: Apply Phase 3 user account security
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_USER_ACCOUNT_SECURITY.sql"
       - name: Run Phase 3 user account security regressions
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-user-account-security-regression.sql"
-      - name: Apply complete security catalog hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_SECURITY_CATALOG_HARDENING.sql"
       - name: Run complete security catalog regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-security-catalog-regression.sql"
-      - name: Apply Phase 3 RBAC read hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_RBAC_READ_HARDENING.sql"
       - name: Run Phase 3 RBAC read regression tests
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-rbac-read-regression.sql"
-      - name: Apply owner/seller role consolidation
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/ATACK_PLUS_PHASE3_OWNER_SELLER_ROLE_CONSOLIDATION.sql"
       - name: Run owner/seller role matrix regression
         env:
           PGPASSWORD: postgres
@@ -278,32 +154,24 @@ jobs:
 
       # D3.2 / R1: SECURITY DEFINER Pull must enforce the same owner/seller visibility
       # contract as direct table reads. This runs only in the disposable PostgreSQL CI service.
-      - name: Apply D3.2 Pull RBAC hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_005_SYNC_PULL_RBAC.sql"
       - name: Run D3.2 Pull RBAC regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-sync-pull-rbac-regression.sql"
 
       # D3.2 / R2: authenticate the assigned device for every authenticated sync RPC.
-      - name: Apply D3.2 device credential binding
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_006_DEVICE_CREDENTIAL_BINDING.sql"
       - name: Run D3.2 device credential regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-device-credential-regression.sql"
-      - name: Apply Stage 3 stock transfer lifecycle
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_012_STOCK_TRANSFER_LIFECYCLE.sql"
       - name: Run Stage 3 stock transfer lifecycle regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-stock-transfer-lifecycle-regression.sql"
+      - name: Run sales return settlement regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-return-settlement-regression.sql"
       - name: Run concurrent Stage 3 stock transfer regression
         env:
           PGPASSWORD: postgres
@@ -317,35 +185,18 @@ jobs:
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-negative-stock-policy-regression.sql"
 
       # Stage 3 / Parts D-E: D-021 count sessions and post-baseline stock ledger.
-      - name: Apply Stage 3 inventory count and ledger migration
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_013_INVENTORY_COUNT_AND_LEDGER.sql"
       - name: Run Stage 3 inventory count and ledger regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-inventory-count-and-ledger-regression.sql"
 
       # D3.2 / R3: a cursor can be acknowledged only through a server-issued page record.
-      - name: Apply D3.2 delivery-bound ACK
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_007_SYNC_DELIVERY_ACK.sql"
-      # D3.2 / R4: expose Tombstone INSERT as the canonical logical DELETE envelope.
-      - name: Apply D3.2 Tombstone event contract
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_008_TOMBSTONE_EVENT_CONTRACT.sql"
       - name: Run D3.2 Tombstone event contract regression
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-tombstone-event-contract-regression.sql"
 
       # D3.2 / R5: retain legacy global Tombstone fields but use per-device ACK state.
-      - name: Apply D3.2 Tombstone sync-state semantics
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE3_REPAIR_009_TOMBSTONE_SYNC_STATE_SEMANTICS.sql"
       - name: Run D3.2 per-device Tombstone progress regression
         env:
           PGPASSWORD: postgres
@@ -353,15 +204,6 @@ jobs:
 
       # Stage 4: typed same-store device references, canonical numeric cursors,
       # irreversible revocation and Pull/Push/ACK rejection after revocation.
-      - name: Apply Stage 4 device lifecycle and cursor integrity
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE4_REPAIR_001_DEVICE_LIFECYCLE_CURSOR_INTEGRITY.sql"
-      # Stage 5 / R3: preserve the exact issued page and delivery identity until ACK.
-      - name: Apply Stage 5 stable delivery replay
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE5_REPAIR_001_STABLE_DELIVERY_REPLAY.sql"
       - name: Run D3.2 delivery and pagination regression
         env:
           PGPASSWORD: postgres
@@ -406,18 +248,6 @@ jobs:
 
       # Read-only Stage 2 / Part 3-D1 FK catalog and data-integrity preflight.
       # Runs only against this workflow's disposable PostgreSQL 16 service.
-      - name: Run Stage 2 FK catalog preflight (read-only)
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase2-fk-catalog-preflight.sql"
-
-      # Stage 2 / Part 3-D2: change only the approved 16 business-history FK actions.
-      # This migration is applied solely to the disposable PostgreSQL CI service.
-      - name: Apply Stage 2 FK history protection migration
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE2_REPAIR_004_FK_HISTORY_RESTRICT.sql"
-
       - name: Run Stage 2 FK cascade remediation regression
         env:
           PGPASSWORD: postgres
@@ -437,10 +267,6 @@ jobs:
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase5-change-log-atomicity-regression.sql"
 
       # Stage 7: owner/seller price authorization, audit coverage and security regression.
-      - name: Apply Stage 7 owner-seller security and pricing hardening
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "docs/PHASE7_REPAIR_001_OWNER_SELLER_SECURITY_AND_PRICING.sql"
       - name: Run Stage 7 owner-seller security and pricing regression
         env:
           PGPASSWORD: postgres

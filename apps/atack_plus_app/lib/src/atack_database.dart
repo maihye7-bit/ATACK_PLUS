@@ -12,7 +12,7 @@ import 'package:sqflite_ffi/sqflite_ffi.dart';
 class AtackDatabase {
   AtackDatabase({required this.dbFactory, required this.databasePath});
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
@@ -90,10 +90,21 @@ class AtackDatabase {
           ''');
           await database.insert(_metadataTable, <String, Object?>{
             'key': 'database_format',
-            'value': 'atack_plus_sqlite_v1',
+            'value': 'atack_plus_sqlite_v2',
           });
+          await _createSyncSchema(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
+          if (oldVersion == 1 && newVersion == 2) {
+            await _createSyncSchema(database);
+            await database.update(
+              _metadataTable,
+              <String, Object?>{'value': 'atack_plus_sqlite_v2'},
+              where: 'key = ?',
+              whereArgs: <Object?>['database_format'],
+            );
+            return;
+          }
           throw StateError(
             'No approved SQLite migration exists from '
             'version $oldVersion to $newVersion',
@@ -107,6 +118,72 @@ class AtackDatabase {
         },
       ),
     );
+  }
+
+  static Future<void> _createSyncSchema(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE sync_metadata (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE sync_records (
+        store_id TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        record_uuid TEXT NOT NULL,
+        record_json TEXT NOT NULL,
+        sync_cursor INTEGER NOT NULL DEFAULT 0 CHECK (sync_cursor >= 0),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (store_id, table_name, record_uuid)
+      )
+    ''');
+    await database.execute('''
+      CREATE INDEX idx_sync_records_by_table
+      ON sync_records(store_id, table_name, record_uuid)
+    ''');
+    await database.execute('''
+      CREATE TABLE sync_tombstones (
+        store_id TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        record_uuid TEXT NOT NULL,
+        tombstone_id TEXT NOT NULL,
+        sync_cursor INTEGER NOT NULL CHECK (sync_cursor >= 0),
+        deleted_at TEXT,
+        PRIMARY KEY (store_id, table_name, record_uuid)
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE sync_outbox (
+        operation_id TEXT PRIMARY KEY NOT NULL,
+        store_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        operation_type TEXT NOT NULL
+          CHECK (operation_type IN ('SALE_INVOICE', 'SALE_RETURN')),
+        entity_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING'
+          CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT')),
+        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+        last_error_code TEXT,
+        server_result_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await database.execute('''
+      CREATE INDEX idx_sync_outbox_pending
+      ON sync_outbox(store_id, status, created_at)
+    ''');
+    await database.execute('''
+      CREATE TABLE sync_conflicts (
+        operation_id TEXT PRIMARY KEY NOT NULL
+          REFERENCES sync_outbox(operation_id) ON DELETE RESTRICT,
+        error_code TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      )
+    ''');
   }
 
   /// Runs a transaction on the owned connection.

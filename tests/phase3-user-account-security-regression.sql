@@ -102,7 +102,7 @@ BEGIN;
 SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000005',TRUE);
 SET LOCAL ROLE authenticated;
 DO $seller_user_limits$
-DECLARE denied BOOLEAN:=FALSE; v_error TEXT; v_owner_active BOOLEAN;
+DECLARE denied BOOLEAN:=FALSE; v_error TEXT;
 BEGIN
   BEGIN
     PERFORM public.create_store_user_profile(
@@ -131,10 +131,16 @@ BEGIN
     denied:=TRUE;
   END;
   IF NOT denied THEN RAISE EXCEPTION 'Seller deactivated or modified the owner account'; END IF;
-  SELECT is_active INTO v_owner_active FROM public.users
-   WHERE id='30000000-0000-4000-8000-000000000001';
-  IF v_owner_active IS NOT TRUE THEN RAISE EXCEPTION 'Owner account was unexpectedly deactivated'; END IF;
   RAISE NOTICE 'PASS: seller cannot provision users or manage the owner account';
 END
 $seller_user_limits$;
+RESET ROLE;
+DO $owner_remains_active$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.users
+       WHERE id='30000000-0000-4000-8000-000000000001' AND is_active=TRUE) THEN
+    RAISE EXCEPTION 'Owner account was unexpectedly deactivated';
+  END IF;
+END
+$owner_remains_active$;
 ROLLBACK;
