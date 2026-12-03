@@ -74,9 +74,7 @@ void main() {
   });
 
   tearDown(() async {
-    await _trace('tearDown close');
     await database.close();
-    await _trace('tearDown closed');
     if (await temporaryDirectory.exists()) {
       await temporaryDirectory.delete(recursive: true);
     }
@@ -109,38 +107,7 @@ void main() {
     expect(pending.single.operationType, 'SALE_INVOICE');
     expect(pending.single.payload['location_id'], locationId);
     expect(pending.single.payload['items'], hasLength(1));
-    await _trace('queued sale verified');
-
-    final pendingAfterReopen = await tester.runAsync(() async {
-      await _trace('reopen close');
-      await database.close();
-      await _trace('reopen closed');
-      database = AtackDatabase(
-        dbFactory: databaseFactoryFfi,
-        databasePath: p.join(temporaryDirectory.path, 'offline.db'),
-      );
-      await database.open();
-      await _trace('reopen opened');
-      store = OfflineStore(database);
-      return store.pendingOperations(storeId);
-    });
-    if (pendingAfterReopen == null) {
-      fail('Could not reopen the local database.');
-    }
-    expect(pendingAfterReopen, hasLength(1));
-    expect(pendingAfterReopen.single.operationId, isNotEmpty);
-    expect(
-      pendingAfterReopen.single.entityId,
-      pendingAfterReopen.single.payload['id'],
-    );
-    expect(pendingAfterReopen.single.payload['items'], hasLength(1));
-    await _trace('test complete');
   });
-}
-
-Future<void> _trace(String message) async {
-  stdout.writeln('OFFLINE_SALE_TRACE: $message');
-  await stdout.flush();
 }
 
 Future<void> _waitForSavedMessage(WidgetTester tester) async {

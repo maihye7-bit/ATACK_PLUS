@@ -152,6 +152,41 @@ void main() {
     },
   );
 
+  test('offline sale outbox entry survives reopening SQLite', () async {
+    const invoiceId = 'invoice-reopen-a';
+    await store.enqueueOperation(
+      operationId: 'operation-reopen-a',
+      storeId: 'store-a',
+      userId: 'seller-a',
+      operationType: 'SALE_INVOICE',
+      entityId: invoiceId,
+      payload: <String, Object?>{
+        'id': invoiceId,
+        'location_id': 'location-a',
+        'items': <Object>[
+          <String, Object?>{'product_id': 'product-a', 'quantity': '2'},
+        ],
+      },
+    );
+
+    await database.close();
+    database = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+    );
+    await database.open();
+    store = OfflineStore(database);
+
+    final pending = await store.pendingOperations('store-a');
+    expect(pending, hasLength(1));
+    expect(pending.single.operationId, 'operation-reopen-a');
+    expect(pending.single.userId, 'seller-a');
+    expect(pending.single.operationType, 'SALE_INVOICE');
+    expect(pending.single.entityId, invoiceId);
+    expect(pending.single.payload['location_id'], 'location-a');
+    expect(pending.single.payload['items'], hasLength(1));
+  });
+
   test(
     'conflicted business operations remain durable and are not retried',
     () async {
