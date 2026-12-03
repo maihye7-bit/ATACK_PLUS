@@ -101,6 +101,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+    for (var attempt = 0; attempt < 40; attempt++) {
+      if (finder.evaluate().isNotEmpty) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(finder, findsOneWidget);
+  }
+
   testWidgets(
     'seller creates an offline sale and restores its pending invoice after SQLite restart',
     (tester) async {
@@ -115,7 +126,7 @@ void main() {
       );
       await waitForSellerPageData(tester);
 
-      expect(find.text('فواتير بانتظار المزامنة: 0'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 0'));
       await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
       await finishRouteAnimation(tester);
       expect(find.text('فاتورة بيع جديدة'), findsOneWidget);
@@ -128,9 +139,8 @@ void main() {
       final saved = await tester.runAsync(
         () => store.pendingOperations('store-a'),
       );
-      await tester.pump();
 
-      expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 1'));
       if (saved == null) fail('Could not read the saved sale from SQLite.');
       expect(saved, hasLength(1));
       final operation = saved.single;
@@ -176,7 +186,7 @@ void main() {
       );
       await waitForSellerPageData(tester);
 
-      expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 1'));
       final restored = await store.pendingOperations('store-a');
       expect(restored, hasLength(1));
       expect(restored.single.operationId, operation.operationId);
