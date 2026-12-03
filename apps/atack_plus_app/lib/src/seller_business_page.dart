@@ -171,8 +171,11 @@ class _SaleTabState extends State<_SaleTab> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _data = _loadBusinessData(widget.store, widget.storeId));
-    await _data;
+    final refreshedData = _loadBusinessData(widget.store, widget.storeId);
+    setState(() {
+      _data = refreshedData;
+    });
+    await refreshedData;
   }
 
   Future<void> _composeSale(_LocalBusinessData data) async {
@@ -657,8 +660,11 @@ class _ReturnTabState extends State<_ReturnTab> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _data = _loadBusinessData(widget.store, widget.storeId));
-    await _data;
+    final refreshedData = _loadBusinessData(widget.store, widget.storeId);
+    setState(() {
+      _data = refreshedData;
+    });
+    await refreshedData;
   }
 
   Future<void> _composeReturn(_LocalBusinessData data) async {
