@@ -104,29 +104,45 @@ Future<_LocalBusinessData> _loadBusinessData(
   OfflineStore store,
   String storeId,
 ) async {
-  final results = await Future.wait<Object>([
-    store.records(storeId: storeId, tableName: 'products'),
-    store.records(storeId: storeId, tableName: 'product_units'),
-    store.records(storeId: storeId, tableName: 'customers'),
-    store.records(storeId: storeId, tableName: 'stock'),
-    store.records(storeId: storeId, tableName: 'locations'),
-    store.records(storeId: storeId, tableName: 'invoices'),
-    store.records(storeId: storeId, tableName: 'invoice_items'),
-    store.records(storeId: storeId, tableName: 'sales_returns'),
-    store.records(storeId: storeId, tableName: 'return_items'),
-    store.pendingOperations(storeId),
-  ]);
+  final products = await store.records(storeId: storeId, tableName: 'products');
+  final units = await store.records(
+    storeId: storeId,
+    tableName: 'product_units',
+  );
+  final customers = await store.records(
+    storeId: storeId,
+    tableName: 'customers',
+  );
+  final stock = await store.records(storeId: storeId, tableName: 'stock');
+  final locations = await store.records(
+    storeId: storeId,
+    tableName: 'locations',
+  );
+  final invoices = await store.records(storeId: storeId, tableName: 'invoices');
+  final invoiceItems = await store.records(
+    storeId: storeId,
+    tableName: 'invoice_items',
+  );
+  final returns = await store.records(
+    storeId: storeId,
+    tableName: 'sales_returns',
+  );
+  final returnItems = await store.records(
+    storeId: storeId,
+    tableName: 'return_items',
+  );
+  final pending = await store.pendingOperations(storeId);
   return _LocalBusinessData(
-    products: results[0] as List<Map<String, dynamic>>,
-    units: results[1] as List<Map<String, dynamic>>,
-    customers: results[2] as List<Map<String, dynamic>>,
-    stock: results[3] as List<Map<String, dynamic>>,
-    locations: results[4] as List<Map<String, dynamic>>,
-    invoices: results[5] as List<Map<String, dynamic>>,
-    invoiceItems: results[6] as List<Map<String, dynamic>>,
-    returns: results[7] as List<Map<String, dynamic>>,
-    returnItems: results[8] as List<Map<String, dynamic>>,
-    pending: results[9] as List<PendingOperation>,
+    products: products,
+    units: units,
+    customers: customers,
+    stock: stock,
+    locations: locations,
+    invoices: invoices,
+    invoiceItems: invoiceItems,
+    returns: returns,
+    returnItems: returnItems,
+    pending: pending,
   );
 }
 
