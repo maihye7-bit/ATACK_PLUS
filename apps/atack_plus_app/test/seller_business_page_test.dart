@@ -76,6 +76,31 @@ void main() {
     }
   });
 
+  Future<void> waitForSellerPageData(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      for (final tableName in <String>[
+        'products',
+        'product_units',
+        'customers',
+        'stock',
+        'locations',
+        'invoices',
+        'invoice_items',
+        'sales_returns',
+        'return_items',
+      ]) {
+        await store.records(storeId: 'store-a', tableName: tableName);
+      }
+      await store.pendingOperations('store-a');
+    });
+    await tester.pump();
+  }
+
+  Future<void> finishRouteAnimation(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
   testWidgets(
     'seller creates an offline sale and restores its pending invoice after SQLite restart',
     (tester) async {
@@ -88,21 +113,25 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await waitForSellerPageData(tester);
 
       expect(find.text('فواتير بانتظار المزامنة: 0'), findsOneWidget);
       await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
-      await tester.pumpAndSettle();
+      await finishRouteAnimation(tester);
       expect(find.text('فاتورة بيع جديدة'), findsOneWidget);
 
       await tester.tap(find.byTooltip('إضافة الصنف'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(find.textContaining('1.0000 × 12.5000'), findsOneWidget);
       await tester.tap(find.text('حفظ محلياً'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      final saved = await tester.runAsync(
+        () => store.pendingOperations('store-a'),
+      );
+      await tester.pump();
 
       expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
-      final saved = await store.pendingOperations('store-a');
+      if (saved == null) fail('Could not read the saved sale from SQLite.');
       expect(saved, hasLength(1));
       final operation = saved.single;
       final invoiceId = operation.entityId;
@@ -127,7 +156,7 @@ void main() {
       expect(savedRows, hasLength(1));
 
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await database.close();
 
       database = AtackDatabase(
@@ -145,7 +174,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await waitForSellerPageData(tester);
 
       expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
       final restored = await store.pendingOperations('store-a');
