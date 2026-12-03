@@ -99,10 +99,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلياً'));
     await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 500)),
-    );
-    await tester.pump();
+    await _waitForSavedMessage(tester);
 
     var pending = await store.pendingOperations(storeId);
     expect(pending, hasLength(1));
@@ -126,6 +123,19 @@ void main() {
     expect(pending.single.entityId, pending.single.payload['id']);
     expect(pending.single.payload['items'], hasLength(1));
   });
+}
+
+Future<void> _waitForSavedMessage(WidgetTester tester) async {
+  const message = 'حُفظت الفاتورة محلياً وستُرسل عند المزامنة.';
+  final savedMessage = find.text(message);
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (savedMessage.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
+  fail('Offline sale was not confirmed as saved locally.');
 }
 
 Future<void> _waitForSaleButton(WidgetTester tester) async {
