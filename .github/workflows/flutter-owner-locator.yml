@@ -30,7 +30,7 @@ jobs:
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze
-      - name: Isolate offline sale widget regression
+      - name: Run offline sale and Outbox regressions
         working-directory: apps/atack_plus_app
         run: timeout 120s flutter test test/seller_business_page_test.dart test/offline_store_test.dart --reporter expanded
       - name: Run Flutter tests

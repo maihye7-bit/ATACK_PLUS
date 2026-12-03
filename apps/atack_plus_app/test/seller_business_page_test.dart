@@ -80,9 +80,7 @@ void main() {
     }
   });
 
-  testWidgets('sale is queued offline and survives reopening SQLite', (
-    tester,
-  ) async {
+  testWidgets('sale is queued offline from the seller screen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: SellerBusinessPage(
@@ -94,7 +92,7 @@ void main() {
     );
     await _waitForSaleButton(tester);
     await tester.tap(find.text('مرتجع مبيعات'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await _waitForReturnButton(tester);
     await tester.tap(find.text('بيع جديد'));
     await tester.pumpAndSettle();
