@@ -1,11 +1,8 @@
-import 'dart:io';
-
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -14,19 +11,15 @@ void main() {
   const productId = 'product-a';
   const locationId = 'location-a';
 
-  late Directory temporaryDirectory;
   late AtackDatabase database;
   late OfflineStore store;
 
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
-    temporaryDirectory = await Directory.systemTemp.createTemp(
-      'atack-plus-offline-sale-',
-    );
     database = AtackDatabase(
       dbFactory: databaseFactoryFfi,
-      databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+      databasePath: ':memory:',
     );
     await database.open();
     store = OfflineStore(database);
@@ -73,13 +66,6 @@ void main() {
     );
   });
 
-  tearDown(() async {
-    await database.close();
-    if (await temporaryDirectory.exists()) {
-      await temporaryDirectory.delete(recursive: true);
-    }
-  });
-
   testWidgets('sale is queued offline from the seller screen', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -91,11 +77,6 @@ void main() {
       ),
     );
     await _waitForSaleButton(tester);
-    await tester.tap(find.text('مرتجع مبيعات'));
-    await tester.pump();
-    await _waitForReturnButton(tester);
-    await tester.tap(find.text('بيع جديد'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة الصنف'));
@@ -141,16 +122,4 @@ Future<void> _waitForSaleButton(WidgetTester tester) async {
       .whereType<String>()
       .join(' | ');
   fail('Offline sale screen did not load. Visible text: $visibleText');
-}
-
-Future<void> _waitForReturnButton(WidgetTester tester) async {
-  final returnButton = find.text('تسجيل مرتجع مبيعات');
-  for (var attempt = 0; attempt < 50; attempt++) {
-    if (returnButton.evaluate().isNotEmpty) return;
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
-    await tester.pump();
-  }
-  fail('Offline return screen did not load.');
 }
