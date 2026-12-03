@@ -233,7 +233,7 @@ BEGIN
    JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
    WHERE je.store_id=v_store AND je.source_type='SALE'
      AND je.source_id='80000000-0000-4000-8000-000000000002'
-     AND gl.entry_type='DEBIT' AND coa.account_code='1000' AND gl.amount=50
+     AND gl.entry_type='DEBIT' AND coa.account_code='1000' AND gl.amount=100
  ) THEN RAISE EXCEPTION 'Cash sale was not posted to the cash drawer'; END IF;
 
  -- Every sale, purchase, return and payment exercised by the preceding business suite is posted once.
