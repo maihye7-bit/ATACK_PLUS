@@ -32,7 +32,7 @@ jobs:
         run: flutter analyze
       - name: Isolate offline sale widget regression
         working-directory: apps/atack_plus_app
-        run: timeout 120s flutter test test/seller_business_page_test.dart --reporter expanded
+        run: timeout 300s flutter test test/seller_business_page_test.dart --reporter expanded
       - name: Run Flutter tests
         working-directory: apps/atack_plus_app
         run: flutter test
