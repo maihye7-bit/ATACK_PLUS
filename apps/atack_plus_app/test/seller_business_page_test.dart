@@ -133,7 +133,7 @@ void main() {
 
       await tester.tap(find.byTooltip('إضافة الصنف'));
       await tester.pump();
-      expect(find.textContaining('1.0000 × 12.5000'), findsOneWidget);
+      expect(find.textContaining('1.0000 × 12.50'), findsOneWidget);
       await tester.tap(find.text('حفظ محلياً'));
       await tester.pump();
       final saved = await tester.runAsync(
@@ -156,7 +156,7 @@ void main() {
       expect(item, isA<Map<String, dynamic>>());
       expect((item as Map<String, dynamic>)['product_id'], 'product-a');
       expect(item['quantity'], '1.0000');
-      expect(item['unit_price'], '12.5000');
+      expect(item['unit_price'], '12.50');
       expect(await store.countOperations('store-a', 'PENDING'), 1);
       final savedRows = await (await database.open()).query(
         'sync_outbox',
