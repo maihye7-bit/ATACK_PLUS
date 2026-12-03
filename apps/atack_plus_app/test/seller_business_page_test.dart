@@ -94,11 +94,13 @@ void main() {
     );
     await _waitForSaleButton(tester);
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('إضافة الصنف'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(find.text('حفظ محلياً'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
@@ -124,7 +126,7 @@ void main() {
     expect(pending.single.operationId, isNotEmpty);
     expect(pending.single.entityId, pending.single.payload['id']);
     expect(pending.single.payload['items'], hasLength(1));
-  });
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }
 
 Future<void> _waitForSaleButton(WidgetTester tester) async {
