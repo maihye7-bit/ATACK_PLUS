@@ -1,3 +1,4 @@
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:atack_plus/src/atack_database.dart';
@@ -77,7 +78,7 @@ void main() {
   });
 
   Future<void> waitForSellerPageData(WidgetTester tester) async {
-    print('waitForSellerPageData:start');
+    developer.log('waitForSellerPageData:start');
     await tester.runAsync(() async {
       for (final tableName in <String>[
         'products',
@@ -95,7 +96,7 @@ void main() {
       await store.pendingOperations('store-a');
     });
     await tester.pump();
-    print('waitForSellerPageData:done');
+    developer.log('waitForSellerPageData:done');
   }
 
   Future<void> finishRouteAnimation(WidgetTester tester) async {
@@ -117,7 +118,7 @@ void main() {
   testWidgets(
     'seller creates an offline sale and restores its pending invoice after SQLite restart',
     (tester) async {
-      print('sellerFlow:mount');
+      developer.log('sellerFlow:mount');
       await tester.pumpWidget(
         MaterialApp(
           home: SellerBusinessPage(
@@ -129,25 +130,25 @@ void main() {
       );
       await waitForSellerPageData(tester);
 
-      print('sellerFlow:loaded');
+      developer.log('sellerFlow:loaded');
       await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 0'));
-      print('sellerFlow:initial-pending-state');
+      developer.log('sellerFlow:initial-pending-state');
       await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
       await finishRouteAnimation(tester);
-      print('sellerFlow:dialog-open');
+      developer.log('sellerFlow:dialog-open');
       expect(find.text('فاتورة بيع جديدة'), findsOneWidget);
 
       await tester.tap(find.byTooltip('إضافة الصنف'));
       await tester.pump();
-      print('sellerFlow:line-added');
+      developer.log('sellerFlow:line-added');
       expect(find.textContaining('1.0000 × 12.50'), findsOneWidget);
       await tester.tap(find.text('حفظ محلياً'));
       await tester.pump();
-      print('sellerFlow:save-tapped');
+      developer.log('sellerFlow:save-tapped');
       final saved = await tester.runAsync(
         () => store.pendingOperations('store-a'),
       );
-      print('sellerFlow:pending-read');
+      developer.log('sellerFlow:pending-read');
       await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 1'));
       if (saved == null) fail('Could not read the saved sale from SQLite.');
       expect(saved, hasLength(1));
@@ -175,9 +176,9 @@ void main() {
 
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
       await tester.pump();
-      print('sellerFlow:page-disposed');
+      developer.log('sellerFlow:page-disposed');
       await database.close();
-      print('sellerFlow:database-closed');
+      developer.log('sellerFlow:database-closed');
 
       database = AtackDatabase(
         dbFactory: databaseFactoryFfi,
@@ -185,7 +186,7 @@ void main() {
       );
       await database.open();
       store = OfflineStore(database);
-      print('sellerFlow:database-reopened');
+      developer.log('sellerFlow:database-reopened');
       await tester.pumpWidget(
         MaterialApp(
           home: SellerBusinessPage(
@@ -196,7 +197,7 @@ void main() {
         ),
       );
       await waitForSellerPageData(tester);
-      print('sellerFlow:reopened-page-loaded');
+      developer.log('sellerFlow:reopened-page-loaded');
 
       await pumpUntilFound(tester, find.text('فواتير بانتظار المزامنة: 1'));
       final restored = await store.pendingOperations('store-a');
