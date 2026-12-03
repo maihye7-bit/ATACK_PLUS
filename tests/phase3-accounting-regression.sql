@@ -9,6 +9,8 @@ DECLARE
  v_customer UUID:='90000000-0000-4000-8000-000000000002';
  v_result JSONB;
  v_debit NUMERIC(18,4); v_credit NUMERIC(18,4);
+ v_customer_debt NUMERIC(18,4);
+ v_invoice_total NUMERIC(18,4); v_invoice_paid NUMERIC(18,4); v_invoice_due NUMERIC(18,4);
  v_count INTEGER; v_journal UUID; v_proc TEXT; v_error TEXT;
 BEGIN
  PERFORM set_config('request.jwt.claim.sub',v_auth::text,TRUE);
@@ -69,6 +71,15 @@ BEGIN
      'items',jsonb_build_array(jsonb_build_object('product_id',v_product,
        'quantity',1,'unit_id','pcs','unit_price',100)))
  );
+ SELECT current_debt INTO v_customer_debt FROM public.customers WHERE id=v_customer;
+ SELECT total_amount,paid_amount,remaining_amount
+   INTO v_invoice_total,v_invoice_paid,v_invoice_due
+   FROM public.invoices WHERE id='80000000-0000-4000-8000-000000000080';
+ IF v_customer_debt IS DISTINCT FROM 100 OR v_invoice_total IS DISTINCT FROM 100
+    OR v_invoice_paid IS DISTINCT FROM 0 OR v_invoice_due IS DISTINCT FROM 100 THEN
+   RAISE EXCEPTION 'Credit sale balances mismatch: customer debt %, invoice total %, paid %, due %',
+     v_customer_debt,v_invoice_total,v_invoice_paid,v_invoice_due;
+ END IF;
  IF NOT EXISTS(
    SELECT 1 FROM public.journal_entries je
    JOIN public.general_ledger gl ON gl.journal_entry_id=je.id
@@ -96,6 +107,19 @@ BEGIN
     WHERE gl.journal_entry_id=v_journal AND gl.entry_type='CREDIT' AND coa.account_code='1300'
  ) THEN
    RAISE EXCEPTION 'Customer bank collection journal has incorrect accounts';
+ END IF;
+ SELECT current_debt INTO v_customer_debt FROM public.customers WHERE id=v_customer;
+ SELECT paid_amount,remaining_amount INTO v_invoice_paid,v_invoice_due
+   FROM public.invoices WHERE id='80000000-0000-4000-8000-000000000080';
+ IF v_customer_debt IS DISTINCT FROM 60 OR v_invoice_paid IS DISTINCT FROM 40
+    OR v_invoice_due IS DISTINCT FROM 60
+    OR NOT EXISTS(
+      SELECT 1 FROM public.customer_payments
+       WHERE id='81000000-0000-4000-8000-000000000080'
+         AND customer_id=v_customer AND amount=40 AND payment_method='BANK_TRANSFER'
+    ) THEN
+   RAISE EXCEPTION 'Customer payment balances mismatch: debt %, invoice paid %, due %',
+     v_customer_debt,v_invoice_paid,v_invoice_due;
  END IF;
 
  -- A return against a partially settled credit invoice must first clear the remaining

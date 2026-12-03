@@ -12,6 +12,13 @@ DECLARE
     v_stock NUMERIC(18,4);
     v_tax NUMERIC(18,4);
     v_total NUMERIC(18,4);
+    v_sale_qty NUMERIC(18,4);
+    v_sale_unit_price NUMERIC(18,4);
+    v_sale_line_total NUMERIC(18,4);
+    v_sale_item_cost NUMERIC(18,4);
+    v_sale_revenue NUMERIC(18,4);
+    v_sale_cogs NUMERIC(18,4);
+    v_sale_stock NUMERIC(18,4);
 BEGIN
     INSERT INTO public.stores(id,name) VALUES(v_store,'Phase 2 RPC Test Store');
     INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
@@ -83,13 +90,38 @@ BEGIN
         ))
       )
     );
+    IF (v_result->>'success')::boolean IS DISTINCT FROM TRUE THEN
+      RAISE EXCEPTION 'Sale RPC did not succeed: %',v_result;
+    END IF;
     SELECT tax_total,total_amount INTO v_tax,v_total FROM public.invoices
       WHERE id='80000000-0000-4000-8000-000000000001';
-    IF v_tax IS DISTINCT FROM 0.0000 OR v_total IS DISTINCT FROM 50.0000 THEN
-      RAISE EXCEPTION 'D-029 sale VAT must remain zero; tax %, total %',v_tax,v_total;
+    SELECT quantity,unit_price,line_total,cost_per_unit
+      INTO v_sale_qty,v_sale_unit_price,v_sale_line_total,v_sale_item_cost
+      FROM public.invoice_items WHERE invoice_id='80000000-0000-4000-8000-000000000001';
+    SELECT quantity INTO v_sale_stock FROM public.stock
+      WHERE product_id=v_product
+        AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
+    SELECT COALESCE(SUM(gl.amount) FILTER(
+             WHERE coa.account_code='4000' AND gl.entry_type='CREDIT'),0),
+           COALESCE(SUM(gl.amount) FILTER(
+             WHERE coa.account_code='5000' AND gl.entry_type='DEBIT'),0)
+      INTO v_sale_revenue,v_sale_cogs
+      FROM public.journal_entries je
+      JOIN public.general_ledger gl ON gl.journal_entry_id=je.id
+      JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
+      WHERE je.store_id=v_store AND je.source_type='SALE'
+        AND je.source_id='80000000-0000-4000-8000-000000000001';
+    IF v_tax IS DISTINCT FROM 0.0000 OR v_total IS DISTINCT FROM 50.0000
+       OR v_sale_qty IS DISTINCT FROM 1 OR v_sale_unit_price IS DISTINCT FROM 50
+       OR v_sale_line_total IS DISTINCT FROM 50 OR v_sale_item_cost IS DISTINCT FROM 15
+       OR v_sale_stock IS DISTINCT FROM 19 OR v_sale_revenue IS DISTINCT FROM 50
+       OR v_sale_cogs IS DISTINCT FROM 15 OR v_sale_revenue-v_sale_cogs IS DISTINCT FROM 35 THEN
+      RAISE EXCEPTION 'Sale detail/stock/profit mismatch: tax %, total %, qty %, unit price %, line %, unit cost %, stock %, revenue %, COGS %',
+        v_tax,v_total,v_sale_qty,v_sale_unit_price,v_sale_line_total,v_sale_item_cost,
+        v_sale_stock,v_sale_revenue,v_sale_cogs;
     END IF;
 
-    RAISE NOTICE 'PASS: weighted average cost, purchase stock, purchase VAT deferral, sale VAT deferral';
+    RAISE NOTICE 'PASS: weighted average cost, sale invoice details, inventory, COGS, gross profit and VAT deferral';
 END
 $phase2_test$;
 
@@ -230,6 +262,12 @@ DECLARE
     v_cost NUMERIC(18,4);
     v_payments_before INTEGER;
     v_payments_after INTEGER;
+    v_invoice_qty NUMERIC(18,4);
+    v_invoice_unit_price NUMERIC(18,4);
+    v_invoice_line_total NUMERIC(18,4);
+    v_invoice_item_cost NUMERIC(18,4);
+    v_return_count INTEGER;
+    v_return_journal_count INTEGER;
     v_error TEXT;
 BEGIN
     PERFORM set_config('request.jwt.claim.sub',v_auth::text,TRUE);
@@ -240,11 +278,26 @@ BEGIN
     v_result:=public.process_sale_invoice(
       v_store,'60000000-0000-4000-8000-000000000008',
       jsonb_build_object('id',v_invoice,'invoice_number','PH2-INV-CREDIT',
-        'customer_id',v_customer,'paid_amount',50,'payment_method','CASH',
+        'customer_id',v_customer,'paid_amount',100,'payment_method','CASH',
         'items',jsonb_build_array(jsonb_build_object('product_id',v_sale_product,
-          'quantity',1,'unit_id','pcs','unit_price',50)))
+          'quantity',2,'unit_id','pcs','unit_price',50)))
     );
+    IF (v_result->>'success')::boolean IS DISTINCT FROM TRUE THEN
+      RAISE EXCEPTION 'Return-test sale RPC did not succeed: %',v_result;
+    END IF;
     SELECT id INTO v_invoice_item FROM public.invoice_items WHERE invoice_id=v_invoice;
+    SELECT quantity,unit_price,line_total,cost_per_unit
+      INTO v_invoice_qty,v_invoice_unit_price,v_invoice_line_total,v_invoice_item_cost
+      FROM public.invoice_items WHERE id=v_invoice_item;
+    SELECT quantity INTO v_stock FROM public.stock
+      WHERE product_id=v_sale_product
+        AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
+    IF v_invoice_qty IS DISTINCT FROM 2 OR v_invoice_unit_price IS DISTINCT FROM 50
+       OR v_invoice_line_total IS DISTINCT FROM 100 OR v_invoice_item_cost IS DISTINCT FROM 15
+       OR v_stock IS DISTINCT FROM 17 THEN
+      RAISE EXCEPTION 'Two-unit sale detail/stock mismatch: qty %, price %, line %, cost %, stock %',
+        v_invoice_qty,v_invoice_unit_price,v_invoice_line_total,v_invoice_item_cost,v_stock;
+    END IF;
     SELECT count(*) INTO v_payments_before FROM public.customer_payments WHERE customer_id=v_customer;
 
     v_result:=public.process_sale_return(
@@ -260,10 +313,31 @@ BEGIN
     SELECT current_debt,credit_balance INTO v_debt,v_credit
       FROM public.customers WHERE id=v_customer;
     SELECT count(*) INTO v_payments_after FROM public.customer_payments WHERE customer_id=v_customer;
+    SELECT quantity INTO v_stock FROM public.stock
+      WHERE product_id=v_sale_product
+        AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
+    SELECT count(*) INTO v_return_journal_count FROM public.journal_entries
+      WHERE store_id=v_store AND source_type='RETURN'
+        AND source_id='91000000-0000-4000-8000-000000000001';
     IF v_total IS DISTINCT FROM 50 OR v_debt IS DISTINCT FROM 0 OR v_credit IS DISTINCT FROM 50
-       OR v_payments_after IS DISTINCT FROM v_payments_before THEN
-      RAISE EXCEPTION 'Sale return credit mismatch: total %, debt %, credit %, payments before/after %/%',
-        v_total,v_debt,v_credit,v_payments_before,v_payments_after;
+       OR v_payments_after IS DISTINCT FROM v_payments_before OR v_stock IS DISTINCT FROM 18
+       OR v_return_journal_count IS DISTINCT FROM 1
+       OR NOT EXISTS(
+         SELECT 1 FROM public.journal_entries je
+          WHERE je.store_id=v_store AND je.source_type='RETURN'
+            AND je.source_id='91000000-0000-4000-8000-000000000001'
+            AND je.total_debit=65 AND je.total_credit=65
+       )
+       OR NOT EXISTS(
+         SELECT 1 FROM public.journal_entries je
+         JOIN public.general_ledger gl ON gl.journal_entry_id=je.id
+         JOIN public.chart_of_accounts coa ON coa.id=gl.account_id
+          WHERE je.store_id=v_store AND je.source_type='RETURN'
+            AND je.source_id='91000000-0000-4000-8000-000000000001'
+            AND gl.entry_type='CREDIT' AND coa.account_code='5000' AND gl.amount=15
+       ) THEN
+      RAISE EXCEPTION 'Partial sale return mismatch: total %, debt %, credit %, stock %, payments before/after %/%, return journals %',
+        v_total,v_debt,v_credit,v_stock,v_payments_before,v_payments_after,v_return_journal_count;
     END IF;
 
     -- Replaying the same sale return must not duplicate stock or customer credit.
@@ -279,14 +353,81 @@ BEGIN
       RAISE EXCEPTION 'Sale return retry was not idempotent';
     END IF;
     SELECT quantity INTO v_stock FROM public.stock WHERE product_id=v_sale_product AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
-    IF v_stock IS DISTINCT FROM 19 THEN RAISE EXCEPTION 'Sale return stock mismatch: %',v_stock; END IF;
+    SELECT current_debt,credit_balance INTO v_debt,v_credit
+      FROM public.customers WHERE id=v_customer;
+    SELECT count(*) INTO v_return_count FROM public.sales_returns WHERE original_invoice_id=v_invoice;
+    SELECT count(*) INTO v_return_journal_count FROM public.journal_entries
+      WHERE store_id=v_store AND source_type='RETURN' AND source_id='91000000-0000-4000-8000-000000000001';
+    IF v_stock IS DISTINCT FROM 18 OR v_debt IS DISTINCT FROM 0 OR v_credit IS DISTINCT FROM 50
+       OR v_return_count IS DISTINCT FROM 1 OR v_return_journal_count IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'Partial return replay duplicated effects: stock %, debt %, credit %, returns %, journals %',
+        v_stock,v_debt,v_credit,v_return_count,v_return_journal_count;
+    END IF;
 
-    -- A second return of the already-returned sold quantity must be rejected.
+    -- Return the remaining unit to complete the full return.
+    v_result:=public.process_sale_return(
+      v_store,'60000000-0000-4000-8000-000000000010',
+      jsonb_build_object('id','91000000-0000-4000-8000-000000000002',
+        'invoice_id',v_invoice,'return_number','PH2-SRET-002','refund_method','CREDIT',
+        'return_condition','GOOD',
+        'items',jsonb_build_array(jsonb_build_object('invoice_item_id',v_invoice_item,
+          'product_id',v_sale_product,'quantity',1,'unit_id','pcs','unit_price',999)))
+    );
+    SELECT total_amount INTO v_total FROM public.sales_returns
+      WHERE id='91000000-0000-4000-8000-000000000002';
+    SELECT current_debt,credit_balance INTO v_debt,v_credit
+      FROM public.customers WHERE id=v_customer;
+    SELECT quantity INTO v_stock FROM public.stock
+      WHERE product_id=v_sale_product
+        AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
+    SELECT count(*) INTO v_return_journal_count FROM public.journal_entries
+      WHERE store_id=v_store AND source_type='RETURN'
+        AND source_id='91000000-0000-4000-8000-000000000002';
+    IF v_total IS DISTINCT FROM 50 OR v_debt IS DISTINCT FROM 0 OR v_credit IS DISTINCT FROM 100
+       OR v_stock IS DISTINCT FROM 19 OR v_return_journal_count IS DISTINCT FROM 1
+       OR NOT EXISTS(
+         SELECT 1 FROM public.journal_entries je
+          WHERE je.store_id=v_store AND je.source_type='RETURN'
+            AND je.source_id='91000000-0000-4000-8000-000000000002'
+            AND je.total_debit=65 AND je.total_credit=65
+       ) THEN
+      RAISE EXCEPTION 'Remaining-unit full return mismatch: total %, debt %, credit %, stock %, journals %',
+        v_total,v_debt,v_credit,v_stock,v_return_journal_count;
+    END IF;
+
+    v_result:=public.process_sale_return(
+      v_store,'60000000-0000-4000-8000-000000000010',
+      jsonb_build_object('id','91000000-0000-4000-8000-000000000002',
+        'invoice_id',v_invoice,'return_number','PH2-SRET-002','refund_method','CREDIT',
+        'return_condition','GOOD',
+        'items',jsonb_build_array(jsonb_build_object('invoice_item_id',v_invoice_item,
+          'product_id',v_sale_product,'quantity',1,'unit_id','pcs','unit_price',999)))
+    );
+    IF (v_result->>'replayed')::boolean IS DISTINCT FROM TRUE THEN
+      RAISE EXCEPTION 'Full sale return retry was not idempotent';
+    END IF;
+    SELECT quantity INTO v_stock FROM public.stock
+      WHERE product_id=v_sale_product
+        AND location_id=(SELECT id FROM public.locations WHERE store_id=v_store AND code='main');
+    SELECT current_debt,credit_balance INTO v_debt,v_credit
+      FROM public.customers WHERE id=v_customer;
+    SELECT count(*) INTO v_return_count FROM public.sales_returns WHERE original_invoice_id=v_invoice;
+    SELECT count(*) INTO v_return_journal_count FROM public.journal_entries
+      WHERE store_id=v_store AND source_type='RETURN'
+        AND source_id IN ('91000000-0000-4000-8000-000000000001',
+                          '91000000-0000-4000-8000-000000000002');
+    IF v_stock IS DISTINCT FROM 19 OR v_debt IS DISTINCT FROM 0 OR v_credit IS DISTINCT FROM 100
+       OR v_return_count IS DISTINCT FROM 2 OR v_return_journal_count IS DISTINCT FROM 2 THEN
+      RAISE EXCEPTION 'Full return replay duplicated effects: stock %, debt %, credit %, returns %, journals %',
+        v_stock,v_debt,v_credit,v_return_count,v_return_journal_count;
+    END IF;
+
+    -- Any additional return after the full return must be rejected.
     BEGIN
       PERFORM public.process_sale_return(
-        v_store,'60000000-0000-4000-8000-000000000010',
-        jsonb_build_object('id','91000000-0000-4000-8000-000000000002',
-          'invoice_id',v_invoice,'return_number','PH2-SRET-002',
+        v_store,'60000000-0000-4000-8000-000000000011',
+        jsonb_build_object('id','91000000-0000-4000-8000-000000000003',
+          'invoice_id',v_invoice,'return_number','PH2-SRET-003',
           'items',jsonb_build_array(jsonb_build_object('invoice_item_id',v_invoice_item,
             'product_id',v_sale_product,'quantity',1,'unit_id','pcs')))
       );
@@ -298,7 +439,7 @@ BEGIN
 
     -- Purchase return is limited to quantities received on the exact purchase line.
     v_result:=public.process_purchase_return(
-      v_store,'60000000-0000-4000-8000-000000000011',
+      v_store,'60000000-0000-4000-8000-000000000012',
       jsonb_build_object('id','92000000-0000-4000-8000-000000000001',
         'purchase_id','70000000-0000-4000-8000-000000000003',
         'return_number','PH2-PRET-001','refund_method','CREDIT',
@@ -336,7 +477,7 @@ BEGIN
       IF v_error NOT LIKE '%Purchase return exceeds accepted received quantity%' THEN RAISE; END IF;
     END;
 
-    RAISE NOTICE 'PASS: sale return source-line cap, original price, customer credit, no cash payout, purchase received-quantity cap and supplier ledger';
+    RAISE NOTICE 'PASS: partial/full sale returns, stock and journal balances, idempotent credit, over-return rejection, purchase-return limits and supplier ledger';
 END
 $returns_regression$;
 
