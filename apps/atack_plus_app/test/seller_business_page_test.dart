@@ -92,11 +92,7 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 500)),
-    );
-    await tester.pump();
-    expect(find.text('إنشاء فاتورة بيع دون اتصال'), findsOneWidget);
+    await _waitForSaleButton(tester);
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة الصنف'));
@@ -129,4 +125,21 @@ void main() {
     expect(pending.single.entityId, pending.single.payload['id']);
     expect(pending.single.payload['items'], hasLength(1));
   });
+}
+
+Future<void> _waitForSaleButton(WidgetTester tester) async {
+  final saleButton = find.text('إنشاء فاتورة بيع دون اتصال');
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (saleButton.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
+  final visibleText = tester
+      .widgetList<Text>(find.byType(Text))
+      .map((widget) => widget.data)
+      .whereType<String>()
+      .join(' | ');
+  fail('Offline sale screen did not load. Visible text: $visibleText');
 }
