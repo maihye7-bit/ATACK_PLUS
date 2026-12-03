@@ -1,0 +1,166 @@
+import 'dart:io';
+
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/seller_business_page.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  late Directory temporaryDirectory;
+  late AtackDatabase database;
+  late OfflineStore store;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    temporaryDirectory = await Directory.systemTemp.createTemp(
+      'atack-plus-seller-sale-',
+    );
+    database = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+    );
+    await database.open();
+    store = OfflineStore(database);
+    await store.applySnapshotRecords(
+      storeId: 'store-a',
+      tableName: 'products',
+      records: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'product-a',
+          'store_id': 'store-a',
+          'name': 'Dish soap',
+          'primary_unit_id': 'piece',
+          'default_sale_price': '12.50',
+          'is_active': true,
+        },
+      ],
+    );
+    await store.applySnapshotRecords(
+      storeId: 'store-a',
+      tableName: 'locations',
+      records: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'location-a',
+          'store_id': 'store-a',
+          'code': 'main',
+          'is_default': true,
+          'is_active': true,
+        },
+      ],
+    );
+    await store.applySnapshotRecords(
+      storeId: 'store-a',
+      tableName: 'stock',
+      records: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'stock-a',
+          'store_id': 'store-a',
+          'product_id': 'product-a',
+          'location_id': 'location-a',
+          'quantity': '10',
+          'reserved_quantity': '0',
+        },
+      ],
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  testWidgets(
+    'seller creates an offline sale and restores its pending invoice after SQLite restart',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SellerBusinessPage(
+            storeId: 'store-a',
+            userId: 'seller-a',
+            database: database,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('فواتير بانتظار المزامنة: 0'), findsOneWidget);
+      await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
+      await tester.pumpAndSettle();
+      expect(find.text('فاتورة بيع جديدة'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('إضافة الصنف'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1.0000 × 12.5000'), findsOneWidget);
+      await tester.tap(find.text('حفظ محلياً'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
+      final saved = await store.pendingOperations('store-a');
+      expect(saved, hasLength(1));
+      final operation = saved.single;
+      final invoiceId = operation.entityId;
+      final item = (operation.payload['items']! as List).single;
+      expect(operation.operationType, 'SALE_INVOICE');
+      expect(operation.userId, 'seller-a');
+      expect(operation.attemptCount, 0);
+      expect(operation.payload['id'], invoiceId);
+      expect(operation.payload['invoice_number'], startsWith('S-'));
+      expect(operation.payload['location_id'], 'location-a');
+      expect(operation.payload['paid_amount'], '12.5000');
+      expect(item, isA<Map<String, dynamic>>());
+      expect((item as Map<String, dynamic>)['product_id'], 'product-a');
+      expect(item['quantity'], '1.0000');
+      expect(item['unit_price'], '12.5000');
+      expect(await store.countOperations('store-a', 'PENDING'), 1);
+      final savedRows = await (await database.open()).query(
+        'sync_outbox',
+        where: 'store_id = ?',
+        whereArgs: <Object?>['store-a'],
+      );
+      expect(savedRows, hasLength(1));
+
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pumpAndSettle();
+      await database.close();
+
+      database = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+      );
+      await database.open();
+      store = OfflineStore(database);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SellerBusinessPage(
+            storeId: 'store-a',
+            userId: 'seller-a',
+            database: database,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('فواتير بانتظار المزامنة: 1'), findsOneWidget);
+      final restored = await store.pendingOperations('store-a');
+      expect(restored, hasLength(1));
+      expect(restored.single.operationId, operation.operationId);
+      expect(restored.single.entityId, invoiceId);
+      expect(restored.single.payload, operation.payload);
+      expect(restored.single.attemptCount, 0);
+      expect(await store.countOperations('store-a', 'PENDING'), 1);
+      final restoredRows = await (await database.open()).query(
+        'sync_outbox',
+        where: 'store_id = ?',
+        whereArgs: <Object?>['store-a'],
+      );
+      expect(restoredRows, hasLength(1));
+    },
+  );
+}

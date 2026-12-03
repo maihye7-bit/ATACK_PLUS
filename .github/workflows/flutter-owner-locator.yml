@@ -33,6 +33,9 @@ jobs:
       - name: Run offline Outbox persistence regressions
         working-directory: apps/atack_plus_app
         run: timeout 120s flutter test test/offline_store_test.dart --reporter expanded
+      - name: Run seller offline sale restart regression
+        working-directory: apps/atack_plus_app
+        run: timeout 120s flutter test test/seller_business_page_test.dart --reporter expanded
       - name: Run Flutter tests
         working-directory: apps/atack_plus_app
         run: flutter test
