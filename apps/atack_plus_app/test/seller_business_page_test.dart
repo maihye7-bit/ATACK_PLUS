@@ -21,7 +21,6 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
-    await _trace('fixture start');
     temporaryDirectory = await Directory.systemTemp.createTemp(
       'atack-plus-offline-sale-',
     );
@@ -72,7 +71,6 @@ void main() {
         },
       ],
     );
-    await _trace('fixture ready');
   });
 
   tearDown(() async {
@@ -85,7 +83,6 @@ void main() {
   testWidgets('sale is queued offline and survives reopening SQLite', (
     tester,
   ) async {
-    await _trace('pump widget');
     await tester.pumpWidget(
       MaterialApp(
         home: SellerBusinessPage(
@@ -95,37 +92,27 @@ void main() {
         ),
       ),
     );
-    await _trace('wait for sale button');
     await _waitForSaleButton(tester);
-    await _trace('open dialog');
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
     await tester.pumpAndSettle();
-    await _trace('dialog opened');
     await tester.tap(find.byTooltip('إضافة الصنف'));
     await tester.pumpAndSettle();
-    await _trace('item added');
     await tester.tap(find.text('حفظ محلياً'));
     await tester.pump();
-    await _trace('save tapped');
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
     await tester.pump();
 
-    await _trace('read pending operations');
     var pending = await store.pendingOperations(storeId);
-    await _trace('pending operations read');
     expect(pending, hasLength(1));
     expect(pending.single.userId, userId);
     expect(pending.single.operationType, 'SALE_INVOICE');
     expect(pending.single.payload['location_id'], locationId);
     expect(pending.single.payload['items'], hasLength(1));
 
-    await _trace('unmount widget');
     await tester.pumpWidget(const SizedBox.shrink());
-    await _trace('widget disposed');
     await database.close();
-    await _trace('database closed');
     database = AtackDatabase(
       dbFactory: databaseFactoryFfi,
       databasePath: p.join(temporaryDirectory.path, 'offline.db'),
@@ -133,19 +120,12 @@ void main() {
     await database.open();
     store = OfflineStore(database);
 
-    await _trace('read pending after reopen');
     pending = await store.pendingOperations(storeId);
-    await _trace('test complete');
     expect(pending, hasLength(1));
     expect(pending.single.operationId, isNotEmpty);
     expect(pending.single.entityId, pending.single.payload['id']);
     expect(pending.single.payload['items'], hasLength(1));
   });
-}
-
-Future<void> _trace(String message) async {
-  stdout.writeln('OFFLINE_SALE_TRACE: $message');
-  await stdout.flush();
 }
 
 Future<void> _waitForSaleButton(WidgetTester tester) async {
