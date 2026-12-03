@@ -108,6 +108,8 @@ void main() {
     expect(pending.single.payload['location_id'], locationId);
     expect(pending.single.payload['items'], hasLength(1));
 
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await database.close();
     database = AtackDatabase(
