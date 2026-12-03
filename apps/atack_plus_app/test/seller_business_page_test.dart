@@ -108,19 +108,26 @@ void main() {
     expect(pending.single.payload['location_id'], locationId);
     expect(pending.single.payload['items'], hasLength(1));
 
-    await database.close();
-    database = AtackDatabase(
-      dbFactory: databaseFactoryFfi,
-      databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+    final pendingAfterReopen = await tester.runAsync(() async {
+      await database.close();
+      database = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+      );
+      await database.open();
+      store = OfflineStore(database);
+      return store.pendingOperations(storeId);
+    });
+    if (pendingAfterReopen == null) {
+      fail('Could not reopen the local database.');
+    }
+    expect(pendingAfterReopen, hasLength(1));
+    expect(pendingAfterReopen.single.operationId, isNotEmpty);
+    expect(
+      pendingAfterReopen.single.entityId,
+      pendingAfterReopen.single.payload['id'],
     );
-    await database.open();
-    store = OfflineStore(database);
-
-    pending = await store.pendingOperations(storeId);
-    expect(pending, hasLength(1));
-    expect(pending.single.operationId, isNotEmpty);
-    expect(pending.single.entityId, pending.single.payload['id']);
-    expect(pending.single.payload['items'], hasLength(1));
+    expect(pendingAfterReopen.single.payload['items'], hasLength(1));
   });
 }
 
