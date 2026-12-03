@@ -715,3 +715,95 @@ application source, package versions, Windows generated files, and unrelated
 untracked file untouched during this environment diagnosis. A successful
 APK build is only a build milestone; device installation, runtime behavior,
 and end-to-end synchronization acceptance remain separate open checks.
+
+## 20. Current verified project checkpoint — 2026-12-03
+
+**Checkpoint commit:** `0c2dccbcd673cccce89fbe3f6a9acecb2027743a`  
+**Branch:** `repair/verified-fixes`  
+**Commit message:** `Add offline auth provisioning and device-bound sync`
+
+This section is the latest consolidated progress record for the branch at the checkpoint commit above. It supplements the historical stage register and supersedes older statements in this document that Flutter source or account integration was not yet present. It does not mark the application production-ready or authorize a hosted deployment.
+
+### 20.1 GitHub Actions evidence — all successful on the checkpoint commit
+
+| Workflow | Run | Result | Verified scope |
+|---|---:|---|---|
+| SQL migration smoke test | [46955879564](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46955879564) — run #910 | **PASS** | Canonical migration chain on disposable PostgreSQL; same-store integrity, business RPCs, returns/accounting, user roles/devices, account security, RBAC, D3.2 Pull/device credentials/delivery/tombstones, device lifecycle, Change Log atomicity, conflict-resolution regressions, SQLite migration regressions and owner/seller security/pricing regressions. |
+| Flutter owner locator contract tests | [46955879519](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46955879519) — run #79 | **PASS** | Flutter formatting check, Flutter analysis and Flutter tests. |
+| Android debug build | [46955879519](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46955879519) — run #79 | **PASS** | Android debug APK build. |
+| Windows debug build | [46955879519](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46955879519) — run #79 | **PASS** | Windows desktop debug build. |
+| Supabase Auth integration smoke test | [46955879374](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/46955879374) — run #761 | **PASS** | Disposable local Supabase stack; canonical migrations; manual first-owner boundary; seller provisioning Edge Function; real Auth/PostgREST smoke; phone identity; owner/seller provisioning; D3.2 real-Auth synchronization regression. |
+
+All three workflow runs above completed with conclusion `success` for checkpoint commit `0c2dccbcd673cccce89fbe3f6a9acecb2027743a`. The Supabase workflow used a temporary CI stack, not the user's hosted project or a persistent local database.
+
+### 20.2 Account creation and temporary-password delivery
+
+The checkpoint includes the following implementation:
+
+- `supabase/functions/create-seller-account/index.ts` implements owner-authenticated seller provisioning through the Edge Function and the reservation / Auth identity / application-profile completion RPC sequence.
+- `supabase/functions/create-seller-account/provisioning.ts` validates the request, normalizes the phone number to E.164, rejects unexpected fields, enforces the request-size limit while reading the request stream (not only from `Content-Length`), and derives stable request identity and the temporary password from the idempotency key and server secret.
+- `apps/atack_plus_app/lib/src/seller_provisioning_request_storage.dart` persists the pending request identity and input data in secure storage before sending the request. It does not store the temporary password.
+- `apps/atack_plus_app/lib/src/owner_seller_management_page.dart` displays the returned temporary password before attempting to refresh the seller list. The pending request is retained until the owner acknowledges safe receipt of the password; a refresh failure therefore does not prevent the password result from being shown.
+- `tests/owner-manual-provisioning-smoke.sh` verifies exact retry with the same key returns the same seller identity and temporary password; a different owner/store and another authenticated identity cannot retrieve the original result; and the provisioned seller can sign in and receives the expected account context.
+- `tests/seller-provisioning-edge.test.mjs` contains five focused tests for valid input/phone normalization, unexpected fields, malformed input, request-size limits including streamed bytes, and stable idempotency/password derivation.
+
+**Additional reported local checks:** the five Edge Function unit tests, `deno check`, `deno lint`, `deno fmt --check`, and `git diff --check` were reported successful. The five unit tests and Deno checks are recorded as the supplied local result; they are not inferred from the three workflow summaries above.
+
+**Remaining account boundary:** the successful CI proves the tested owner/seller provisioning path in disposable CI. It does not by itself prove recovery under every app-kill / device-loss scenario, hosted Dashboard behavior, production secret management, or password-reset/recovery workflows. Keep password recovery as an explicit open item.
+
+### 20.3 Device-bound business writes — sale and sales return
+
+The previously identified gap was addressed in the checkpoint:
+
+- Migration `supabase/migrations/20261202164000_business_rpc_device_binding.sql` adds device-credential-bound overloads for `process_sale_invoice` and `process_sale_return`.
+- Both overloads call `assert_sync_device_credential` for the supplied store, device and token before invoking the underlying business operation.
+- The tokenless overloads are revoked from `PUBLIC`, `anon` and `authenticated`; the authenticated role receives EXECUTE only on the device-bound overloads.
+- `tests/phase3-device-credential-regression.sql` checks that invalid credentials are rejected for both sale and return, tokenless overloads are not executable, a seller cannot use another seller's device for either operation, and revoked credentials are rejected. It also exercises the assigned device's Pull/ACK/Push path.
+- `tests/phase3-authenticated-business-rpc-regression.sql` verifies authenticated sale execution and idempotent replay. The return settlement regression exercises a valid device-bound return path and accounting outcomes.
+- The SQL migration workflow #910 passed on the checkpoint commit with the business-RPC and device-credential regression steps completed successfully.
+
+**Assessment:** the previously reported sale/return device-approval gap has an implementation and CI regression evidence on this checkpoint. This closes that specific server-side gap in the tested RPC contract; it is not proof that every business RPC or every physical client device path has been audited or accepted.
+
+### 20.4 Flutter application state at this checkpoint
+
+Flutter source is now present under `apps/atack_plus_app`; the earlier historical note that no Flutter source was present is superseded for this checkpoint.
+
+Included areas visible in the checkpoint:
+- Supabase account sign-in service for owner (store QR locator + password) and seller (normalized phone + password).
+- Account-context loading and owner/seller role validation.
+- Secure local storage for authentication/device credentials and pending seller-provisioning request metadata.
+- SQLite/offline-store and sync-engine integration.
+- Owner seller-management UI and seller business UI.
+- Device registration and credential-bound sale/return RPC parameters.
+- Flutter tests and Android/Windows debug build workflows.
+
+**Not yet accepted:** a successful CI build is not a physical Android phone test or a Windows runtime acceptance test. Full offline cold-start session restoration remains open: the current account-context path still depends on a server RPC, so do not claim that a seller can always restart the app and resume authenticated work without network until that behavior is explicitly implemented and tested. End-to-end multi-device offline replay and local atomic apply-before-ACK also remain separate acceptance items.
+
+### 20.5 Current status and next work
+
+| Area | Checkpoint status |
+|---|---|
+| SQL migration and server-side regression suite | **PASS in disposable GitHub CI** |
+| Supabase Auth / PostgREST / Edge provisioning integration | **PASS in disposable local Supabase CI** |
+| Flutter format, analyze and tests | **PASS in GitHub CI** |
+| Android debug build | **PASS in GitHub CI** |
+| Windows debug build | **PASS in GitHub CI** |
+| Seller temporary-password retry and cross-owner denial | **Covered by integration smoke test; CI PASS** |
+| Sale and sales-return device credential enforcement | **Implemented; SQL regression and CI PASS** |
+| Edge request parsing / bounded streamed body / stable derivation | **Five focused tests and Deno checks reported PASS locally** |
+| Physical Android device installation and runtime | **NOT YET VERIFIED** |
+| Full offline restart/session restoration | **OPEN** |
+| Full offline multi-device synchronization acceptance | **OPEN** |
+| Password reset/recovery workflow | **OPEN** |
+| Managed Supabase hosted project migration and acceptance | **NOT RUN** |
+| Production deployment / real owner or seller accounts | **NOT AUTHORIZED / NOT RUN** |
+| Full release and staging acceptance (G8) | **OPEN** |
+
+### 20.6 Safety and next-step boundaries
+
+- Do not run migrations against the hosted Supabase project based on CI success alone.
+- Do not create real hosted Auth users, deploy Edge Functions, or expose service-role secrets without separate explicit approval.
+- The SQL/Auth CI evidence comes from disposable CI PostgreSQL and local Supabase containers. It is not a migration of the user's existing PostgreSQL database or hosted project.
+- Next recommended technical stage: verify cold-start offline account/session restoration and real-device behavior, while preserving the passing server-side and CI contracts above. Keep remaining recovery and client acceptance items visible; do not reopen already-passing SQL work without a specific regression.
+- Before any later commit/merge, re-check the actual branch head and working-tree state. This progress update itself changes only this documentation file.
+
