@@ -98,6 +98,21 @@ class _LocalBusinessData {
   final List<Map<String, dynamic>> returns;
   final List<Map<String, dynamic>> returnItems;
   final List<PendingOperation> pending;
+
+  _LocalBusinessData withPendingOperations(List<PendingOperation> pending) {
+    return _LocalBusinessData(
+      products: products,
+      units: units,
+      customers: customers,
+      stock: stock,
+      locations: locations,
+      invoices: invoices,
+      invoiceItems: invoiceItems,
+      returns: returns,
+      returnItems: returnItems,
+      pending: pending,
+    );
+  }
 }
 
 Future<_LocalBusinessData> _loadBusinessData(
@@ -209,10 +224,12 @@ class _SaleTabState extends State<_SaleTab> {
       entityId: draft.entityId,
       payload: draft.payload,
     );
-    await _refresh();
-    if (mounted) {
-      _showMessage('حُفظت الفاتورة محلياً وستُرسل عند المزامنة.');
-    }
+    final pending = await widget.store.pendingOperations(widget.storeId);
+    if (!mounted) return;
+    setState(() {
+      _data = Future.value(data.withPendingOperations(pending));
+    });
+    _showMessage('حُفظت الفاتورة محلياً وستُرسل عند المزامنة.');
   }
 
   String? _defaultLocationId(_LocalBusinessData data) {
@@ -659,14 +676,6 @@ class _ReturnTabState extends State<_ReturnTab> {
     _data = _loadBusinessData(widget.store, widget.storeId);
   }
 
-  Future<void> _refresh() async {
-    final refreshedData = _loadBusinessData(widget.store, widget.storeId);
-    setState(() {
-      _data = refreshedData;
-    });
-    await refreshedData;
-  }
-
   Future<void> _composeReturn(_LocalBusinessData data) async {
     final draft = await showDialog<_ReturnDraft>(
       context: context,
@@ -689,15 +698,17 @@ class _ReturnTabState extends State<_ReturnTab> {
       entityId: draft.entityId,
       payload: draft.payload,
     );
-    await _refresh();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('حُفظ المرتجع محلياً وسيُرسل عند المزامنة.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+    final pending = await widget.store.pendingOperations(widget.storeId);
+    if (!mounted) return;
+    setState(() {
+      _data = Future.value(data.withPendingOperations(pending));
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('حُفظ المرتجع محلياً وسيُرسل عند المزامنة.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
