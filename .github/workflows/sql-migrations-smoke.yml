@@ -275,3 +275,29 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-security-catalog-regression.sql"
+
+      # Run the existing Push/Outbox regressions against the fully migrated,
+      # disposable database and the final device-credential RPC signatures.
+      - name: Run authenticated Push and Outbox regression
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/push-outbox-regressions.log"
+          : > "$LOG"
+          for regression in \
+            tests/phase3-authenticated-sync-push-regression.sql \
+            tests/phase3-sync-push-regression.sql; do
+            echo "Running $regression" | tee -a "$LOG"
+            psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 \
+              -f "$regression" 2>&1 | tee -a "$LOG"
+          done
+
+      - name: Upload Push and Outbox regression logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: push-outbox-regression-logs-${{ github.run_id }}
+          path: ${{ runner.temp }}/push-outbox-regressions.log
+          if-no-files-found: warn
+          retention-days: 14

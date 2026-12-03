@@ -28,7 +28,9 @@ DECLARE
   v_store_b UUID := '10000000-0000-4000-8000-000000000002';
   v_auth UUID := '20000000-0000-4000-8000-000000000001';
   v_user UUID := '30000000-0000-4000-8000-000000000001';
-  v_device TEXT := '91000000-0000-4000-8000-000000000001';
+  v_device_result JSONB;
+  v_device TEXT;
+  v_device_token TEXT;
   v_outbox UUID;
   v_replay UUID;
   v_result JSONB;
@@ -52,6 +54,11 @@ DECLARE
   v_master_table TEXT;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_auth::TEXT,TRUE);
+  v_device_result := public.register_sync_device(
+    v_user,'Push Outbox regression','DESKTOP'
+  );
+  v_device := v_device_result->>'device_id';
+  v_device_token := v_device_result->>'device_token';
 
   -- Authenticated clients must not have direct DML table- or column-level grants
   -- on any master-data table; trusted SECURITY DEFINER RPCs remain the write path.
@@ -71,14 +78,16 @@ BEGIN
     '93000000-0000-4000-8000-000000000010',
     '95000000-0000-4000-8000-000000000001',
     jsonb_build_object('id','93000000-0000-4000-8000-000000000010',
-      'store_id',v_store,'name','Outbox category','is_active',TRUE)
+      'store_id',v_store,'name','Outbox category','is_active',TRUE),
+    v_device_token
   );
   v_replay := public.create_outbox_entry(
     v_store,v_device,'categories','INSERT',
     '93000000-0000-4000-8000-000000000010',
     '95000000-0000-4000-8000-000000000001',
     jsonb_build_object('id','93000000-0000-4000-8000-000000000010',
-      'store_id',v_store,'name','Outbox category','is_active',TRUE)
+      'store_id',v_store,'name','Outbox category','is_active',TRUE),
+    v_device_token
   );
   IF v_outbox IS DISTINCT FROM v_replay THEN
     RAISE EXCEPTION 'Identical Outbox replay created a second row';
@@ -94,7 +103,8 @@ BEGIN
       '93000000-0000-4000-8000-000000000011',
       '95000000-0000-4000-8000-000000000001',
       jsonb_build_object('id','93000000-0000-4000-8000-000000000011',
-        'store_id',v_store,'name','Different payload')
+        'store_id',v_store,'name','Different payload'),
+      v_device_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
@@ -107,15 +117,16 @@ BEGIN
   v_denied:=FALSE;
   BEGIN
     PERFORM public.create_outbox_entry(
-      v_store_b,'92000000-0000-4000-8000-000000000002','categories','INSERT',
+      v_store_b,v_device,'categories','INSERT',
       '93000000-0000-4000-8000-000000000012',
       '95000000-0000-4000-8000-000000000002',
       jsonb_build_object('id','93000000-0000-4000-8000-000000000012',
-        'store_id',v_store_b,'name','Cross store')
+        'store_id',v_store_b,'name','Cross store'),
+      v_device_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
-    IF v_error NOT LIKE '%Authenticated user does not belong to the requested store%' THEN RAISE; END IF;
+    IF v_error NOT LIKE '%Device authentication failed%' THEN RAISE; END IF;
     v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Cross-store Outbox enqueue was accepted'; END IF;
@@ -129,7 +140,8 @@ BEGIN
       '95000000-0000-4000-8000-000000000003',
       jsonb_build_object('id','93000000-0000-4000-8000-000000000013',
         'store_id',v_store,'name','Protected product','primary_unit_id','pcs',
-        'cost_price',1,'default_sale_price',2)
+        'cost_price',1,'default_sale_price',2),
+      v_device_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
@@ -145,7 +157,8 @@ BEGIN
       '40000000-0000-4000-8000-000000000001',
       '95000000-0000-4000-8000-000000000004',
       jsonb_build_object('id','40000000-0000-4000-8000-000000000001',
-        'store_id',v_store,'current_debt',0,'total_sales',0)
+        'store_id',v_store,'current_debt',0,'total_sales',0),
+      v_device_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
@@ -161,7 +174,8 @@ BEGIN
       '93000000-0000-4000-8000-000000000010',
       '95000000-0000-4000-8000-000000000006',
       jsonb_build_object('id','93000000-0000-4000-8000-000000000010',
-        'store_id',v_store,'name','Hidden without tombstone','is_active',FALSE)
+        'store_id',v_store,'name','Hidden without tombstone','is_active',FALSE),
+      v_device_token
     );
   EXCEPTION WHEN SQLSTATE 'P0001' THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
@@ -170,7 +184,7 @@ BEGIN
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Generic UPDATE bypassed the tombstone soft-delete path'; END IF;
 
-  v_result := public.apply_outbox_operation(v_outbox);
+  v_result := public.apply_outbox_operation(v_outbox,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Valid metadata Push failed: %',v_result;
   END IF;
@@ -179,7 +193,7 @@ BEGIN
   IF v_name IS DISTINCT FROM 'Outbox category' THEN
     RAISE EXCEPTION 'Valid metadata Push did not persist the category';
   END IF;
-  v_result := public.apply_outbox_operation(v_outbox);
+  v_result := public.apply_outbox_operation(v_outbox,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE
      OR COALESCE((v_result->>'duplicate')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Successful Outbox retry was not idempotent: %',v_result;
@@ -190,9 +204,10 @@ BEGIN
     v_store,v_device,'categories','INSERT',v_child,
     '95000000-0000-4000-8000-000000000005',
     jsonb_build_object('id',v_child,'store_id',v_store,'name','Retry child',
-      'parent_id',v_parent,'is_active',TRUE)
+      'parent_id',v_parent,'is_active',TRUE),
+    v_device_token
   );
-  v_result := public.apply_outbox_operation(v_retry);
+  v_result := public.apply_outbox_operation(v_retry,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT FALSE THEN
     RAISE EXCEPTION 'Outbox with missing parent unexpectedly succeeded';
   END IF;
@@ -205,7 +220,7 @@ BEGIN
   END IF;
   INSERT INTO public.categories(id,store_id,name,is_active)
   VALUES(v_parent,v_store,'Retry parent',TRUE);
-  v_result := public.apply_outbox_operation(v_retry);
+  v_result := public.apply_outbox_operation(v_retry,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE
      OR NOT EXISTS(SELECT 1 FROM public.categories WHERE id=v_child AND parent_id=v_parent) THEN
     RAISE EXCEPTION 'Failed Outbox entry could not retry after dependency repair: %',v_result;
@@ -234,7 +249,7 @@ BEGIN
     RAISE EXCEPTION 'Soft delete did not write an audit record';
   END IF;
   IF NOT EXISTS(
-    SELECT 1 FROM public.get_unsynced_records(v_store,v_device,'tombstones',0)
+    SELECT 1 FROM public.get_unsynced_records(v_store,v_device,'tombstones',0,v_device_token)
      WHERE record_uuid IN (SELECT id FROM public.tombstones WHERE table_name='categories' AND record_uuid=v_child)
        AND operation='INSERT'
   ) THEN
