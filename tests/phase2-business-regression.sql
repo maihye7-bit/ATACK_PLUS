@@ -425,7 +425,7 @@ BEGIN
     -- Any additional return after the full return must be rejected.
     BEGIN
       PERFORM public.process_sale_return(
-        v_store,'60000000-0000-4000-8000-000000000011',
+        v_store,'60000000-0000-4000-8000-000000000027',
         jsonb_build_object('id','91000000-0000-4000-8000-000000000003',
           'invoice_id',v_invoice,'return_number','PH2-SRET-003',
           'items',jsonb_build_array(jsonb_build_object('invoice_item_id',v_invoice_item,
@@ -439,7 +439,7 @@ BEGIN
 
     -- Purchase return is limited to quantities received on the exact purchase line.
     v_result:=public.process_purchase_return(
-      v_store,'60000000-0000-4000-8000-000000000012',
+      v_store,'60000000-0000-4000-8000-000000000011',
       jsonb_build_object('id','92000000-0000-4000-8000-000000000001',
         'purchase_id','70000000-0000-4000-8000-000000000003',
         'return_number','PH2-PRET-001','refund_method','CREDIT',
