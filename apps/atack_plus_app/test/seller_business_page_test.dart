@@ -121,8 +121,8 @@ void main() {
     expect(pending.single.payload['location_id'], locationId);
     expect(pending.single.payload['items'], hasLength(1));
 
+    await _trace('unmount widget');
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
     await _trace('widget disposed');
     await database.close();
     await _trace('database closed');
