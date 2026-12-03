@@ -93,6 +93,11 @@ void main() {
       ),
     );
     await _waitForSaleButton(tester);
+    await tester.tap(find.text('مرتجع مبيعات'));
+    await tester.pumpAndSettle();
+    await _waitForReturnButton(tester);
+    await tester.tap(find.text('بيع جديد'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة الصنف'));
@@ -138,4 +143,16 @@ Future<void> _waitForSaleButton(WidgetTester tester) async {
       .whereType<String>()
       .join(' | ');
   fail('Offline sale screen did not load. Visible text: $visibleText');
+}
+
+Future<void> _waitForReturnButton(WidgetTester tester) async {
+  final returnButton = find.text('تسجيل مرتجع مبيعات');
+  for (var attempt = 0; attempt < 50; attempt++) {
+    if (returnButton.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+  }
+  fail('Offline return screen did not load.');
 }
