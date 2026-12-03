@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:atack_plus/src/owner_store_locator.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SellerProfile {
@@ -50,6 +53,73 @@ class AuthenticatedAccount {
 
   bool get isOwner => roleId == 'owner';
   bool get isSeller => roleId == 'cashier';
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'auth_user_id': authUserId,
+    'user_id': userId,
+    'store_id': storeId,
+    'full_name': fullName,
+    'role_id': roleId,
+    'phone': phone,
+  };
+
+  static AuthenticatedAccount fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.length != 7 ||
+        value['v'] != 1 ||
+        value['auth_user_id'] is! String ||
+        value['user_id'] is! String ||
+        value['store_id'] is! String ||
+        value['full_name'] is! String ||
+        value['role_id'] is! String ||
+        (value['phone'] != null && value['phone'] is! String)) {
+      throw const FormatException('Stored account context is invalid');
+    }
+
+    final account = AuthenticatedAccount(
+      authUserId: value['auth_user_id'] as String,
+      userId: value['user_id'] as String,
+      storeId: value['store_id'] as String,
+      fullName: value['full_name'] as String,
+      roleId: value['role_id'] as String,
+      phone: value['phone'] as String?,
+    );
+    if (account.authUserId.isEmpty ||
+        account.userId.isEmpty ||
+        account.storeId.isEmpty ||
+        account.fullName.isEmpty ||
+        (!account.isOwner && !account.isSeller)) {
+      throw const FormatException('Stored account context is invalid');
+    }
+    return account;
+  }
+}
+
+class AuthenticatedAccountLocalStorage {
+  AuthenticatedAccountLocalStorage({FlutterSecureStorage? storage})
+    : _storage = storage ?? FlutterSecureStorage();
+
+  static const _accountKey = 'atack_plus.account_context.v1';
+
+  final FlutterSecureStorage _storage;
+
+  Future<void> write(AuthenticatedAccount account) =>
+      _storage.write(key: _accountKey, value: jsonEncode(account.toJson()));
+
+  Future<AuthenticatedAccount?> read() async {
+    final encoded = await _storage.read(key: _accountKey);
+    if (encoded == null) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(encoded);
+    } on FormatException {
+      throw const FormatException('Stored account context is corrupted');
+    }
+    return AuthenticatedAccount.fromJson(decoded);
+  }
+
+  Future<void> clear() => _storage.delete(key: _accountKey);
 }
 
 class AccountAuthFailure implements Exception {
@@ -78,11 +148,16 @@ abstract interface class AccountAuthGateway {
 }
 
 class AccountAuthService implements AccountAuthGateway {
-  AccountAuthService(this._client, {SyncDeviceCredentialStorage? deviceStorage})
-    : _deviceStorage = deviceStorage ?? SyncDeviceCredentialStorage();
+  AccountAuthService(
+    this._client, {
+    SyncDeviceCredentialStorage? deviceStorage,
+    AuthenticatedAccountLocalStorage? accountStorage,
+  }) : _deviceStorage = deviceStorage ?? SyncDeviceCredentialStorage(),
+       _accountStorage = accountStorage ?? AuthenticatedAccountLocalStorage();
 
   final SupabaseClient _client;
   final SyncDeviceCredentialStorage _deviceStorage;
+  final AuthenticatedAccountLocalStorage _accountStorage;
 
   SupabaseClient get client => _client;
 
@@ -101,6 +176,7 @@ class AccountAuthService implements AccountAuthGateway {
       await _client.auth.signOut();
       throw const AccountAuthFailure('بيانات المتجر لا تطابق حساب مالك نشطاً.');
     }
+    await _accountStorage.write(account);
     return account;
   }
 
@@ -119,6 +195,7 @@ class AccountAuthService implements AccountAuthGateway {
       await _client.auth.signOut();
       throw const AccountAuthFailure('حساب البائع غير نشط أو غير مهيأ.');
     }
+    await _accountStorage.write(account);
     return account;
   }
 
@@ -126,11 +203,23 @@ class AccountAuthService implements AccountAuthGateway {
   Future<AuthenticatedAccount?> currentAccount() async {
     final user = _client.auth.currentUser;
     if (user == null) return null;
-    return _loadAccount(user);
+    final cachedAccount = await _accountStorage.read();
+    if (cachedAccount != null && cachedAccount.authUserId == user.id) {
+      return cachedAccount;
+    }
+    final account = await _loadAccount(user);
+    await _accountStorage.write(account);
+    return account;
   }
 
   @override
-  Future<void> signOut() => _client.auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await _client.auth.signOut();
+    } finally {
+      await _accountStorage.clear();
+    }
+  }
 
   Future<List<SellerProfile>> listSellers(String storeId) async {
     final roleRows = await _client

@@ -285,7 +285,6 @@ class OfflineStore {
         '''
         UPDATE sync_outbox
            SET status = 'SYNCED',
-               attempt_count = attempt_count + 1,
                server_result_json = ?,
                last_error_code = NULL,
                updated_at = ?
@@ -315,7 +314,6 @@ class OfflineStore {
         '''
         UPDATE sync_outbox
            SET status = 'CONFLICT',
-               attempt_count = attempt_count + 1,
                last_error_code = ?,
                updated_at = ?
          WHERE operation_id = ? AND status = 'PENDING'

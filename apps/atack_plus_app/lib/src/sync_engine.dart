@@ -28,12 +28,34 @@ class _SnapshotTable {
   final bool hasStoreId;
 }
 
+abstract interface class SyncRpcGateway {
+  bool get isAuthenticated;
+
+  Future<Object?> rpc(String function, Map<String, Object?> parameters);
+}
+
+class _SupabaseSyncRpcGateway implements SyncRpcGateway {
+  _SupabaseSyncRpcGateway(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  bool get isAuthenticated => _client.auth.currentUser != null;
+
+  @override
+  Future<Object?> rpc(String function, Map<String, Object?> parameters) =>
+      _client.rpc(function, params: parameters);
+}
+
 class SyncEngine {
   SyncEngine({
-    required this._client,
+    required SupabaseClient client,
     required AtackDatabase database,
-    required this._credential,
-  }) : _store = OfflineStore(database);
+    required this.credential,
+    SyncRpcGateway? rpcGateway,
+  }) : _client = client,
+       _rpcGateway = rpcGateway ?? _SupabaseSyncRpcGateway(client),
+       _store = OfflineStore(database);
 
   static const _pageSize = 500;
   static const _snapshotTables = <_SnapshotTable>[
@@ -103,33 +125,35 @@ class SyncEngine {
 
   final SupabaseClient _client;
   final OfflineStore _store;
-  final SyncDeviceCredential _credential;
+  final SyncDeviceCredential credential;
+  final SyncRpcGateway _rpcGateway;
 
   Future<SyncRunResult> synchronize() async {
-    if (_client.auth.currentUser == null) {
+    if (!_rpcGateway.isAuthenticated) {
       throw const AccountAuthFailure('سجّل الدخول قبل بدء المزامنة.');
     }
 
-    if (!await _store.hasCompletedSnapshot(_credential.storeId)) {
+    if (!await _store.hasCompletedSnapshot(credential.storeId)) {
       await _createInitialSnapshot();
     }
 
     var synced = 0;
     for (final operation in await _store.pendingOperations(
-      _credential.storeId,
+      credential.storeId,
     )) {
+      if (operation.userId != credential.userId) continue;
       await _store.recordOperationAttempt(operation.operationId);
       try {
-        final response = await _client.rpc(
+        final response = await _rpcGateway.rpc(
           operation.operationType == 'SALE_INVOICE'
               ? 'process_sale_invoice'
               : 'process_sale_return',
-          params: {
+          {
             'p_store_id': operation.storeId,
             'p_operation_id': operation.operationId,
             'p_payload': operation.payload,
-            'p_device_id': _credential.deviceId,
-            'p_device_token': _credential.deviceToken,
+            'p_device_id': credential.deviceId,
+            'p_device_token': credential.deviceToken,
           },
         );
         if (response is! Map<String, dynamic> || response['success'] != true) {
@@ -144,9 +168,7 @@ class SyncEngine {
         synced++;
       } on PostgrestException catch (error) {
         final code = error.code;
-        if (code != null &&
-            code.length == 5 &&
-            !RegExp(r'^[0-9]{3}$').hasMatch(code)) {
+        if (code != null && !_isRetryablePostgrestCode(code)) {
           await _store.markOperationConflict(
             operationId: operation.operationId,
             errorCode: code,
@@ -165,11 +187,11 @@ class SyncEngine {
     return SyncRunResult(
       syncedOperations: synced,
       conflictedOperations: await _store.countOperations(
-        _credential.storeId,
+        credential.storeId,
         'CONFLICT',
       ),
       pendingOperations: await _store.countOperations(
-        _credential.storeId,
+        credential.storeId,
         'PENDING',
       ),
       pulledEvents: pulled,
@@ -185,7 +207,7 @@ class SyncEngine {
           rows = await _client
               .from(table.name)
               .select(table.columns)
-              .eq('store_id', _credential.storeId)
+              .eq('store_id', credential.storeId)
               .order('id')
               .range(offset, offset + _pageSize - 1);
         } else {
@@ -199,7 +221,7 @@ class SyncEngine {
           growable: false,
         );
         await _store.applySnapshotRecords(
-          storeId: _credential.storeId,
+          storeId: credential.storeId,
           tableName: table.name,
           records: records,
         );
@@ -207,21 +229,18 @@ class SyncEngine {
         offset += rows.length;
       }
     }
-    await _store.markSnapshotComplete(_credential.storeId);
+    await _store.markSnapshotComplete(credential.storeId);
   }
 
   Future<int> _pullTable(String tableName) async {
     var eventCount = 0;
     while (true) {
-      final response = await _client.rpc(
-        'get_unsynced_records_page',
-        params: {
-          'p_store_id': _credential.storeId,
-          'p_device_id': _credential.deviceId,
-          'p_table_name': tableName,
-          'p_device_token': _credential.deviceToken,
-        },
-      );
+      final response = await _rpcGateway.rpc('get_unsynced_records_page', {
+        'p_store_id': credential.storeId,
+        'p_device_id': credential.deviceId,
+        'p_table_name': tableName,
+        'p_device_token': credential.deviceToken,
+      });
       if (response is! Map<String, dynamic>) {
         throw const FormatException('Sync pull response is invalid');
       }
@@ -230,21 +249,18 @@ class SyncEngine {
         throw const FormatException('Sync pull response has no event list');
       }
       final deliveryId = await _store.applyPullPage(
-        storeId: _credential.storeId,
+        storeId: credential.storeId,
         tableName: tableName,
         page: response,
       );
       if (deliveryId != null) {
-        final acknowledged = await _client.rpc(
-          'acknowledge_sync_cursor',
-          params: {
-            'p_store_id': _credential.storeId,
-            'p_device_id': _credential.deviceId,
-            'p_table_name': tableName,
-            'p_delivery_id': deliveryId,
-            'p_device_token': _credential.deviceToken,
-          },
-        );
+        final acknowledged = await _rpcGateway.rpc('acknowledge_sync_cursor', {
+          'p_store_id': credential.storeId,
+          'p_device_id': credential.deviceId,
+          'p_table_name': tableName,
+          'p_delivery_id': deliveryId,
+          'p_device_token': credential.deviceToken,
+        });
         if (acknowledged != true) {
           throw StateError('Server did not acknowledge a committed sync page');
         }
@@ -262,6 +278,16 @@ class SyncEngine {
       }
     }
   }
+}
+
+bool _isRetryablePostgrestCode(String? code) {
+  if (code == null ||
+      code.length != 5 ||
+      RegExp(r'^[0-9]{3}$').hasMatch(code)) {
+    return true;
+  }
+  const retryableSqlStateClasses = {'08', '40', '53', '55', '57', '58', 'XX'};
+  return retryableSqlStateClasses.contains(code.substring(0, 2));
 }
 
 Map<String, Object?> decodeRecordJson(String encoded) {

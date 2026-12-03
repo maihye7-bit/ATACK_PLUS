@@ -178,4 +178,63 @@ void main() {
       expect(outbox.single['payload_json'], contains('invoice-a'));
     },
   );
+
+  test(
+    'applies a pull page atomically when a later event is invalid',
+    () async {
+      await expectLater(
+        store.applyPullPage(
+          storeId: 'store-a',
+          tableName: 'products',
+          page: <String, dynamic>{
+            'delivery_id': 'delivery-invalid',
+            'events': <Object>[
+              <String, dynamic>{
+                'table_name': 'products',
+                'record_uuid': 'product-a',
+                'event_type': 'INSERT',
+                'sync_cursor': 1,
+                'record_json': <String, dynamic>{
+                  'id': 'product-a',
+                  'store_id': 'store-a',
+                },
+              },
+              'not-an-event',
+            ],
+          },
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(
+        await store.records(storeId: 'store-a', tableName: 'products'),
+        isEmpty,
+      );
+    },
+  );
+
+  test('counts an operation attempt once when it becomes a conflict', () async {
+    await store.enqueueOperation(
+      operationId: 'operation-b',
+      storeId: 'store-a',
+      userId: 'seller-a',
+      operationType: 'SALE_INVOICE',
+      entityId: 'invoice-b',
+      payload: <String, Object?>{'id': 'invoice-b', 'items': <Object>[]},
+    );
+
+    await store.recordOperationAttempt('operation-b');
+    await store.markOperationConflict(
+      operationId: 'operation-b',
+      errorCode: 'BUSINESS_REJECTED',
+    );
+
+    final connection = await database.open();
+    final outbox = await connection.query(
+      'sync_outbox',
+      where: 'operation_id = ?',
+      whereArgs: <Object?>['operation-b'],
+    );
+    expect(outbox.single['attempt_count'], 1);
+  });
 }
