@@ -92,13 +92,21 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pump();
+    expect(find.text('إنشاء فاتورة بيع دون اتصال'), findsOneWidget);
     await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة الصنف'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلياً'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pump();
 
     var pending = await store.pendingOperations(storeId);
     expect(pending, hasLength(1));
