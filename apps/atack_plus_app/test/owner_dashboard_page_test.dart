@@ -1,4 +1,5 @@
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
@@ -20,6 +21,7 @@ void main() {
   ) async {
     var salesOpened = false;
     var sellerManagementOpened = false;
+    OwnerBusinessModule? openedModule;
     await tester.pumpWidget(
       MaterialApp(
         home: OwnerDashboardPage(
@@ -32,6 +34,7 @@ void main() {
             pulledEvents: 0,
           ),
           onOpenSales: () => salesOpened = true,
+          onOpenModule: (module) => openedModule = module,
           onOpenSellerManagement: () async {
             sellerManagementOpened = true;
           },
@@ -46,10 +49,10 @@ void main() {
     expect(find.text('المخزون والمستودعات'), findsOneWidget);
     expect(find.text('العملاء والديون'), findsOneWidget);
     expect(find.text('المشتريات والموردون'), findsOneWidget);
-    expect(find.text('المصاريف والأرباح'), findsOneWidget);
+    expect(find.text('المصروفات والإيرادات'), findsOneWidget);
     expect(find.text('التقارير المحاسبية'), findsOneWidget);
     expect(find.text('إدارة البائعين والأجهزة'), findsOneWidget);
-    expect(find.text('قيد التنفيذ'), findsNWidgets(6));
+    expect(find.text('قيد التنفيذ'), findsNothing);
     expect(
       find.textContaining('اعتماد جهاز المالك غير مطلوب لفتح اللوحة.'),
       findsOneWidget,
@@ -59,6 +62,9 @@ void main() {
     await tester.pump();
     expect(salesOpened, isTrue);
     expect(sellerManagementOpened, isFalse);
+    await tester.tap(find.byKey(const Key('owner-section-products')));
+    await tester.pump();
+    expect(openedModule, OwnerBusinessModule.products);
   });
 
   testWidgets('opens the existing seller and device management section', (
@@ -81,6 +87,7 @@ void main() {
             pulledEvents: 0,
           ),
           onOpenSales: () {},
+          onOpenModule: (_) {},
           onOpenSellerManagement: () async => sellerManagementOpened = true,
           onSignedOut: () {},
         ),
@@ -120,6 +127,7 @@ void main() {
             );
           },
           onOpenSales: () {},
+          onOpenModule: (_) {},
           onOpenSellerManagement: () async {},
           onSignedOut: () {},
         ),

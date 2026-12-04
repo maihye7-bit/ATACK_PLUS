@@ -14,7 +14,7 @@ import 'sync_operation_type.dart';
 class AtackDatabase {
   AtackDatabase({required this.dbFactory, required this.databasePath});
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 4;
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
@@ -92,16 +92,36 @@ class AtackDatabase {
           ''');
           await database.insert(_metadataTable, <String, Object?>{
             'key': 'database_format',
-            'value': 'atack_plus_sqlite_v2',
+            'value': 'atack_plus_sqlite_v$schemaVersion',
           });
           await _createSyncSchema(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
-          if (oldVersion == 1 && newVersion == 2) {
+          if (oldVersion == 1 && newVersion >= 2) {
             await _createSyncSchema(database);
             await database.update(
               _metadataTable,
-              <String, Object?>{'value': 'atack_plus_sqlite_v2'},
+              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
+              where: 'key = ?',
+              whereArgs: <Object?>['database_format'],
+            );
+            return;
+          }
+          if (oldVersion == 2 && newVersion >= 3) {
+            await _migrateOutboxOperationTypes(database);
+            await database.update(
+              _metadataTable,
+              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
+              where: 'key = ?',
+              whereArgs: <Object?>['database_format'],
+            );
+            return;
+          }
+          if (oldVersion == 3 && newVersion >= 4) {
+            await _migrateOutboxOperationTypes(database);
+            await database.update(
+              _metadataTable,
+              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
               where: 'key = ?',
               whereArgs: <Object?>['database_format'],
             );
@@ -168,7 +188,7 @@ class AtackDatabase {
         entity_id TEXT NOT NULL,
         payload_json TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'PENDING'
-          CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT')),
+          CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT', 'FAILED')),
         attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
         last_error_code TEXT,
         server_result_json TEXT,
@@ -188,6 +208,63 @@ class AtackDatabase {
         created_at TEXT NOT NULL,
         resolved_at TEXT
       )
+    ''');
+  }
+
+  static Future<void> _migrateOutboxOperationTypes(
+    DatabaseExecutor database,
+  ) async {
+    final operationTypes = SyncOperationType.values
+        .map((operationType) => "'${operationType.storageValue}'")
+        .join(', ');
+    await database.execute('''
+      CREATE TABLE sync_outbox_v3 (
+        operation_id TEXT PRIMARY KEY NOT NULL,
+        store_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        operation_type TEXT NOT NULL
+          CHECK (operation_type IN ($operationTypes)),
+        entity_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING'
+          CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT', 'FAILED')),
+        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+        last_error_code TEXT,
+        server_result_json TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await database.execute('''
+      INSERT INTO sync_outbox_v3
+      SELECT operation_id, store_id, user_id, operation_type, entity_id,
+             payload_json, status, attempt_count, last_error_code,
+             server_result_json, created_at, updated_at
+        FROM sync_outbox
+    ''');
+    await database.execute('''
+      CREATE TABLE sync_conflicts_v3 (
+        operation_id TEXT PRIMARY KEY NOT NULL
+          REFERENCES sync_outbox_v3(operation_id) ON DELETE RESTRICT,
+        error_code TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT
+      )
+    ''');
+    await database.execute('''
+      INSERT INTO sync_conflicts_v3
+      SELECT operation_id, error_code, created_at, resolved_at
+        FROM sync_conflicts
+    ''');
+    await database.execute('DROP TABLE sync_conflicts');
+    await database.execute('DROP TABLE sync_outbox');
+    await database.execute('ALTER TABLE sync_outbox_v3 RENAME TO sync_outbox');
+    await database.execute(
+      'ALTER TABLE sync_conflicts_v3 RENAME TO sync_conflicts',
+    );
+    await database.execute('''
+      CREATE INDEX idx_sync_outbox_pending
+      ON sync_outbox(store_id, status, created_at)
     ''');
   }
 

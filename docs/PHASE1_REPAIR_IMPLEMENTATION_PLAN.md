@@ -519,6 +519,55 @@ completed Stages 1–7, do not enable generic inventory/financial conflict
 overwrites, and do not apply migrations to persistent databases without
 separate approval.
 
+### 17.4 Owner offline operations (2026-12-04 implementation status)
+
+The owner SQLite and Outbox implementation has explicit operation types and
+RPC routing for purchases, partial receipts, returns, amendments, purchase
+closure, customer/supplier payments, stock adjustments, transfer lifecycle,
+inventory-count lifecycle, product creation/metadata, expenses, revenues and
+base-price changes. An unsupported operation type fails closed rather than
+being redirected to another RPC. Device credentials remain separate from
+persisted Outbox payloads and are injected only where the server contract
+requires them.
+
+- Product creation and metadata-only changes use the generic Push contract.
+  Base-price changes use the dedicated `process_product_price_update` RPC with
+  the previously observed price as an optimistic concurrency check; custom
+  unit prices are not changed by this operation.
+- Expense accounts and cash/bank payment accounts are selectable. The
+  per-store operating-expense account is a default, not a forced account.
+  Server validation checks account type, store ownership, activity, permission,
+  balanced debit/credit amounts and idempotent replay.
+- Revenue creation uses its dedicated RPC and selected active revenue and
+  payment accounts; it is not routed through expense or generic Push.
+- The database migrations and SQL regressions for expense, revenue and product
+  price were previously run successfully against a disposable PostgreSQL
+  instance, including an idempotent replay of the expense migration. Those
+  results are retained as prior evidence and were not repeated in this pass.
+- The focused owner finance widget test
+  (`finance module queues a manually selected revenue entry`) did not complete:
+  the Linux/WSL run remained at that test for over ten minutes and was stopped.
+  A bounded diagnostic run also failed to produce completion. Replacing the
+  initial unbounded page settling with finite frame pumps did not establish a
+  pass. The Windows test path remains blocked by the `flutter_zxing` native
+  asset hook requiring Microsoft C++ build tools. The owner widget test is
+  therefore **open**, not fixed or passed.
+- Outbox status distinguishes `PENDING`, `CONFLICT`, `FAILED` and `SYNCED`.
+  Serialization failures (`40001`) are recorded as `CONFLICT` and are not
+  automatically retried; the UI labels a detected conflict as neither
+  accepted nor resolved. Pull-page ACK is issued only after local page commit
+  and is independent of Outbox RPC success. The server resolver remains
+  metadata-only. No approved financial/inventory conflict-resolution contract
+  exists, so those conflicts cannot safely be accepted, overwritten, or marked
+  resolved by a generic client action. Dedicated domain correction flows and
+  server contracts remain required.
+- Existing focused Outbox, routing, sync-engine and SQL regression passes from
+  the preceding work are retained as prior evidence and were not rerun without
+  a technical need. No GitHub Actions run was triggered for this local working
+  tree; the CI workflow includes the owner module test, but testing these
+  changes on GitHub requires publishing the branch, which remains unauthorized.
+- No hosted Supabase change, commit, push or PR was performed in this pass.
+
 
 ## Stage 7 — Owner/seller security, pricing, function hardening and audit (2026-11-29)
 
@@ -781,6 +830,9 @@ Included areas visible in the checkpoint:
 
 ### 20.5 Current status and next work
 
+The table below records the checkpoint state as of 2026-12-03. The hosted
+migration status is superseded by the later update in §20.7.
+
 | Area | Checkpoint status |
 |---|---|
 | SQL migration and server-side regression suite | **PASS in disposable GitHub CI** |
@@ -806,4 +858,88 @@ Included areas visible in the checkpoint:
 - The SQL/Auth CI evidence comes from disposable CI PostgreSQL and local Supabase containers. It is not a migration of the user's existing PostgreSQL database or hosted project.
 - Next recommended technical stage: verify cold-start offline account/session restoration and real-device behavior, while preserving the passing server-side and CI contracts above. Keep remaining recovery and client acceptance items visible; do not reopen already-passing SQL work without a specific regression.
 - Before any later commit/merge, re-check the actual branch head and working-tree state. This progress update itself changes only this documentation file.
+
+### 20.7 Hosted migrations and seller-function preparation — 2026-12-04
+
+**Branch:** `repair/verified-fixes`
+**Source commit at hosted migration time:** `3cc7c07eee1fd7eb8aaaaaa640d6daaf03fdf836`
+**Hosted target:** `ATACK-PLUS`, project ref `nstfwjvvdpzppkpnatfj`, environment `production`
+**CLI:** Supabase 3.4.0
+
+- The authenticated CLI link and local project reference were verified.
+- The pre-push migration list showed 42 local migrations and no remote
+  migration versions. After the user's explicit approval, `supabase db push
+  --linked --yes` applied the 42 canonical migrations. A post-push list
+  confirmed **42/42** versions match, from `20261202160000` through
+  `20261202164000`. No migration failure was reported.
+- No functions were deployed; no production secrets or Auth settings were
+  changed; no owner or seller accounts were created.
+- `create-seller-account` was already present with `verify_jwt = true`. The
+  previously successful disposable Auth/Edge CI run
+  [47138087820](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47138087820)
+  remains accepted evidence; it was not rerun. This update required no function
+  source change.
+- Production backup and isolated restore are still **not verified**. The
+  earlier CLI dump dry-run produced no backup and excluded Auth from its
+  default schema output; a full data/Auth backup remains an open gate.
+
+**Remaining before seller-function deployment:** verify a complete backup and
+isolated restore; configure the server-only `SELLER_TEMP_PASSWORD_SECRET` using
+a secure mechanism after separate approval; obtain separate approval to deploy
+only `create-seller-account`; then perform an approved production smoke test.
+Never deploy `owner-bootstrap` or expose its test-only enable flags.
+
+The earlier §20.5 row stating hosted migration was “NOT RUN” describes the
+2026-12-03 checkpoint only; this section is the current migration status.
+
+### 20.8 Owner dashboard and local sync work — 2026-12-04
+
+**Working branch:** `copilot/full-integration-2026-12-04`
+**Latest commit:** `6f07695f8d372c496246a0daa838f49b29f492fb`
+**Commit status:** no commit created for the changes below.
+
+- The six owner sections continue to read their synchronized data from local
+  SQLite. Product metadata, purchases and partial receipts, customer/supplier
+  payments, inventory adjustments/transfers/counts, expenses, revenue entries,
+  and base-product-price changes are represented by explicit Outbox operations.
+  Selected expense, payment, and revenue accounts are included in the operation
+  payload; the client does not create financial journals locally.
+- The local migration set now contains 44 files. The expense migration seeds an
+  idempotent per-store default operating-expense account (`6000`), validates
+  active same-store expense and cash/bank accounts (including subaccounts), and
+  posts balanced, replay-safe entries. Revenue uses the owner-selected active
+  `REVENUE`/`INCOME` and cash/bank accounts without seeding a default income
+  account. The separate product-price RPC uses the expected prior price to
+  reject stale writes rather than applying Last Write Wins.
+- The canonical migrations and required phase 2/3 SQL fixture regressions were
+  run against a disposable PostgreSQL 16.15 cluster in WSL. The expense
+  migration was replayed twice. Expense, revenue, and product-price SQL
+  regressions passed, including account ownership/activity, journal balance,
+  idempotency, and stale-price rejection. This was local only; nothing was
+  applied to hosted Supabase.
+- Flutter 3.50.1/Dart 3.14.0 static analysis passed using the WSL Linux SDK.
+  Focused Linux tests passed: 18 sync-engine tests and 14 owner-queue/RPC
+  routing tests. The `flutter_zxing` hook built successfully there without
+  deleting or bypassing tests. On Windows, its native hook still cannot find
+  Visual C++ Build Tools. The owner business page widget suite was attempted
+  under WSL and on a temporary ext4 copy but did not complete (it stalled in
+  the first widget test); therefore the new expense/revenue form widget tests
+  are not counted as passing.
+- GitHub Actions was not run for these local changes: the user prohibited
+  pushing the branch, and a manual run on the remote ref would test a different
+  commit. No CI success is claimed.
+- The UI explicitly distinguishes conflict detection, operation acceptance,
+  and Pull delivery ACK; financial/stock operations are not automatically
+  merged. A complete server conflict-ingestion and domain-specific correction/
+  resolution workflow is still missing, and Outbox RPC success is not Pull ACK.
+- No hosted Supabase migration, SQL, function deployment, commit, push, or PR
+  was performed. Existing modified and untracked work was preserved.
+
+**Remaining acceptance work:** diagnose and make the owner business page widget
+tests complete on the supported Linux CI runner; run GitHub Actions against
+this exact revision once publishing is authorized; implement and test domain-
+specific financial/inventory conflict ingestion and corrective resolution;
+and complete end-to-end coverage for every owner operation. These gates remain
+open. The owner sections and full Offline-first Outbox coverage are not
+complete, and production readiness is not claimed.
 

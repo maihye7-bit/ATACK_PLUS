@@ -1,0 +1,340 @@
+import 'dart:io';
+
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/owner_operation_queue.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/data.dart';
+import 'package:uuid/uuid.dart';
+
+const _storeId = '123e4567-e89b-42d3-a456-426614174040';
+const _ownerId = '123e4567-e89b-42d3-a456-426614174041';
+const _supplierId = '123e4567-e89b-42d3-a456-426614174042';
+const _productId = '123e4567-e89b-42d3-a456-426614174043';
+const _locationId = '123e4567-e89b-42d3-a456-426614174044';
+const _customerId = '123e4567-e89b-42d3-a456-426614174045';
+
+void main() {
+  late Directory temporaryDirectory;
+  late AtackDatabase database;
+  late OfflineStore store;
+  late OwnerOperationQueue queue;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    temporaryDirectory = await Directory.systemTemp.createTemp(
+      'atack-plus-owner-operations-',
+    );
+    database = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: p.join(temporaryDirectory.path, 'owner.db'),
+    );
+    await database.open();
+    store = OfflineStore(database);
+    queue = OwnerOperationQueue(
+      store: store,
+      storeId: _storeId,
+      userId: _ownerId,
+      uuid: _SequenceUuid(),
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  test(
+    'queues a purchase and its local projection in one offline operation',
+    () async {
+      await queue.createPurchase(
+        purchaseNumber: 'PO-001',
+        supplierId: _supplierId,
+        productId: _productId,
+        unitId: 'pcs',
+        quantity: '2.5000',
+        unitPrice: '3.2000',
+        locationId: _locationId,
+      );
+
+      final pending = await store.pendingOperations(_storeId);
+      expect(pending.single.operationType, SyncOperationType.purchaseCreate);
+      expect(pending.single.payload['purchase_number'], 'PO-001');
+      final purchase = (await store.records(
+        storeId: _storeId,
+        tableName: 'purchases',
+      )).single;
+      expect(purchase['status'], 'PENDING_SYNC');
+      expect(purchase['total_amount'], '8.0000');
+      final item = (await store.records(
+        storeId: _storeId,
+        tableName: 'purchase_items',
+      )).single;
+      expect(item['received_quantity'], '0.0000');
+    },
+  );
+
+  test(
+    'queues customer payments using the customer-payment RPC type',
+    () async {
+      await queue.recordCustomerPayment(
+        customerId: _customerId,
+        amount: '0.1000',
+        paymentMethod: 'CASH',
+      );
+
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.customerPayment);
+      expect(pending.operationType.rpcName, 'process_customer_payment');
+      expect(pending.payload['customer_id'], _customerId);
+      expect(
+        (await store.records(
+          storeId: _storeId,
+          tableName: 'customer_payments',
+        )).single['amount'],
+        '0.1000',
+      );
+    },
+  );
+
+  test(
+    'queues selected expense and payment accounts without a local journal',
+    () async {
+      await queue.recordExpense(
+        category: 'Utilities',
+        amount: '12.3400',
+        expenseAccountId: 'expense-account-id',
+        paymentAccountId: 'bank-subaccount-id',
+        description: 'Electricity',
+      );
+
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.expenseCreate);
+      expect(pending.operationType.rpcName, 'process_expense');
+      expect(pending.payload['expense_account_id'], 'expense-account-id');
+      expect(pending.payload['payment_account_id'], 'bank-subaccount-id');
+      expect(
+        await store.records(storeId: _storeId, tableName: 'journal_entries'),
+        isEmpty,
+      );
+      final expense = (await store.records(
+        storeId: _storeId,
+        tableName: 'expenses',
+      )).single;
+      expect(expense['amount'], '12.3400');
+      expect(expense['sync_status'], 'PENDING');
+    },
+  );
+
+  test(
+    'queues selected revenue and payment accounts without a local journal',
+    () async {
+      await queue.recordRevenue(
+        category: 'Other income',
+        amount: '8.2500',
+        revenueAccountId: 'income-account-id',
+        paymentAccountId: 'cash-subaccount-id',
+        source: 'Manual',
+      );
+
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.revenueCreate);
+      expect(pending.operationType.rpcName, 'process_revenue');
+      expect(pending.payload['revenue_account_id'], 'income-account-id');
+      expect(pending.payload['payment_account_id'], 'cash-subaccount-id');
+      expect(
+        await store.records(storeId: _storeId, tableName: 'journal_entries'),
+        isEmpty,
+      );
+      final revenue = (await store.records(
+        storeId: _storeId,
+        tableName: 'revenues',
+      )).single;
+      expect(revenue['amount'], '8.2500');
+      expect(revenue['sync_status'], 'PENDING');
+    },
+  );
+
+  test('keeps product metadata pushes separate from price changes', () async {
+    await queue.createProduct(
+      name: 'Coffee',
+      primaryUnitId: 'pcs',
+      barcode: '12345',
+    );
+    var pending = (await store.pendingOperations(_storeId)).single;
+    expect(pending.operationType, SyncOperationType.productCreate);
+    expect(pending.operationType.usesGenericPush, isTrue);
+    expect(pending.operationType.genericPushTable, 'products');
+    expect(pending.operationType.genericPushOperation, 'INSERT');
+    expect(pending.payload, isNot(contains('default_sale_price')));
+
+    final product = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    await queue.updateProduct(
+      existing: product.cast<String, Object?>(),
+      changes: const {'name': 'Coffee beans'},
+    );
+    pending = (await store.pendingOperations(_storeId)).last;
+    expect(pending.operationType, SyncOperationType.productUpdate);
+    expect(pending.operationType.genericPushOperation, 'UPDATE');
+
+    await expectLater(
+      queue.updateProduct(
+        existing: product.cast<String, Object?>(),
+        changes: const {'default_sale_price': '99.0000'},
+      ),
+      throwsArgumentError,
+    );
+    final operationId = await queue.updateProductBasePrice(
+      existing: product.cast<String, Object?>(),
+      newPrice: '45.6700',
+    );
+    pending = (await store.pendingOperations(_storeId)).last;
+    expect(pending.operationId, operationId);
+    expect(pending.operationType, SyncOperationType.productPriceUpdate);
+    expect(pending.payload['expected_default_sale_price'], '0.0000');
+    expect(pending.payload['default_sale_price'], '45.6700');
+    expect(pending.payload, isNot(contains('device_token')));
+    await expectLater(
+      queue.updateProductBasePrice(
+        existing: product.cast<String, Object?>(),
+        newPrice: '45.67001',
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('does not alter authoritative stock before adjustment sync', () async {
+    await queue.adjustStock(
+      productId: _productId,
+      adjustmentType: 'INCREASE',
+      reason: 'Opening correction',
+      quantity: '1.2500',
+      unitId: 'pcs',
+      locationId: _locationId,
+    );
+
+    final pending = (await store.pendingOperations(_storeId)).single;
+    expect(pending.operationType, SyncOperationType.stockAdjustment);
+    expect(pending.payload['quantity'], '1.2500');
+    expect(pending.payload, isNot(contains('device_token')));
+    expect(await store.records(storeId: _storeId, tableName: 'stock'), isEmpty);
+  });
+
+  test('rejects invalid quantities before writing to the Outbox', () async {
+    await expectLater(
+      queue.adjustStock(
+        productId: _productId,
+        adjustmentType: 'DECREASE',
+        reason: 'Invalid quantity',
+        quantity: '0',
+        unitId: 'pcs',
+        locationId: _locationId,
+      ),
+      throwsArgumentError,
+    );
+    expect(await store.pendingOperations(_storeId), isEmpty);
+  });
+
+  test(
+    'queues partial purchase receipt without changing local stock',
+    () async {
+      await queue.receivePurchase(
+        purchaseId: '123e4567-e89b-42d3-a456-426614174050',
+        purchaseItemId: '123e4567-e89b-42d3-a456-426614174051',
+        quantity: '1.2500',
+        locationId: _locationId,
+      );
+
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.purchaseReceipt);
+      expect(pending.operationType.rpcName, 'process_purchase_receipt');
+      expect(pending.payload['items'], [
+        {
+          'purchase_item_id': '123e4567-e89b-42d3-a456-426614174051',
+          'accepted_quantity': '1.2500',
+        },
+      ]);
+      expect(
+        await store.records(storeId: _storeId, tableName: 'stock'),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'queues stock transfer with explicit source destination and RPC',
+    () async {
+      await queue.createStockTransfer(
+        transferNumber: 'TR-TEST',
+        sourceLocationId: _locationId,
+        destinationLocationId: '123e4567-e89b-42d3-a456-426614174052',
+        reason: 'Store replenishment',
+        items: const [
+          StockTransferLine(
+            productId: _productId,
+            unitId: 'pcs',
+            quantity: '3.0000',
+          ),
+        ],
+      );
+
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.stockTransferCreate);
+      expect(pending.operationType.rpcName, 'create_stock_transfer');
+      expect(pending.payload, isNot(contains('device_token')));
+      expect(pending.payload['source_location_id'], _locationId);
+      final transfer = (await store.records(
+        storeId: _storeId,
+        tableName: 'stock_transfers',
+      )).single;
+      expect(transfer['status'], 'PENDING_SYNC');
+    },
+  );
+
+  test(
+    'queues inventory count lifecycle operations by explicit RPC types',
+    () async {
+      await queue.createInventoryCount(
+        locationId: _locationId,
+        countMode: 'PARTIAL',
+        reason: 'Cycle count',
+        productIds: const [_productId],
+      );
+      var pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationType, SyncOperationType.inventoryCountCreate);
+      expect(pending.operationType.rpcName, 'create_inventory_count_session');
+
+      await queue.recordInventoryCount(
+        sessionId: pending.entityId,
+        itemId: '123e4567-e89b-42d3-a456-426614174053',
+        countedQuantity: '4.0000',
+        reason: 'Physical count',
+      );
+      pending = (await store.pendingOperations(_storeId)).last;
+      expect(pending.operationType, SyncOperationType.inventoryCountRecord);
+      expect(pending.operationType.rpcName, 'record_inventory_count');
+
+      await queue.submitInventoryCount(pending.entityId);
+      pending = (await store.pendingOperations(_storeId)).last;
+      expect(pending.operationType, SyncOperationType.inventoryCountSubmit);
+      expect(pending.operationType.rpcName, 'submit_inventory_count_session');
+    },
+  );
+}
+
+class _SequenceUuid extends Uuid {
+  var _counter = 0;
+
+  @override
+  String v4({V4Options? config, Map<String, dynamic>? options}) =>
+      '123e4567-e89b-42d3-a456-${(_counter++ + 4600).toString().padLeft(12, '0')}';
+}

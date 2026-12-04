@@ -14,6 +14,8 @@ class PendingOperation {
     required this.entityId,
     required this.payload,
     required this.attemptCount,
+    required this.status,
+    required this.lastErrorCode,
   });
 
   final String operationId;
@@ -23,6 +25,8 @@ class PendingOperation {
   final String entityId;
   final Map<String, Object?> payload;
   final int attemptCount;
+  final String status;
+  final String? lastErrorCode;
 }
 
 class OfflineStore {
@@ -232,7 +236,17 @@ class OfflineStore {
     required SyncOperationType operationType,
     required String entityId,
     required Map<String, Object?> payload,
+    Map<String, List<Map<String, Object?>>> localRecords =
+        const <String, List<Map<String, Object?>>>{},
   }) async {
+    if (payload.containsKey('device_token') ||
+        payload.containsKey('p_device_token')) {
+      throw ArgumentError.value(
+        payload,
+        'payload',
+        'Device credentials must not be persisted in the Outbox',
+      );
+    }
     final now = DateTime.now().toUtc().toIso8601String();
     await _database.transaction((transaction) async {
       await transaction.insert('sync_outbox', <String, Object?>{
@@ -247,6 +261,37 @@ class OfflineStore {
         'created_at': now,
         'updated_at': now,
       });
+      for (final entry in localRecords.entries) {
+        if (entry.key.isEmpty) {
+          throw ArgumentError.value(
+            localRecords,
+            'localRecords',
+            'Table names must not be empty',
+          );
+        }
+        for (final record in entry.value) {
+          final recordId = record['id'];
+          final recordStoreId = record['store_id'];
+          if (recordId is! String || recordId.isEmpty) {
+            throw const FormatException(
+              'Local business record is missing its ID',
+            );
+          }
+          if (recordStoreId != null && recordStoreId != storeId) {
+            throw const FormatException(
+              'Local business record belongs to another store',
+            );
+          }
+          await transaction.insert('sync_records', <String, Object?>{
+            'store_id': storeId,
+            'table_name': entry.key,
+            'record_uuid': recordId,
+            'record_json': jsonEncode(record),
+            'sync_cursor': 0,
+            'updated_at': now,
+          });
+        }
+      }
     });
   }
 
@@ -258,6 +303,23 @@ class OfflineStore {
       whereArgs: <Object?>[storeId, 'PENDING'],
       orderBy: 'created_at, operation_id',
     );
+    return _decodeOperations(rows);
+  }
+
+  Future<List<PendingOperation>> operationsRequiringAttention(
+    String storeId,
+  ) async {
+    final database = await _database.open();
+    final rows = await database.query(
+      'sync_outbox',
+      where: 'store_id = ? AND status IN (?, ?, ?)',
+      whereArgs: <Object?>[storeId, 'PENDING', 'CONFLICT', 'FAILED'],
+      orderBy: 'created_at, operation_id',
+    );
+    return _decodeOperations(rows);
+  }
+
+  List<PendingOperation> _decodeOperations(List<Map<String, Object?>> rows) {
     return rows.map((row) {
       final payload = jsonDecode(row['payload_json']! as String);
       if (payload is! Map<String, dynamic>) {
@@ -273,6 +335,8 @@ class OfflineStore {
         entityId: row['entity_id']! as String,
         payload: payload.cast<String, Object?>(),
         attemptCount: row['attempt_count']! as int,
+        status: row['status']! as String,
+        lastErrorCode: row['last_error_code'] as String?,
       );
     }).toList();
   }
@@ -326,6 +390,30 @@ class OfflineStore {
         'error_code': errorCode,
         'created_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<void> markOperationFailed({
+    required String operationId,
+    required String errorCode,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _database.transaction((transaction) async {
+      await transaction.rawUpdate(
+        '''
+        UPDATE sync_outbox
+           SET status = 'FAILED',
+               last_error_code = ?,
+               updated_at = ?
+         WHERE operation_id = ? AND status = 'PENDING'
+        ''',
+        <Object?>[errorCode, now, operationId],
+      );
+      await transaction.delete(
+        'sync_conflicts',
+        where: 'operation_id = ?',
+        whereArgs: <Object?>[operationId],
+      );
     });
   }
 

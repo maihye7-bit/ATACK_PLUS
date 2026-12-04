@@ -92,10 +92,14 @@ The implementation must use a trusted server-side operation for Supabase Auth pa
 
 ## 8. Current verification boundary
 
-The GitHub Actions runs on commit `c9dc02ab0f9c55e844f1e996e228e4355a270a90` passed:
+The latest GitHub Actions runs verified on commit
+`3cc7c07eee1fd7eb8aaaaaa640d6daaf03fdf836` passed:
 
-- Supabase Auth integration workflow, including manual owner provisioning regression.
-- PostgreSQL migration workflow.
+- [SQL migration smoke test, run 47138087557](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47138087557), including the canonical PostgreSQL migration chain, security/RBAC, business, device and Push/Outbox regressions.
+- [Supabase Auth integration smoke test, run 47138087820](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47138087820), including manual owner provisioning and owner-managed seller provisioning against disposable local Supabase.
+
+These are disposable CI environments; they do not establish the hosted project's configuration or migration state.
+
 - Owner-to-store/profile/role invariants, exact replay and conflicting replay rejection.
 - Password sign-in derived from the locator on a simulated second device.
 - Rejection of incorrect password and unknown locator.

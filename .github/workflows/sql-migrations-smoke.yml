@@ -1,6 +1,7 @@
 name: SQL migration smoke test
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - repair/verified-fixes
@@ -49,6 +50,14 @@ jobs:
           PGPASSWORD: postgres
           DB_URL: postgresql://postgres:postgres@localhost:5432/atack_plus_test
         run: bash tests/apply-migrations.sh
+      - name: Verify owner expense migration can be safely replayed
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 \
+            -f "supabase/migrations/20261202164100_owner_expense_journal_rpc.sql"
+          psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 \
+            -f "supabase/migrations/20261202164100_owner_expense_journal_rpc.sql"
       - name: Run Stage 3 store-scoped warehouse regression
         env:
           PGPASSWORD: postgres
@@ -102,6 +111,18 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-accounting-regression.sql"
+      - name: Run owner expense journal regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase4-expense-journal-regression.sql"
+      - name: Run owner revenue journal regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase4-revenue-journal-regression.sql"
+      - name: Run owner product price regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase4-product-price-regression.sql"
       - name: Run purchase return source and aggregate regression
         env:
           PGPASSWORD: postgres

@@ -1,0 +1,143 @@
+> [33m6b0ac5f[m[33m ([m[1;31morigin/repair/verified-fixes[m[33m)[m style(sqlite): format database regression tests
+> [33m41b8551[m test(sqlite): verify downgrade fixture without implicit reopen
+> [33m738fb21[m test(sqlite): correct atomic downgrade fixture
+> [33me6a2b55[m test(sqlite): verify WAL reopen and migration rollback safety
+> [33ma7e7e6e[m Remove temporary SQLite formatter diagnostic step
+> [33m132a438[m Apply canonical Dart formatting to SQLite test
+> [33me55c429[m ci(flutter): expose canonical SQLite test formatting
+> [33m906ff95[m style(flutter): format SQLite WAL test
+> [33m9659f7f[m test(flutter): verify SQLite WAL durability settings
+> [33mb2a3120[m fix(flutter): align SQLite test constructor arguments
+> [33m1962ff2[m style(flutter): apply canonical Dart formatting to SQLite tests
+> [33mabcba96[m style(flutter): apply canonical Dart formatting to SQLite owner
+> [33maf35a01[m ci(flutter): remove temporary formatting preview
+> [33mc0e5a84[m style(flutter): format SQLite lifecycle test
+> [33m7f6d386[m style(flutter): format SQLite database owner
+> [33m71592ac[m ci(flutter): print canonical SQLite formatting for repair
+> [33m3d0fae9[m fix(flutter): initialize SQLite service fields directly
+> [33m8c4bf66[m test(flutter): align database factory injection API
+> [33mf009c66[m fix(flutter): name injected SQLite factory explicitly
+> [33m0f53c0e[m fix(flutter): satisfy SQLite service analyzer lints
+> [33m5606f86[m fix(flutter): close database safely during concurrent open
+> [33m5b16da8[m ci(flutter): enforce lockfile on all targets and format SQLite service
+> [33m3e0c97d[m ci(flutter): verify committed lockfile without push race
+> [33m38e078f[m fix(flutter): correct SQLite integration test imports
+> [33m5b2bc72[m test(flutter): cover SQLite lifecycle and transactions
+> [33mb0e93d7[m feat(flutter): add owned SQLite database service
+> [33m41904a0[m build(flutter): lock resolved dependencies
+> [33mdd3e4b0[m docs(flutter): record SQLite engine decision
+> [33m8dc475c[m build(flutter): select bundled SQLite adapter
+> [33m8258b6d[m fix(flutter): remove unused catch variable
+> [33m46bf574[m Normalize legacy SQLite numeric overflow errors
+> [33m820334d[m Fix legacy SQLite REAL decimal decoding
+> [33m6d307f4[m test: cover exact legacy SQLite fixed-point conversion
+> [33mdce006f[m feat: add exact legacy SQLite fixed-point codec
+> [33m805e0d2[m test: expand fixed decimal boundary and rounding coverage
+> [33m23bac4d[m test(flutter): cover scale-aware fixed decimal arithmetic
+> [33m8b9e4f2[m feat(flutter): add scale-aware fixed decimal primitive
+> [33mad9dbea[m docs(sqlite): record fixed-point storage audit
+> [33mf6b9b57[m test(flutter): cover exact fixed-point arithmetic
+> [33m730da5d[m feat(flutter): add exact fixed-point arithmetic foundation
+> [33mbb4986c[m build(flutter): lock resolved dependencies
+> [33mff2aa68[m ci(flutter): commit resolved dependency lockfile
+> [33m896c919[m ci(flutter): retain resolved lockfile artifact
+> [33mc2f102c[m ci(flutter): retain resolved dependency lockfile as artifact
+> [33m6f7903d[m ci(flutter): emit resolved lockfile in bounded log chunks
+> [33m55d3fa3[m ci(flutter): capture resolved dependency lockfile
+> [33m661f9cc[m ci(flutter): restore strict Dart formatting gate
+> [33m9a804c1[m fix(flutter): correct secure storage test fixture and formatting
+> [33mefe876e[m style(flutter): format locator version regression test
+> [33me799a28[m style(flutter): format device secure storage
+> [33m90eeddf[m style(flutter): format QR scanner adapter
+> [33m5b9db1d[m ci(flutter): expose formatter diff for QR and storage sources
+> [33me6a348a[m docs: record Flutter QR and secure storage implementation
+> [33m540aa7f[m ci(flutter): enforce formatting for QR and secure storage code
+> [33md6b8ad9[m test(flutter): avoid const plugin construction in storage tests
+> [33ma5bb872[m fix(flutter): validate stored credential schema version strictly
+> [33m9810e7b[m test(flutter): reject non-integer owner QR versions
+> [33mb2d43c2[m fix(flutter): require integer owner QR payload version
+> [33m261a7a9[m ci(flutter): build Android and Windows plugin targets
+> [33m5bf8344[m chore(android): declare camera access and disable credential backup
+> [33m54d02ba[m test(flutter): cover protected device credential storage contract
+> [33m1b47e04[m feat(flutter): add protected device credential storage
+> [33m2340b22[m feat(flutter): add validated cross-platform store QR scanner adapter
+> [33m66fc6c1[m feat(flutter): add cross-platform QR and secure storage dependencies
+> [33m5c5e5fe[m docs: record successful owner locator CI acceptance
+> [33m16a5919[m ci(flutter): restore strict locator formatting check
+> [33m58c2e61[m style(flutter): commit formatter output for locator tests
+> [33m1ebaa76[m ci(flutter): diagnose locator format mismatch
+> [33mecdaf09[m test(flutter): commit formatted owner locator tests
+> [33md86d4f8[m ci(flutter): make locator formatting check-only
+> [33mefe3049[m ci(flutter): scope formatting to locator contract
+> [33m0051d9b[m docs(auth): record pure Flutter locator contract
+> [33m74a7ca2[m ci(flutter): test owner store locator contract
+> [33mdd1cda5[m test(auth): cover owner store QR locator contract
+> [33mecb9200[m feat(auth): add strict owner store locator parser
+> [33m3ee2bb7[m docs(auth): record owner locator acceptance evidence
+> [33mf9d734c[m test(auth): prevent owner locator enumeration
+> [33mca76744[m Test locator cannot register device without owner session
+> [33m2673c9b[m Document manual first-owner provisioning runbook
+> [33mc9dc02a[m Test owner locator sign-in from a second device
+> [33m0579b8c[m Fix jq payload syntax in manual owner device registration smoke
+> [33me331736[m Record fail-closed containment of public owner bootstrap prototype
+> [33ma2e6855[m Mark owner bootstrap function config as CI-only prototype
+> [33maa6ac2d[m Enable owner bootstrap prototype only in isolated CI tests
+> [33mf100ad3[m Fail closed owner bootstrap prototype outside disposable CI
+> [33m1aacb13[m Clarify SQL Editor parameter substitution in manual owner runbook
+> [33m43c1900[m Keep psql parameterization and document SQL Editor literal replacement
+> [33m90e0dfd[m Make manual owner SQL directly editable in Supabase SQL Editor
+> [33md524993[m Document manual owner provisioning SQL and CI regression
+> [33m950a80f[m Simplify owner profile ID lookup in manual provisioning smoke
+> [33m752545d[m Run manual owner provisioning regression after device schema setup
+> [33m704f626[m Add manual first-owner provisioning integration regression
+> [33mbfd2e29[m Avoid auth.uid-dependent permission helper in admin SQL editor
+> [33m95ede95[m Add guarded manual first-owner provisioning transaction
+> [33m426e072[m Document manual owner provisioning audit and locator design
+> [33m5b537a1[m docs: record manual first-owner provisioning decision
+> [33m000d82a[m Validate complete owner bootstrap reservation payload
+> [33mb7c3a6b[m Regress owner bootstrap reservation response fields
+> [33m2b1590f[m Return owner identity fields from bootstrap reservation
+> [33m5c5916d[m Expose safe PostgREST error details in owner bootstrap tests
+> [33m089ac45[m Assert unique owner provisioning RPC signature in auth smoke
+> [33me950aaa[m Drop ambiguous legacy owner provisioning overload
+> [33m7f782f4[m Align canonical owner provisioning RPC signature
+> [33mf2801a4[m test(owner-bootstrap): report first-store RPC error response
+> [33mf02545b[m fix(owner-bootstrap): normalize provisioning RPC response
+> [33m921768a[m test(owner-bootstrap): accept composite RPC response shapes
+> [33m85f6ecf[m ci(owner-bootstrap): apply owner store provisioning migration
+> [33m5db3ab2[m fix(owner-bootstrap): add authenticated store provisioning migration
+> [33m30852b6[m test(owner-bootstrap): run classified store retry diagnostics
+> [33m3f2cc42[m test(owner-bootstrap): distinguish store RPC retry failure
+> [33m79ae469[m test(owner-bootstrap): identify remaining retry failure branch
+> [33mbb2f6a3[m test(owner-bootstrap): rerun retry diagnostics on latest branch
+> [33ma1e1992[m test(owner-bootstrap): expose safe retry diagnostics in local tests
+> [33m76e41a8[m test: show safe bootstrap error code on retry failure
+> [33m1c9d7ec[m test: expose edge function startup diagnostics on readiness failure
+> [33m3aaed07[m fix: write owner bootstrap function env file correctly
+> [33md059642[m docs: record owner bootstrap Edge Function implementation
+> [33m026559d[m test: assert owner bootstrap crash recovery invariants
+> [33mf5c14af[m test: cover Auth-created ledger-not-attached crash window
+> [33m5e3cb3a[m fix: write valid Edge Function environment file
+> [33ma1a2752[m ci: run owner bootstrap Edge Function integration tests
+> [33md6313f3[m test: add owner bootstrap Edge Function integration smoke
+> [33m9ac947a[m config: expose owner bootstrap onboarding endpoint
+> [33mbe08339[m fix: type owner bootstrap reservation fields
+> [33m5bcb835[m feat: implement trusted owner bootstrap edge function
+> [33m027ea3d[m fix: rate limit repeated owner bootstrap attempts
+> [33m7e320a7[m docs: record owner bootstrap ledger CI progress
+> [33m940677b[m ci: include owner bootstrap ledger in Supabase smoke
+> [33m310e283[m ci: test owner bootstrap ledger in SQL smoke
+> [33ma7f97b9[m test: add owner bootstrap ledger SQL regression
+> [33ma8b878a[m docs: define trusted owner bootstrap retry contract
+> [33m80f7478[m feat: add owner bootstrap idempotency ledger
+> [33ma1e9205[m ci: expose local service role key to Auth smoke test
+> [33mf770efd[m test: verify internal owner Auth identity sign-in
+> [33mefdfba3[m docs: record successful owner bootstrap CI verification
+> [33m7f91a6b[m test: fix bootstrap smoke assertion variable scope
+> [33m6295a3b[m test: cover authenticated first-store owner provisioning
+> [33m10009cb[m docs: correct first-store RPC ACL audit conclusion
+> [33m67a8880[m docs: deepen owner auth and device audit findings
+> [33m57c63fb[m docs: assess Supabase Auth bootstrap and free tier
+> [33m02e986d[m docs: map owner bootstrap and first device registration
+> [33mb4197e1[m docs: detail verified device lifecycle contract
+> [33m3f935ba[m docs: record owner auth and device pairing repair

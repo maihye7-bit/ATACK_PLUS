@@ -2,6 +2,7 @@
 name: Flutter owner locator contract tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - repair/verified-fixes
@@ -27,15 +28,18 @@ jobs:
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart lib/src/atack_database.dart test/atack_database_test.dart
-      - name: Verify sync operation formatting
+      - name: Verify offline business operation formatting
         working-directory: apps/atack_plus_app
-        run: dart format --output=none --set-exit-if-changed lib/src/sync_operation_type.dart lib/src/offline_store.dart lib/src/sync_engine.dart lib/src/seller_business_page.dart test/sync_operation_type_test.dart test/offline_store_test.dart test/sync_engine_test.dart test/seller_business_page_test.dart
+        run: dart format --output=none --set-exit-if-changed lib/main.dart lib/src/owner_dashboard_page.dart lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/sync_operation_type.dart lib/src/offline_store.dart lib/src/sync_engine.dart lib/src/seller_business_page.dart test/owner_dashboard_page_test.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/sync_snapshot_contract_test.dart test/sync_operation_type_test.dart test/offline_store_test.dart test/sync_engine_test.dart test/seller_business_page_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze
       - name: Run offline Outbox persistence regressions
         working-directory: apps/atack_plus_app
         run: timeout 120s flutter test test/offline_store_test.dart --reporter expanded
+      - name: Run owner operation queue and business module regressions
+        working-directory: apps/atack_plus_app
+        run: timeout 120s flutter test test/owner_operation_queue_test.dart test/owner_business_module_page_test.dart test/sync_operation_type_test.dart test/sync_engine_test.dart --reporter expanded
       - name: Run seller offline sale restart regression
         working-directory: apps/atack_plus_app
         run: timeout 120s flutter test test/seller_business_page_test.dart --reporter expanded

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ class OwnerDashboardPage extends StatefulWidget {
     required this.loadDeviceCredential,
     required this.synchronize,
     required this.onOpenSales,
+    required this.onOpenModule,
     required this.onOpenSellerManagement,
     required this.onSignedOut,
     super.key,
@@ -22,6 +24,7 @@ class OwnerDashboardPage extends StatefulWidget {
   final Future<SyncDeviceCredential?> Function() loadDeviceCredential;
   final Future<SyncRunResult> Function(SyncDeviceCredential) synchronize;
   final VoidCallback onOpenSales;
+  final ValueChanged<OwnerBusinessModule> onOpenModule;
   final Future<void> Function() onOpenSellerManagement;
   final VoidCallback onSignedOut;
 
@@ -105,41 +108,47 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         icon: Icons.point_of_sale,
         onTap: widget.onOpenSales,
       ),
-      const _OwnerSection(
-        key: Key('owner-section-products'),
+      _OwnerSection(
+        key: const Key('owner-section-products'),
         title: 'المنتجات',
-        subtitle: 'قيد التنفيذ',
+        subtitle: 'عرض المنتجات والفئات والأسعار من البيانات المحلية',
         icon: Icons.inventory_2_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.products),
       ),
-      const _OwnerSection(
-        key: Key('owner-section-inventory'),
+      _OwnerSection(
+        key: const Key('owner-section-inventory'),
         title: 'المخزون والمستودعات',
-        subtitle: 'قيد التنفيذ',
+        subtitle: 'الأرصدة والحركات والتنبيهات والمستودعات',
         icon: Icons.warehouse_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.inventory),
       ),
-      const _OwnerSection(
-        key: Key('owner-section-customers'),
+      _OwnerSection(
+        key: const Key('owner-section-customers'),
         title: 'العملاء والديون',
-        subtitle: 'قيد التنفيذ',
+        subtitle: 'أرصدة العملاء والدفعات المسجلة',
         icon: Icons.groups_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.customers),
       ),
-      const _OwnerSection(
-        key: Key('owner-section-purchases'),
+      _OwnerSection(
+        key: const Key('owner-section-purchases'),
         title: 'المشتريات والموردون',
-        subtitle: 'قيد التنفيذ',
+        subtitle: 'المشتريات والموردون والدفعات المسجلة',
         icon: Icons.local_shipping_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.purchases),
       ),
-      const _OwnerSection(
-        key: Key('owner-section-finance'),
-        title: 'المصاريف والأرباح',
-        subtitle: 'قيد التنفيذ',
+      _OwnerSection(
+        key: const Key('owner-section-finance'),
+        title: 'المصروفات والإيرادات',
+        subtitle: 'المصروفات والإيرادات وقيود الأستاذ',
         icon: Icons.account_balance_wallet_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.finance),
       ),
-      const _OwnerSection(
-        key: Key('owner-section-reports'),
+      _OwnerSection(
+        key: const Key('owner-section-reports'),
         title: 'التقارير المحاسبية',
-        subtitle: 'قيد التنفيذ',
+        subtitle: 'ملخص محلي للمبيعات والمرتجعات والمصروفات',
         icon: Icons.assessment_outlined,
+        onTap: () => widget.onOpenModule(OwnerBusinessModule.reports),
       ),
       _OwnerSection(
         key: const Key('owner-section-sellers'),

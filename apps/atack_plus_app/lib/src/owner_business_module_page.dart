@@ -1,0 +1,2471 @@
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/fixed_decimal.dart';
+import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/owner_operation_queue.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
+import 'package:material_ui/material_ui.dart';
+
+enum OwnerBusinessModule {
+  products,
+  inventory,
+  customers,
+  purchases,
+  finance,
+  reports,
+}
+
+class OwnerBusinessModulePage extends StatefulWidget {
+  const OwnerBusinessModulePage({
+    required this.module,
+    required this.storeId,
+    required this.ownerUserId,
+    required this.database,
+    super.key,
+  });
+
+  final OwnerBusinessModule module;
+  final String storeId;
+  final String ownerUserId;
+  final AtackDatabase database;
+
+  @override
+  State<OwnerBusinessModulePage> createState() =>
+      _OwnerBusinessModulePageState();
+}
+
+class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
+  late Future<Map<String, List<Map<String, dynamic>>>> _records;
+  late Future<List<PendingOperation>> _operations;
+
+  Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
+    final controller = TextEditingController(
+      text: _amount(product['default_sale_price']),
+    );
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('تعديل السعر الأساسي'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: controller,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'السعر'),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
+                  'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().updateProductBasePrice(
+                            existing: product.cast<String, Object?>(),
+                            newPrice: controller.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ تغيير السعر محلياً؛ يطبّق بعد تحقق الخادم.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _records = _loadRecords();
+    _operations = _loadOperations();
+  }
+
+  Future<List<PendingOperation>> _loadOperations() =>
+      OfflineStore(widget.database)
+          .operationsRequiringAttention(widget.storeId);
+
+  Future<Map<String, List<Map<String, dynamic>>>> _loadRecords() async {
+    final store = OfflineStore(widget.database);
+    final tables = switch (widget.module) {
+      OwnerBusinessModule.products => const [
+        'products',
+        'categories',
+        'brands',
+        'stock',
+      ],
+      OwnerBusinessModule.inventory => const [
+        'products',
+        'locations',
+        'stock',
+        'stock_movements',
+        'stock_adjustments',
+        'stock_alerts',
+        'inventory_batches',
+        'stock_transfers',
+        'stock_transfer_items',
+        'stock_count_sessions',
+        'stock_count_items',
+      ],
+      OwnerBusinessModule.customers => const [
+        'customers',
+        'invoices',
+        'customer_ledgers',
+        'customer_payments',
+        'payment_allocations',
+        'sales_returns',
+      ],
+      OwnerBusinessModule.purchases => const [
+        'products',
+        'locations',
+        'suppliers',
+        'purchases',
+        'purchase_items',
+        'purchase_returns',
+        'supplier_ledger',
+        'supplier_payments',
+        'purchase_receipts',
+        'purchase_closures',
+        'purchase_amendments',
+      ],
+      OwnerBusinessModule.finance => const [
+        'expenses',
+        'revenues',
+        'journal_entries',
+        'general_ledger',
+        'chart_of_accounts',
+      ],
+      OwnerBusinessModule.reports => const [
+        'invoices',
+        'sales_returns',
+        'purchases',
+        'expenses',
+        'revenues',
+        'journal_entries',
+      ],
+    };
+    final rows = await Future.wait(
+      tables.map(
+        (table) => store.records(storeId: widget.storeId, tableName: table),
+      ),
+    );
+    return Map<String, List<Map<String, dynamic>>>.fromIterables(tables, rows);
+  }
+
+  String get _title => switch (widget.module) {
+    OwnerBusinessModule.products => 'المنتجات',
+    OwnerBusinessModule.inventory => 'المخزون والمستودعات',
+    OwnerBusinessModule.customers => 'العملاء والديون',
+    OwnerBusinessModule.purchases => 'المشتريات والموردون',
+    OwnerBusinessModule.finance => 'المصروفات والإيرادات',
+    OwnerBusinessModule.reports => 'التقارير المحاسبية',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(_title)),
+        body: FutureBuilder<Map<String, List<Map<String, dynamic>>>>(
+          future: _records,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('تعذر قراءة البيانات المحلية.'),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        _records = _loadRecords();
+                      }),
+                      child: const Text('إعادة المحاولة'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final records = snapshot.data!;
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text(
+                  'هذه البيانات من نسخة SQLite المحلية وآخر مزامنة ناجحة.',
+                ),
+                if (widget.module == OwnerBusinessModule.finance ||
+                    widget.module == OwnerBusinessModule.inventory)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'اكتشاف التعارض يعني أن RPC رفض العملية أو أبلغ عن تعارض؛ '
+                      'لا يعني قبولها أو حلها. قبول عملية Outbox لا يساوي ACK '
+                      'لأحداث Pull. لا يوجد قبول تلقائي لتعارضات المال أو المخزون؛ '
+                      'تعالج بعملية تصحيح نطاقية جديدة.',
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                ..._buildContent(records),
+                const SizedBox(height: 16),
+                ..._buildActions(records),
+                const SizedBox(height: 16),
+                ..._buildOutbox(),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildOutbox() {
+    final supportedTypes = switch (widget.module) {
+      OwnerBusinessModule.products => {
+        SyncOperationType.productCreate,
+        SyncOperationType.productUpdate,
+        SyncOperationType.productPriceUpdate,
+      },
+      OwnerBusinessModule.purchases => {
+        SyncOperationType.purchaseCreate,
+        SyncOperationType.purchaseReceipt,
+        SyncOperationType.purchaseReturn,
+        SyncOperationType.purchaseAmendment,
+        SyncOperationType.purchaseCloseRemaining,
+        SyncOperationType.supplierPayment,
+      },
+      OwnerBusinessModule.customers => {
+        SyncOperationType.customerPayment,
+        SyncOperationType.customerReturnSettlement,
+      },
+      OwnerBusinessModule.finance => {
+        SyncOperationType.expenseCreate,
+        SyncOperationType.revenueCreate,
+      },
+      OwnerBusinessModule.inventory => {
+        SyncOperationType.stockAdjustment,
+        SyncOperationType.stockTransferCreate,
+        SyncOperationType.stockTransferSend,
+        SyncOperationType.stockTransferReceive,
+        SyncOperationType.stockTransferCancel,
+        SyncOperationType.inventoryCountCreate,
+        SyncOperationType.inventoryCountRecord,
+        SyncOperationType.inventoryCountSubmit,
+        SyncOperationType.inventoryCountApprove,
+        SyncOperationType.inventoryCountCancel,
+      },
+      OwnerBusinessModule.reports => <SyncOperationType>{},
+    };
+    if (supportedTypes.isEmpty) return const [];
+    return [
+      FutureBuilder<List<PendingOperation>>(
+        future: _operations,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Text('تعذر قراءة حالة العمليات المحلية.');
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final operations = snapshot.data!
+              .where(
+                (operation) => supportedTypes.contains(operation.operationType),
+              )
+              .toList();
+          if (operations.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('عمليات بانتظار المزامنة أو تحتاج إلى مراجعة'),
+              ...operations.map(
+                (operation) => Card(
+                  child: ListTile(
+                    leading: Icon(switch (operation.status) {
+                      'CONFLICT' || 'FAILED' => Icons.warning_amber_outlined,
+                      _ => Icons.cloud_upload_outlined,
+                    }),
+                    title: Text(operation.operationType.storageValue),
+                    subtitle: Text(switch (operation.status) {
+                      'CONFLICT' =>
+                        'تعارض مُكتشف (${operation.lastErrorCode ?? 'غير محدد'})؛ '
+                            'لم يُقبل ولم يُحل',
+                      'FAILED' =>
+                        'رفض نهائي (${operation.lastErrorCode ?? 'غير محدد'})؛ '
+                            'صحح البيانات وأنشئ عملية جديدة',
+                      _ =>
+                        'محفوظ محلياً؛ بانتظار قرار الخادم · '
+                            'محاولات ${operation.attemptCount}',
+                    }),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
+  List<Widget> _buildContent(Map<String, List<Map<String, dynamic>>> records) {
+    return switch (widget.module) {
+      OwnerBusinessModule.products => _buildProducts(records),
+      OwnerBusinessModule.inventory => _buildInventory(records),
+      OwnerBusinessModule.customers => _buildCustomers(records),
+      OwnerBusinessModule.purchases => _buildPurchases(records),
+      OwnerBusinessModule.finance => _buildFinance(records),
+      OwnerBusinessModule.reports => _buildReports(records),
+    };
+  }
+
+  List<Widget> _buildActions(Map<String, List<Map<String, dynamic>>> records) {
+    return switch (widget.module) {
+      OwnerBusinessModule.purchases => [
+        FilledButton.icon(
+          onPressed: () => _createPurchase(records),
+          icon: const Icon(Icons.add_shopping_cart),
+          label: const Text('تسجيل شراء دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => _receivePurchase(records),
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text('استلام شراء جزئي'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => _recordSupplierPayment(records),
+          icon: const Icon(Icons.payments_outlined),
+          label: const Text('تسجيل دفعة لمورد'),
+        ),
+      ],
+      OwnerBusinessModule.customers => [
+        FilledButton.icon(
+          onPressed: () => _recordCustomerPayment(records),
+          icon: const Icon(Icons.payments_outlined),
+          label: const Text('تسجيل دفعة عميل دون اتصال'),
+        ),
+      ],
+      OwnerBusinessModule.finance => [
+        FilledButton.icon(
+          onPressed: () => _recordExpense(records),
+          icon: const Icon(Icons.money_off_csred_outlined),
+          label: const Text('تسجيل مصروف دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => _recordRevenue(records),
+          icon: const Icon(Icons.add_circle_outline),
+          label: const Text('تسجيل إيراد آخر دون اتصال'),
+        ),
+      ],
+      OwnerBusinessModule.inventory => [
+        FilledButton.icon(
+          onPressed: () => _adjustStock(records),
+          icon: const Icon(Icons.tune),
+          label: const Text('تسوية مخزون دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => _createStockTransfer(records),
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('إنشاء تحويل مخزون'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: () => _createInventoryCount(records),
+          icon: const Icon(Icons.fact_check_outlined),
+          label: const Text('بدء جرد'),
+        ),
+      ],
+      OwnerBusinessModule.products => [
+        FilledButton.icon(
+          onPressed: _createProduct,
+          icon: const Icon(Icons.add_box_outlined),
+          label: const Text('إضافة منتج دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'يمكن تعديل السعر الأساسي بعملية مستقلة؛ أسعار الوحدات المخصصة لا تتغير. '
+          'المنتج الجديد يبقى بسعر 0 حتى ترحيل سعره للخادم.',
+        ),
+      ],
+      OwnerBusinessModule.reports => const [
+        Text('لا تتوفر لهذه الوحدة حالياً عملية كتابة معتمدة في عقد الخادم.'),
+      ],
+    };
+  }
+
+  OwnerOperationQueue _operationQueue() => OwnerOperationQueue(
+    store: OfflineStore(widget.database),
+    storeId: widget.storeId,
+    userId: widget.ownerUserId,
+  );
+
+  Future<void> _createProduct() async {
+    final name = TextEditingController();
+    final barcode = TextEditingController();
+    final description = TextEditingController();
+    final primaryUnitId = TextEditingController();
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('منتج جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'الاسم'),
+                  ),
+                  TextField(
+                    controller: barcode,
+                    decoration: const InputDecoration(labelText: 'الباركود'),
+                  ),
+                  TextField(
+                    controller: description,
+                    decoration: const InputDecoration(labelText: 'الوصف'),
+                  ),
+                  TextField(
+                    controller: primaryUnitId,
+                    decoration: const InputDecoration(
+                      labelText: 'رمز الوحدة الأساسية المعتمدة',
+                    ),
+                  ),
+                  const Text(
+                    'السعر غير قابل للتعيين حالياً؛ سيبقى 0، وسيمنع الخادم البيع حتى إضافة مسار سعر معتمد.',
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().createProduct(
+                            name: name.text,
+                            primaryUnitId: primaryUnitId.text,
+                            barcode: barcode.text,
+                            description: description.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ المنتج محلياً؛ لا يمكن بيعه قبل ضبط سعر معتمد.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      name.dispose();
+      barcode.dispose();
+      description.dispose();
+      primaryUnitId.dispose();
+    }
+  }
+
+  Future<void> _editProduct(Map<String, dynamic> product) async {
+    final name = TextEditingController(text: product['name']?.toString());
+    final barcode = TextEditingController(text: product['barcode']?.toString());
+    final description = TextEditingController(
+      text: product['description']?.toString(),
+    );
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('تعديل بيانات المنتج'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'الاسم'),
+                ),
+                TextField(
+                  controller: barcode,
+                  decoration: const InputDecoration(labelText: 'الباركود'),
+                ),
+                TextField(
+                  controller: description,
+                  decoration: const InputDecoration(labelText: 'الوصف'),
+                ),
+                const Text(
+                  'السعر والوحدة الأساسية خارج التعديل المتاح حالياً.',
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().updateProduct(
+                            existing: product.cast<String, Object?>(),
+                            changes: <String, Object?>{
+                              'name': name.text.trim(),
+                              'barcode': barcode.text.trim().isEmpty
+                                  ? null
+                                  : barcode.text.trim(),
+                              'description': description.text.trim().isEmpty
+                                  ? null
+                                  : description.text.trim(),
+                            },
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'أُدرج تعديل البيانات الوصفية بانتظار المزامنة.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      name.dispose();
+      barcode.dispose();
+      description.dispose();
+    }
+  }
+
+  Future<void> _createPurchase(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final suppliers = records['suppliers']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    final products = records['products']!
+        .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .toList();
+    final locations = records['locations']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (suppliers.isEmpty || products.isEmpty || locations.isEmpty) {
+      _showMessage('زامن مورداً ومنتجاً ومستودعاً نشطاً أولاً.');
+      return;
+    }
+
+    final quantity = TextEditingController();
+    final unitPrice = TextEditingController();
+    String? supplierId = suppliers.first['id']?.toString();
+    String? productId = products.first['id']?.toString();
+    String? locationId = locations.first['id']?.toString();
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('شراء جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: supplierId,
+                    decoration: const InputDecoration(labelText: 'المورد'),
+                    items: suppliers
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => supplierId = value),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: productId,
+                    decoration: const InputDecoration(labelText: 'المنتج'),
+                    items: products
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => productId = value),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: locationId,
+                    decoration: const InputDecoration(labelText: 'المستودع'),
+                    items: locations
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => locationId = value),
+                  ),
+                  TextField(
+                    controller: quantity,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'الكمية'),
+                  ),
+                  TextField(
+                    controller: unitPrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'سعر الوحدة'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final product = _findById(products, productId);
+                        final unitId = product?['primary_unit_id']?.toString();
+                        if (supplierId == null ||
+                            productId == null ||
+                            unitId == null ||
+                            locationId == null) {
+                          _showMessage('بيانات المورد أو المنتج غير مكتملة.');
+                          return;
+                        }
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().createPurchase(
+                            purchaseNumber:
+                                'PO-${DateTime.now().toUtc().millisecondsSinceEpoch}',
+                            supplierId: supplierId!,
+                            productId: productId!,
+                            unitId: unitId,
+                            quantity: quantity.text,
+                            unitPrice: unitPrice.text,
+                            locationId: locationId!,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage('حُفظ الشراء محلياً بانتظار المزامنة.');
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      quantity.dispose();
+      unitPrice.dispose();
+    }
+  }
+
+  Future<void> _recordCustomerPayment(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final customers = records['customers']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (customers.isEmpty) {
+      _showMessage('زامن عميلاً نشطاً أولاً.');
+      return;
+    }
+    await _recordPaymentDialog(
+      customers,
+      'عميل',
+      (id, amount, method) => _operationQueue().recordCustomerPayment(
+        customerId: id,
+        amount: amount,
+        paymentMethod: method,
+      ),
+    );
+  }
+
+  Future<void> _recordSupplierPayment(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final suppliers = records['suppliers']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (suppliers.isEmpty) {
+      _showMessage('زامن مورداً نشطاً أولاً.');
+      return;
+    }
+    await _recordPaymentDialog(
+      suppliers,
+      'مورد',
+      (id, amount, method) => _operationQueue().recordSupplierPayment(
+        supplierId: id,
+        amount: amount,
+        paymentMethod: method,
+      ),
+    );
+  }
+
+  Future<void> _recordExpense(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final accounts = records['chart_of_accounts']!;
+    final expenseAccount = accounts
+        .where(
+          (row) =>
+              row['account_type'] == 'EXPENSE' && row['is_active'] != false,
+        )
+        .toList();
+    final paymentAccounts = accounts
+        .where((row) => _cashOrBankMethod(accounts, row) != null)
+        .toList();
+    if (expenseAccount.isEmpty || paymentAccounts.isEmpty) {
+      _showMessage(
+        'زامن دليل الحسابات؛ يلزم حساب مصروف نشط وحساب صندوق أو بنك نشط.',
+      );
+      return;
+    }
+
+    final category = TextEditingController();
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final receipt = TextEditingController();
+    var expenseAccountId = _text(expenseAccount.first, 'id');
+    var paymentAccountId = _text(paymentAccounts.first, 'id');
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('مصروف جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: expenseAccountId,
+                    decoration: const InputDecoration(
+                      labelText: 'حساب المصروف',
+                    ),
+                    items: expenseAccount
+                        .map(
+                          (account) => DropdownMenuItem(
+                            value: _text(account, 'id'),
+                            child: Text(
+                              '${_text(account, 'account_code')} · '
+                              '${_text(account, 'account_name')}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => expenseAccountId = value);
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: category,
+                    decoration: const InputDecoration(labelText: 'التصنيف'),
+                  ),
+                  TextField(
+                    controller: description,
+                    decoration: const InputDecoration(labelText: 'الوصف'),
+                  ),
+                  TextField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'المبلغ'),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: paymentAccountId,
+                    decoration: const InputDecoration(labelText: 'حساب الدفع'),
+                    items: paymentAccounts
+                        .map(
+                          (account) => DropdownMenuItem(
+                            value: _text(account, 'id'),
+                            child: Text(
+                              '${_text(account, 'account_code')} · '
+                              '${_text(account, 'account_name')}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => paymentAccountId = value);
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: receipt,
+                    decoration: const InputDecoration(
+                      labelText: 'رقم الإيصال (اختياري)',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          final selectedPaymentAccount = paymentAccounts
+                              .firstWhere(
+                                (account) =>
+                                    _text(account, 'id') == paymentAccountId,
+                              );
+                          if (_cashOrBankMethod(
+                                accounts,
+                                selectedPaymentAccount,
+                              ) ==
+                              null) {
+                            throw const FormatException(
+                              'حساب الدفع لم يعد حساب صندوق أو بنك صالحاً.',
+                            );
+                          }
+                          await _operationQueue().recordExpense(
+                            category: category.text,
+                            amount: amount.text,
+                            expenseAccountId: expenseAccountId,
+                            paymentAccountId: paymentAccountId,
+                            description: description.text,
+                            receiptNumber: receipt.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ المصروف محلياً؛ سيُرحّل بعد تحقق الخادم وتوازن القيد.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      category.dispose();
+      description.dispose();
+      amount.dispose();
+      receipt.dispose();
+    }
+  }
+
+  Future<void> _recordRevenue(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final accounts = records['chart_of_accounts']!;
+    final revenueAccounts = accounts
+        .where(
+          (row) =>
+              const {'REVENUE', 'INCOME'}.contains(row['account_type']) &&
+              row['is_active'] != false,
+        )
+        .toList();
+    final paymentAccounts = accounts
+        .where((row) => _cashOrBankMethod(accounts, row) != null)
+        .toList();
+    if (revenueAccounts.isEmpty || paymentAccounts.isEmpty) {
+      _showMessage(
+        'زامن دليل الحسابات؛ يلزم حساب إيراد نشط وحساب صندوق أو بنك نشط.',
+      );
+      return;
+    }
+
+    final category = TextEditingController();
+    final description = TextEditingController();
+    final amount = TextEditingController();
+    final source = TextEditingController();
+    var revenueAccountId = _text(revenueAccounts.first, 'id');
+    var paymentAccountId = _text(paymentAccounts.first, 'id');
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('إيراد آخر جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: revenueAccountId,
+                    decoration: const InputDecoration(
+                      labelText: 'حساب الإيراد',
+                    ),
+                    items: revenueAccounts
+                        .map(
+                          (account) => DropdownMenuItem(
+                            value: _text(account, 'id'),
+                            child: Text(
+                              '${_text(account, 'account_code')} · '
+                              '${_text(account, 'account_name')}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => revenueAccountId = value);
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: category,
+                    decoration: const InputDecoration(labelText: 'التصنيف'),
+                  ),
+                  TextField(
+                    controller: description,
+                    decoration: const InputDecoration(labelText: 'الوصف'),
+                  ),
+                  TextField(
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'المبلغ'),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: paymentAccountId,
+                    decoration: const InputDecoration(
+                      labelText: 'حساب التحصيل',
+                    ),
+                    items: paymentAccounts
+                        .map(
+                          (account) => DropdownMenuItem(
+                            value: _text(account, 'id'),
+                            child: Text(
+                              '${_text(account, 'account_code')} · '
+                              '${_text(account, 'account_name')}',
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => paymentAccountId = value);
+                      }
+                    },
+                  ),
+                  TextField(
+                    controller: source,
+                    decoration: const InputDecoration(
+                      labelText: 'مصدر الإيراد (اختياري)',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          final selectedPaymentAccount = paymentAccounts
+                              .firstWhere(
+                                (account) =>
+                                    _text(account, 'id') == paymentAccountId,
+                              );
+                          if (_cashOrBankMethod(
+                                accounts,
+                                selectedPaymentAccount,
+                              ) ==
+                              null) {
+                            throw const FormatException(
+                              'حساب التحصيل لم يعد حساب صندوق أو بنك صالحاً.',
+                            );
+                          }
+                          await _operationQueue().recordRevenue(
+                            category: category.text,
+                            amount: amount.text,
+                            revenueAccountId: revenueAccountId,
+                            paymentAccountId: paymentAccountId,
+                            description: description.text,
+                            source: source.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ الإيراد محلياً؛ يرحّله الخادم إلى الحسابين المختارين بقيد متوازن.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      category.dispose();
+      description.dispose();
+      amount.dispose();
+      source.dispose();
+    }
+  }
+
+  Future<void> _recordPaymentDialog(
+    List<Map<String, dynamic>> entities,
+    String entityLabel,
+    Future<String> Function(String id, String amount, String method) submit,
+  ) async {
+    final amount = TextEditingController();
+    String? entityId = entities.first['id']?.toString();
+    var method = 'CASH';
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text('دفعة $entityLabel'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: entityId,
+                  decoration: InputDecoration(labelText: entityLabel),
+                  items: entities
+                      .map(
+                        (row) => DropdownMenuItem(
+                          value: row['id']?.toString(),
+                          child: Text(_text(row, 'name')),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => setDialogState(() => entityId = value),
+                ),
+                TextField(
+                  controller: amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'المبلغ'),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: method,
+                  decoration: const InputDecoration(labelText: 'طريقة الدفع'),
+                  items: const [
+                    DropdownMenuItem(value: 'CASH', child: Text('نقداً')),
+                    DropdownMenuItem(value: 'CARD', child: Text('بطاقة')),
+                    DropdownMenuItem(
+                      value: 'BANK_TRANSFER',
+                      child: Text('تحويل بنكي'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => method = value);
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (entityId == null) return;
+                        setDialogState(() => saving = true);
+                        try {
+                          await submit(entityId!, amount.text, method);
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage('حُفظت الدفعة محلياً بانتظار المزامنة.');
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      amount.dispose();
+    }
+  }
+
+  Future<void> _receivePurchase(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final purchases = records['purchases']!
+        .where((row) => row['status'] != 'PENDING_SYNC')
+        .toList();
+    final items = records['purchase_items']!;
+    final locations = records['locations']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (purchases.isEmpty || items.isEmpty || locations.isEmpty) {
+      _showMessage('زامن شراءً غير مستلم ومستودعاً نشطاً أولاً.');
+      return;
+    }
+
+    final quantity = TextEditingController();
+    String? purchaseId = purchases.first['id']?.toString();
+    String? locationId = locations.first['id']?.toString();
+    String? purchaseItemId;
+    var saving = false;
+    List<Map<String, dynamic>> availableItems() => items.where((row) {
+      if (row['purchase_id']?.toString() != purchaseId) return false;
+      final ordered = _decimal(row['quantity']).scaledValue;
+      final received = _decimal(row['received_quantity']).scaledValue;
+      final closed = _decimal(row['closed_quantity']).scaledValue;
+      return ordered > received + closed;
+    }).toList();
+    purchaseItemId = availableItems().firstOrNull?['id']?.toString();
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final purchasableItems = availableItems();
+            return AlertDialog(
+              title: const Text('استلام شراء جزئي'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: purchaseId,
+                      decoration: const InputDecoration(labelText: 'الشراء'),
+                      items: purchases
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row['id']?.toString(),
+                              child: Text(_text(row, 'purchase_number')),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) => setDialogState(() {
+                        purchaseId = value;
+                        purchaseItemId = availableItems().firstOrNull?['id']
+                            ?.toString();
+                      }),
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue:
+                          purchasableItems.any(
+                            (row) => row['id']?.toString() == purchaseItemId,
+                          )
+                          ? purchaseItemId
+                          : null,
+                      decoration: const InputDecoration(
+                        labelText: 'صنف الشراء',
+                      ),
+                      items: purchasableItems
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row['id']?.toString(),
+                              child: Text(
+                                '${_text(row, 'product_id')} · '
+                                'متبقٍ ${_amount(_decimal(row['quantity']) - _decimal(row['received_quantity']) - _decimal(row['closed_quantity']))}',
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setDialogState(() => purchaseItemId = value),
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: locationId,
+                      decoration: const InputDecoration(
+                        labelText: 'مستودع الاستلام',
+                      ),
+                      items: locations
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row['id']?.toString(),
+                              child: Text(_text(row, 'name')),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setDialogState(() => locationId = value),
+                    ),
+                    TextField(
+                      controller: quantity,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'الكمية المستلمة الآن',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (purchaseId == null ||
+                              purchaseItemId == null ||
+                              locationId == null) {
+                            _showMessage('اختر الشراء والصنف والمستودع.');
+                            return;
+                          }
+                          setDialogState(() => saving = true);
+                          try {
+                            await _operationQueue().receivePurchase(
+                              purchaseId: purchaseId!,
+                              purchaseItemId: purchaseItemId!,
+                              quantity: quantity.text,
+                              locationId: locationId!,
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext);
+                            }
+                            _reload();
+                            _showMessage(
+                              'حُفظ الاستلام محلياً؛ لن يتغير المخزون قبل قبول الخادم.',
+                            );
+                          } on FormatException catch (error) {
+                            _showMessage(error.message);
+                            setDialogState(() => saving = false);
+                          } on ArgumentError catch (error) {
+                            _showMessage(
+                              error.message?.toString() ?? 'قيمة غير صالحة.',
+                            );
+                            setDialogState(() => saving = false);
+                          }
+                        },
+                  child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } finally {
+      quantity.dispose();
+    }
+  }
+
+  Future<void> _createStockTransfer(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final products = records['products']!
+        .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .toList();
+    final locations = records['locations']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (products.isEmpty || locations.length < 2) {
+      _showMessage('زامن منتجاً نشطاً ومستودعين نشطين أولاً.');
+      return;
+    }
+    final quantity = TextEditingController();
+    final reason = TextEditingController();
+    String? productId = products.first['id']?.toString();
+    String? sourceId = locations.first['id']?.toString();
+    String? destinationId = locations
+        .firstWhere((row) => row['id']?.toString() != sourceId)['id']
+        ?.toString();
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('تحويل مخزون جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: productId,
+                    decoration: const InputDecoration(labelText: 'المنتج'),
+                    items: products
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => productId = value),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: sourceId,
+                    decoration: const InputDecoration(
+                      labelText: 'المستودع المصدر',
+                    ),
+                    items: locations
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setDialogState(() {
+                      sourceId = value;
+                      if (destinationId == sourceId) {
+                        destinationId = locations
+                            .firstWhere(
+                              (row) => row['id']?.toString() != sourceId,
+                            )['id']
+                            ?.toString();
+                      }
+                    }),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: destinationId,
+                    decoration: const InputDecoration(
+                      labelText: 'المستودع الوجهة',
+                    ),
+                    items: locations
+                        .where((row) => row['id']?.toString() != sourceId)
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => destinationId = value),
+                  ),
+                  TextField(
+                    controller: quantity,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'الكمية'),
+                  ),
+                  TextField(
+                    controller: reason,
+                    decoration: const InputDecoration(labelText: 'السبب'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final product = _findById(products, productId);
+                        final unitId = product?['primary_unit_id']?.toString();
+                        if (productId == null ||
+                            unitId == null ||
+                            sourceId == null ||
+                            destinationId == null) {
+                          _showMessage('بيانات التحويل غير مكتملة.');
+                          return;
+                        }
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().createStockTransfer(
+                            transferNumber:
+                                'TR-${DateTime.now().toUtc().millisecondsSinceEpoch}',
+                            sourceLocationId: sourceId!,
+                            destinationLocationId: destinationId!,
+                            reason: reason.text,
+                            items: [
+                              StockTransferLine(
+                                productId: productId!,
+                                unitId: unitId,
+                                quantity: quantity.text,
+                              ),
+                            ],
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ التحويل محلياً؛ لن يتغير المخزون قبل إرسال وقبول التحويل.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      quantity.dispose();
+      reason.dispose();
+    }
+  }
+
+  Future<void> _receiveStockTransfer(
+    Map<String, dynamic> transfer,
+    List<Map<String, dynamic>> items,
+    List<Map<String, dynamic>> products,
+  ) async {
+    if (items.isEmpty) {
+      _showMessage('لا توجد أصناف يمكن استلامها لهذا التحويل.');
+      return;
+    }
+    final quantity = TextEditingController();
+    String? itemId = items.first['id']?.toString();
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('استلام التحويل جزئياً'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: itemId,
+                  decoration: const InputDecoration(labelText: 'صنف التحويل'),
+                  items: items.map((row) {
+                    final product = _findById(products, row['product_id']);
+                    return DropdownMenuItem(
+                      value: row['id']?.toString(),
+                      child: Text(
+                        product == null
+                            ? _text(row, 'product_id')
+                            : _text(product, 'name'),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (value) => setDialogState(() => itemId = value),
+                ),
+                TextField(
+                  controller: quantity,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'الكمية المستلمة',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (itemId == null) return;
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().receiveStockTransfer(
+                            transferId: transfer['id'].toString(),
+                            items: [
+                              StockTransferReceiptLine(
+                                transferItemId: itemId!,
+                                quantity: quantity.text,
+                              ),
+                            ],
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ الاستلام محلياً بانتظار المزامنة.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      quantity.dispose();
+    }
+  }
+
+  Future<void> _createInventoryCount(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final locations = records['locations']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    final products = records['products']!
+        .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .toList();
+    if (locations.isEmpty) {
+      _showMessage('زامن مستودعاً نشطاً أولاً.');
+      return;
+    }
+    final reason = TextEditingController();
+    String? locationId = locations.first['id']?.toString();
+    var countMode = 'FULL';
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('بدء جرد مخزون'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: locationId,
+                  decoration: const InputDecoration(labelText: 'المستودع'),
+                  items: locations
+                      .map(
+                        (row) => DropdownMenuItem(
+                          value: row['id']?.toString(),
+                          child: Text(_text(row, 'name')),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setDialogState(() => locationId = value),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: countMode,
+                  decoration: const InputDecoration(labelText: 'نطاق الجرد'),
+                  items: const [
+                    DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
+                    DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => countMode = value);
+                    }
+                  },
+                ),
+                TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(labelText: 'سبب الجرد'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (locationId == null) return;
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().createInventoryCount(
+                            locationId: locationId!,
+                            countMode: countMode,
+                            reason: reason.text,
+                            productIds:
+                                countMode == 'PARTIAL' && products.isNotEmpty
+                                ? [products.first['id'].toString()]
+                                : const [],
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظت جلسة الجرد محلياً بانتظار المزامنة.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      reason.dispose();
+    }
+  }
+
+  Future<void> _recordInventoryCount(
+    Map<String, dynamic> item,
+    Map<String, dynamic>? product,
+  ) async {
+    final quantity = TextEditingController();
+    final reason = TextEditingController();
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(
+              'عدّ ${product == null ? _text(item, 'product_id') : _text(product, 'name')}',
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: quantity,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'الكمية المعدودة',
+                  ),
+                ),
+                TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(
+                    labelText: 'السبب عند وجود فرق',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().recordInventoryCount(
+                            sessionId: item['session_id'].toString(),
+                            itemId: item['id'].toString(),
+                            countedQuantity: quantity.text,
+                            reason: reason.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظت نتيجة العد محلياً بانتظار المزامنة.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      quantity.dispose();
+      reason.dispose();
+    }
+  }
+
+  Future<void> _adjustStock(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) async {
+    final products = records['products']!
+        .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .toList();
+    final locations = records['locations']!
+        .where((row) => row['is_active'] != false)
+        .toList();
+    if (products.isEmpty || locations.isEmpty) {
+      _showMessage('زامن منتجاً ومستودعاً نشطاً أولاً.');
+      return;
+    }
+    final quantity = TextEditingController();
+    final reason = TextEditingController();
+    String? productId = products.first['id']?.toString();
+    String? locationId = locations.first['id']?.toString();
+    var type = 'INCREASE';
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('تسوية مخزون'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: productId,
+                  decoration: const InputDecoration(labelText: 'المنتج'),
+                  items: products
+                      .map(
+                        (row) => DropdownMenuItem(
+                          value: row['id']?.toString(),
+                          child: Text(_text(row, 'name')),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => setDialogState(() => productId = value),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: locationId,
+                  decoration: const InputDecoration(labelText: 'المستودع'),
+                  items: locations
+                      .map(
+                        (row) => DropdownMenuItem(
+                          value: row['id']?.toString(),
+                          child: Text(_text(row, 'name')),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setDialogState(() => locationId = value),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  decoration: const InputDecoration(labelText: 'نوع التسوية'),
+                  items: const [
+                    DropdownMenuItem(value: 'INCREASE', child: Text('زيادة')),
+                    DropdownMenuItem(value: 'DECREASE', child: Text('نقصان')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => type = value);
+                  },
+                ),
+                TextField(
+                  controller: quantity,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'الكمية'),
+                ),
+                TextField(
+                  controller: reason,
+                  decoration: const InputDecoration(labelText: 'السبب'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final product = _findById(products, productId);
+                        final unitId = product?['primary_unit_id']?.toString();
+                        if (productId == null ||
+                            unitId == null ||
+                            locationId == null) {
+                          _showMessage('بيانات المنتج أو المستودع غير مكتملة.');
+                          return;
+                        }
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().adjustStock(
+                            productId: productId!,
+                            adjustmentType: type,
+                            reason: reason.text,
+                            quantity: quantity.text,
+                            unitId: unitId,
+                            locationId: locationId!,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظت التسوية محلياً بانتظار المزامنة.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      quantity.dispose();
+      reason.dispose();
+    }
+  }
+
+  void _reload() {
+    if (mounted) {
+      setState(() {
+        _records = _loadRecords();
+        _operations = _loadOperations();
+      });
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  List<Widget> _buildProducts(Map<String, List<Map<String, dynamic>>> records) {
+    final products = records['products']!;
+    final categories = records['categories']!;
+    final stock = records['stock']!;
+    return [
+      _summary('المنتجات النشطة', _activeCount(products).toString()),
+      if (products.isEmpty) _emptyState(),
+      ...products.map((product) {
+        final productId = product['id'];
+        final category = _findById(categories, product['category_id']);
+        final quantity = _sum(
+          stock
+              .where((row) => row['product_id'] == productId)
+              .map((row) => row['quantity']),
+        );
+        return Card(
+          child: ListTile(
+            title: Text(_text(product, 'name')),
+            subtitle: Text(
+              'الباركود: ${_text(product, 'barcode')} · '
+              'الفئة: ${category == null ? '—' : _text(category, 'name')}\n'
+              'السعر: ${_amount(product['default_sale_price'])} · '
+              'المخزون: $quantity',
+            ),
+            isThreeLine: true,
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  tooltip: 'تعديل السعر الأساسي',
+                  onPressed: () => _updateProductBasePrice(product),
+                  icon: const Icon(Icons.sell_outlined),
+                ),
+                IconButton(
+                  tooltip: 'تعديل البيانات الوصفية',
+                  onPressed: () => _editProduct(product),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
+            ),
+          ),
+        );
+      }),
+    ];
+  }
+
+  List<Widget> _buildInventory(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) {
+    final products = records['products']!;
+    final transfers = records['stock_transfers']!;
+    final transferItems = records['stock_transfer_items']!;
+    final countSessions = records['stock_count_sessions']!;
+    final countItems = records['stock_count_items']!;
+    final stock = records['stock']!;
+    final alerts = records['stock_alerts']!;
+    final movements = records['stock_movements']!;
+    return [
+      _summary(
+        'أصناف لها رصيد',
+        stock
+            .where((row) => _decimal(row['quantity']).scaledValue != 0)
+            .length
+            .toString(),
+      ),
+      _summary('تنبيهات المخزون', alerts.length.toString()),
+      _summary('حركات المخزون', movements.length.toString()),
+      if (stock.isEmpty) _emptyState(),
+      ...stock.map((row) {
+        final product = _findById(products, row['product_id']);
+        final reserved = _decimal(row['reserved_quantity']);
+        final available = _decimal(row['quantity']) - reserved;
+        return Card(
+          child: ListTile(
+            title: Text(
+              product == null
+                  ? _text(row, 'product_id')
+                  : _text(product, 'name'),
+            ),
+            subtitle: Text(
+              'الموقع: ${_text(row, 'location_id')} · '
+              'المتاح: $available · '
+              'المحجوز: $reserved',
+            ),
+          ),
+        );
+      }),
+      if (alerts.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: Text('تنبيهات تتطلب المتابعة'),
+        ),
+      ...alerts.map(
+        (alert) => Card(
+          child: ListTile(
+            leading: const Icon(Icons.warning_amber_outlined),
+            title: Text(_text(alert, 'message')),
+            subtitle: Text(
+              '${_text(alert, 'alert_type')} · '
+              'الكمية ${_amount(alert['current_quantity'])} · '
+              'الحد ${_amount(alert['threshold'])}',
+            ),
+          ),
+        ),
+      ),
+      if (transfers.isNotEmpty) const SizedBox(height: 12),
+      if (transfers.isNotEmpty) const Text('تحويلات المخزون'),
+      ...transfers.map(
+        (transfer) => _buildTransferCard(transfer, transferItems, products),
+      ),
+      if (countSessions.isNotEmpty) const SizedBox(height: 12),
+      if (countSessions.isNotEmpty) const Text('جلسات الجرد'),
+      ...countSessions.map(
+        (session) => _buildCountCard(session, countItems, products),
+      ),
+    ];
+  }
+
+  Widget _buildTransferCard(
+    Map<String, dynamic> transfer,
+    List<Map<String, dynamic>> transferItems,
+    List<Map<String, dynamic>> products,
+  ) {
+    final transferId = transfer['id']?.toString();
+    final status = transfer['status']?.toString() ?? 'UNKNOWN';
+    final items = transferItems
+        .where((row) => row['transfer_id']?.toString() == transferId)
+        .toList();
+    final actions = <Widget>[];
+    if (status == 'DRAFT') {
+      actions.add(
+        TextButton(
+          onPressed: () => _queueTransferAction(
+            _operationQueue().sendStockTransfer(transferId!),
+            'أُدرج إرسال التحويل في قائمة المزامنة.',
+          ),
+          child: const Text('إرسال'),
+        ),
+      );
+    } else if (status == 'IN_TRANSIT' || status == 'PARTIALLY_RECEIVED') {
+      actions.add(
+        TextButton(
+          onPressed: () => _receiveStockTransfer(transfer, items, products),
+          child: const Text('استلام'),
+        ),
+      );
+      actions.add(
+        TextButton(
+          onPressed: () => _queueTransferAction(
+            _operationQueue().cancelStockTransfer(transferId!),
+            'أُدرج إلغاء التحويل في قائمة المزامنة.',
+          ),
+          child: const Text('إلغاء المتبقي'),
+        ),
+      );
+    }
+    return Card(
+      child: ListTile(
+        title: Text(_text(transfer, 'transfer_number')),
+        subtitle: Text(
+          '${_text(transfer, 'source_location_id')} ← '
+          '${_text(transfer, 'destination_location_id')} · $status',
+        ),
+        trailing: actions.isEmpty ? null : Wrap(spacing: 4, children: actions),
+      ),
+    );
+  }
+
+  Widget _buildCountCard(
+    Map<String, dynamic> session,
+    List<Map<String, dynamic>> countItems,
+    List<Map<String, dynamic>> products,
+  ) {
+    final sessionId = session['id']?.toString();
+    final status = session['status']?.toString() ?? 'UNKNOWN';
+    final items = countItems
+        .where((row) => row['session_id']?.toString() == sessionId)
+        .toList();
+    final actions = <Widget>[];
+    if (status == 'COUNTING') {
+      actions.addAll(
+        items.map((item) {
+          final product = _findById(products, item['product_id']);
+          return TextButton(
+            onPressed: () => _recordInventoryCount(item, product),
+            child: Text(
+              'عدّ ${product == null ? _text(item, 'product_id') : _text(product, 'name')}',
+            ),
+          );
+        }),
+      );
+      actions.add(
+        TextButton(
+          onPressed: () => _queueCountAction(
+            _operationQueue().submitInventoryCount(sessionId!),
+            'أُدرج إرسال الجرد للمراجعة.',
+          ),
+          child: const Text('إرسال للمراجعة'),
+        ),
+      );
+    } else if (status == 'SUBMITTED') {
+      actions.add(
+        TextButton(
+          onPressed: () => _queueCountAction(
+            _operationQueue().approveInventoryCount(sessionId!),
+            'أُدرج اعتماد الجرد؛ سيطبّق الخادم فروقات المخزون بعد التحقق.',
+          ),
+          child: const Text('اعتماد'),
+        ),
+      );
+    }
+    if (status == 'COUNTING' || status == 'SUBMITTED') {
+      actions.add(
+        TextButton(
+          onPressed: () => _queueCountAction(
+            _operationQueue().cancelInventoryCount(sessionId!),
+            'أُدرج إلغاء جلسة الجرد.',
+          ),
+          child: const Text('إلغاء الجرد'),
+        ),
+      );
+    }
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            title: Text(_text(session, 'count_number')),
+            subtitle: Text(
+              '${_text(session, 'location_id')} · '
+              '${_text(session, 'count_mode')} · $status',
+            ),
+          ),
+          if (actions.isNotEmpty) Wrap(spacing: 4, children: actions),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _queueTransferAction(
+    Future<String> enqueue,
+    String successMessage,
+  ) async {
+    try {
+      await enqueue;
+      _reload();
+      _showMessage(successMessage);
+    } on FormatException catch (error) {
+      _showMessage(error.message);
+    } on ArgumentError catch (error) {
+      _showMessage(error.message?.toString() ?? 'قيمة غير صالحة.');
+    }
+  }
+
+  Future<void> _queueCountAction(
+    Future<String> enqueue,
+    String successMessage,
+  ) async {
+    try {
+      await enqueue;
+      _reload();
+      _showMessage(successMessage);
+    } on FormatException catch (error) {
+      _showMessage(error.message);
+    } on ArgumentError catch (error) {
+      _showMessage(error.message?.toString() ?? 'قيمة غير صالحة.');
+    }
+  }
+
+  List<Widget> _buildCustomers(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) {
+    final customers = records['customers']!;
+    final payments = records['customer_payments']!;
+    return [
+      _summary('العملاء', customers.length.toString()),
+      _summary('دفعات مسجلة', payments.length.toString()),
+      if (customers.isEmpty) _emptyState(),
+      ...customers.map(
+        (customer) => Card(
+          child: ListTile(
+            title: Text(_text(customer, 'name')),
+            subtitle: Text(
+              'الهاتف: ${_text(customer, 'phone')} · '
+              'الدين: ${_amount(customer['current_debt'])} · '
+              'الرصيد الدائن: ${_amount(customer['credit_balance'])}',
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildPurchases(
+    Map<String, List<Map<String, dynamic>>> records,
+  ) {
+    final suppliers = records['suppliers']!;
+    final purchases = records['purchases']!;
+    final supplierPayments = records['supplier_payments']!;
+    return [
+      _summary('الموردون', suppliers.length.toString()),
+      _summary('المشتريات', purchases.length.toString()),
+      _summary('دفعات الموردين', supplierPayments.length.toString()),
+      if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
+      ...purchases.map((purchase) {
+        final supplier = _findById(suppliers, purchase['supplier_id']);
+        return Card(
+          child: ListTile(
+            title: Text(_text(purchase, 'purchase_number')),
+            subtitle: Text(
+              'المورد: ${supplier == null ? '—' : _text(supplier, 'name')} · '
+              'الإجمالي: ${_amount(purchase['total_amount'])} · '
+              'المتبقي: ${_amount(purchase['remaining_amount'])} · '
+              'الحالة: ${_text(purchase, 'status')}',
+            ),
+          ),
+        );
+      }),
+      if (suppliers.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: Text('أرصدة الموردين'),
+        ),
+      ...suppliers.map(
+        (supplier) => Card(
+          child: ListTile(
+            title: Text(_text(supplier, 'name')),
+            subtitle: Text(
+              'الهاتف: ${_text(supplier, 'phone')} · '
+              'الدين: ${_amount(supplier['current_debt'])} · '
+              'الرصيد الدائن: ${_amount(supplier['credit_balance'])}',
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildFinance(Map<String, List<Map<String, dynamic>>> records) {
+    final expenses = records['expenses']!;
+    final revenues = records['revenues']!;
+    return [
+      _summary('المصروفات', _sum(expenses.map((row) => row['amount']))),
+      _summary('الإيرادات الأخرى', _sum(revenues.map((row) => row['amount']))),
+      _summary(
+        'قيود دفتر الأستاذ',
+        records['journal_entries']!.length.toString(),
+      ),
+      if (expenses.isEmpty && revenues.isEmpty) _emptyState(),
+      ...expenses.map(
+        (expense) => Card(
+          child: ListTile(
+            leading: const Icon(Icons.remove_circle_outline),
+            title: Text(_text(expense, 'category')),
+            subtitle: Text(
+              '${_text(expense, 'description')} · '
+              '${_text(expense, 'expense_date')} · '
+              '${_amount(expense['amount'])}',
+            ),
+          ),
+        ),
+      ),
+      ...revenues.map(
+        (revenue) => Card(
+          child: ListTile(
+            leading: const Icon(Icons.add_circle_outline),
+            title: Text(_text(revenue, 'category')),
+            subtitle: Text(
+              '${_text(revenue, 'description')} · '
+              '${_text(revenue, 'revenue_date')} · '
+              '${_amount(revenue['amount'])}',
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildReports(Map<String, List<Map<String, dynamic>>> records) {
+    final sales = records['invoices']!.where(
+      (row) => row['type'] == 'SALE' && row['status'] != 'CANCELLED',
+    );
+    final returns = records['sales_returns']!;
+    final purchases = records['purchases']!;
+    final expenses = records['expenses']!;
+    final otherRevenues = records['revenues']!;
+    return [
+      _summary('مبيعات', _sum(sales.map((row) => row['total_amount']))),
+      _summary('مرتجعات بيع', _sum(returns.map((row) => row['total_amount']))),
+      _summary('مشتريات', _sum(purchases.map((row) => row['total_amount']))),
+      _summary('مصروفات', _sum(expenses.map((row) => row['amount']))),
+      _summary('إيرادات أخرى', _sum(otherRevenues.map((row) => row['amount']))),
+      const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text(
+          'هذا ملخص محلي للسجلات المتزامنة، وليس بديلاً عن التقارير '
+          'المحاسبية المعتمدة أو حساب صافي الربح.',
+        ),
+      ),
+    ];
+  }
+
+  Widget _summary(String title, String value) => Card(
+    child: ListTile(title: Text(title), trailing: Text(value)),
+  );
+
+  Widget _emptyState() => const Card(
+    child: Padding(
+      padding: EdgeInsets.all(16),
+      child: Text('لا توجد سجلات محلية. نفّذ مزامنة بعد اعتماد الجهاز.'),
+    ),
+  );
+
+  int _activeCount(List<Map<String, dynamic>> rows) =>
+      rows.where((row) => row['is_active'] != false).length;
+
+  String? _cashOrBankMethod(
+    List<Map<String, dynamic>> accounts,
+    Map<String, dynamic> account,
+  ) {
+    if (account['account_type'] != 'CURRENT_ASSET' ||
+        account['is_active'] == false) {
+      return null;
+    }
+    final accountsById = {
+      for (final row in accounts)
+        if (row['id'] is String) row['id'] as String: row,
+    };
+    final visited = <String>{};
+    Map<String, dynamic>? current = account;
+    while (current != null) {
+      final id = current['id'];
+      if (id is! String || !visited.add(id) || current['is_active'] == false) {
+        return null;
+      }
+      if (current['account_type'] == 'CURRENT_ASSET') {
+        if (current['account_code'] == '1000') return 'CASH';
+        if (current['account_code'] == '1100') return 'BANK_TRANSFER';
+      }
+      final parentId = current['parent_id'];
+      current = parentId is String ? accountsById[parentId] : null;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? _findById(List<Map<String, dynamic>> rows, Object? id) {
+    for (final row in rows) {
+      if (row['id'] == id) return row;
+    }
+    return null;
+  }
+
+  String _text(Map<String, dynamic> row, String key) {
+    final value = row[key];
+    return value == null || value.toString().isEmpty ? '—' : value.toString();
+  }
+
+  String _amount(Object? value) => _decimal(value).toString();
+
+  FixedDecimal _decimal(Object? value) {
+    final text = switch (value) {
+      null => '0',
+      final num number => number.toStringAsFixed(4),
+      _ => value.toString(),
+    };
+    return FixedDecimal.parse(text, scale: 4, precision: 18);
+  }
+
+  String _sum(Iterable<Object?> values) {
+    var total = _decimal(0);
+    for (final value in values) {
+      total += _decimal(value);
+    }
+    return total.toString();
+  }
+}

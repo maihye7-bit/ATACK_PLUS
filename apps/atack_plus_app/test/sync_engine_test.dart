@@ -127,6 +127,115 @@ void main() {
     },
   );
 
+  test(
+    'retries an ambiguously committed purchase with the same operation ID',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174022';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.purchaseCreate,
+        entityId: 'purchase-$operationId',
+        payload: <String, Object?>{'id': 'purchase-$operationId', 'items': []},
+      );
+      var serverApplied = false;
+      final pushIds = <String>[];
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_purchase') {
+          pushIds.add(parameters['p_operation_id']! as String);
+          if (!serverApplied) {
+            serverApplied = true;
+            throw const SocketException('response lost after server commit');
+          }
+          return {'success': true, 'replayed': true};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+      final engine = _engine(database, credential, client, gateway);
+
+      await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+      expect(await store.countOperations(storeId, 'PENDING'), 1);
+      expect((await store.pendingOperations(storeId)).single.attemptCount, 1);
+
+      final result = await engine.synchronize();
+
+      expect(pushIds, [operationId, operationId]);
+      expect(result.syncedOperations, 1);
+      expect(result.pendingOperations, 0);
+      expect(await store.countOperations(storeId, 'SYNCED'), 1);
+    },
+  );
+
+  test('keeps rejected inventory operations visible as failed', () async {
+    await store.enqueueOperation(
+      operationId: 'rejected-stock-adjustment',
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.stockAdjustment,
+      entityId: 'adjustment-a',
+      payload: <String, Object?>{'id': 'adjustment-a'},
+    );
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_stock_adjustment') {
+        throw const PostgrestException(
+          message: 'A business precondition was rejected',
+          code: '23514',
+        );
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+
+    expect(result.syncedOperations, 0);
+    expect(result.conflictedOperations, 0);
+    expect(result.pendingOperations, 0);
+    final rows = await (await database.open()).query('sync_outbox');
+    expect(rows.single['status'], 'FAILED');
+    expect(rows.single['last_error_code'], '23514');
+  });
+
+  test(
+    'marks serialization conflicts separately from permanent failures',
+    () async {
+      await store.enqueueOperation(
+        operationId: 'stale-inventory-count',
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.inventoryCountApprove,
+        entityId: 'count-a',
+        payload: <String, Object?>{'session_id': 'count-a'},
+      );
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'approve_inventory_count_session') {
+          throw const PostgrestException(
+            message: 'Inventory count is stale',
+            code: '40001',
+          );
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+      ).synchronize();
+
+      expect(result.conflictedOperations, 1);
+      expect(result.pendingOperations, 0);
+      final rows = await (await database.open()).query('sync_outbox');
+      expect(rows.single['status'], 'CONFLICT');
+    },
+  );
+
   test('sends sale returns to the sale-return RPC', () async {
     const operationId = '123e4567-e89b-42d3-a456-426614174021';
     await store.enqueueOperation(
@@ -157,6 +266,66 @@ void main() {
     expect(pushedFunctions, ['process_sale_return']);
     expect(result.syncedOperations, 1);
     expect(await store.countOperations(storeId, 'PENDING'), 0);
+  });
+
+  test('pushes each Outbox type to its explicit RPC contract', () async {
+    final calls = <String, Map<String, Object?>>{};
+    var index = 0;
+    for (final operationType in SyncOperationType.values) {
+      final operationId = 'outbox-operation-${index++}';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: operationType,
+        entityId: 'entity-$operationId',
+        payload: <String, Object?>{'id': 'entity-$operationId'},
+      );
+    }
+
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'create_outbox_entry') {
+        calls[function] = parameters;
+        return 'server-outbox-id';
+      }
+      if (function == 'apply_outbox_operation') {
+        calls[function] = parameters;
+        return {'success': true, 'replayed': false};
+      }
+      if (function != 'get_unsynced_records_page' &&
+          function != 'acknowledge_sync_cursor') {
+        calls[function] = parameters;
+        return {'success': true, 'replayed': false};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+
+    expect(calls.keys.toSet(), {
+      for (final operationType in SyncOperationType.values)
+        if (!operationType.usesGenericPush) operationType.rpcName,
+      'create_outbox_entry',
+      'apply_outbox_operation',
+    });
+    expect(result.syncedOperations, SyncOperationType.values.length);
+    expect(result.pendingOperations, 0);
+    expect(calls['process_sale_invoice']!['p_device_token'], deviceToken);
+    expect(calls['create_stock_transfer']!['p_device_token'], isNull);
+    expect(
+      (calls['create_stock_transfer']!['p_payload']
+          as Map<String, Object?>)['device_token'],
+      deviceToken,
+    );
+    expect(calls['process_purchase']!['p_device_token'], isNull);
+    expect(calls['create_outbox_entry']!['p_table_name'], 'products');
+    expect(calls['create_outbox_entry']!['p_device_token'], deviceToken);
+    expect(calls['apply_outbox_operation']!['p_outbox_id'], 'server-outbox-id');
   });
 
   test('does not push an outbox operation owned by another seller', () async {
@@ -257,6 +426,301 @@ void main() {
       await _engine(database, credential, client, gateway).synchronize();
 
       expect(recordsVisibleAtAck, 1);
+    },
+  );
+
+  test('retries expense posting with the same idempotency key after a lost response', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174023';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.expenseCreate,
+      entityId: 'expense-$operationId',
+      payload: <String, Object?>{
+        'id': 'expense-$operationId',
+        'amount': '1.0000',
+      },
+    );
+    final operationIds = <String>[];
+    var first = true;
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_expense') {
+        operationIds.add(parameters['p_operation_id']! as String);
+        if (first) {
+          first = false;
+          throw const SocketException('response lost after server commit');
+        }
+        return {'success': true, 'replayed': true};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final engine = _engine(database, credential, client, gateway);
+    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    expect(await store.countOperations(storeId, 'PENDING'), 1);
+    final result = await engine.synchronize();
+
+    expect(operationIds, [operationId, operationId]);
+    expect(result.syncedOperations, 1);
+    expect(await store.countOperations(storeId, 'SYNCED'), 1);
+  });
+
+  test('retries revenue posting with the same idempotency key after a lost response', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174033';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.revenueCreate,
+      entityId: 'revenue-$operationId',
+      payload: <String, Object?>{
+        'id': 'revenue-$operationId',
+        'amount': '1.0000',
+      },
+    );
+    final operationIds = <String>[];
+    var first = true;
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_revenue') {
+        operationIds.add(parameters['p_operation_id']! as String);
+        if (first) {
+          first = false;
+          throw const SocketException(
+            'revenue response lost after server commit',
+          );
+        }
+        return {'success': true, 'replayed': true};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final engine = _engine(database, credential, client, gateway);
+    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    expect(await store.countOperations(storeId, 'PENDING'), 1);
+    final result = await engine.synchronize();
+
+    expect(operationIds, [operationId, operationId]);
+    expect(result.syncedOperations, 1);
+    expect(await store.countOperations(storeId, 'SYNCED'), 1);
+  });
+
+  test(
+    'retries generic product Push using the same server Outbox idempotency key',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174024';
+      const productId = '123e4567-e89b-42d3-a456-426614174025';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.productCreate,
+        entityId: productId,
+        payload: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'name': 'Coffee',
+          'primary_unit_id': 'pcs',
+          'is_active': true,
+        },
+      );
+      final idempotencyKeys = <String>[];
+      var applyAttempts = 0;
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'create_outbox_entry') {
+          idempotencyKeys.add(parameters['p_idempotency_key']! as String);
+          return 'stable-outbox-id';
+        }
+        if (function == 'apply_outbox_operation') {
+          applyAttempts++;
+          if (applyAttempts == 1) {
+            throw const SocketException('apply response lost');
+          }
+          return {'success': true, 'duplicate': true};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final engine = _engine(database, credential, client, gateway);
+      await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+      expect(await store.countOperations(storeId, 'PENDING'), 1);
+      final result = await engine.synchronize();
+
+      expect(idempotencyKeys, [operationId, operationId]);
+      expect(applyAttempts, 2);
+      expect(result.syncedOperations, 1);
+      expect(await store.countOperations(storeId, 'SYNCED'), 1);
+    },
+  );
+
+  test('retries product price updates with the same operation ID', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174029';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.productPriceUpdate,
+      entityId: 'product-$operationId',
+      payload: <String, Object?>{
+        'id': 'product-$operationId',
+        'expected_default_sale_price': '10.0000',
+        'default_sale_price': '12.5000',
+      },
+    );
+    final operationIds = <String>[];
+    var first = true;
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_product_price_update') {
+        operationIds.add(parameters['p_operation_id']! as String);
+        if (first) {
+          first = false;
+          throw const SocketException('price response lost after commit');
+        }
+        return {'success': true, 'replayed': true};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final engine = _engine(database, credential, client, gateway);
+    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    expect(await store.countOperations(storeId, 'PENDING'), 1);
+    final result = await engine.synchronize();
+
+    expect(operationIds, [operationId, operationId]);
+    expect(result.syncedOperations, 1);
+    expect(await store.countOperations(storeId, 'SYNCED'), 1);
+  });
+
+  test('does not overwrite a stale product base price', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174032';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.productPriceUpdate,
+      entityId: 'product-$operationId',
+      payload: <String, Object?>{
+        'id': 'product-$operationId',
+        'expected_default_sale_price': '10.0000',
+        'default_sale_price': '12.5000',
+      },
+    );
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_product_price_update') {
+        throw const PostgrestException(
+          message: 'Product base price changed since it was loaded',
+          code: '40001',
+        );
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+
+    expect(result.syncedOperations, 0);
+    expect(result.conflictedOperations, 1);
+    expect(result.pendingOperations, 0);
+    final row = (await (await database.open()).query('sync_outbox')).single;
+    expect(row['status'], 'CONFLICT');
+    expect(row['last_error_code'], '40001');
+  });
+
+  test(
+    'routes product metadata updates only through generic Push UPDATE',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174026';
+      const productId = '123e4567-e89b-42d3-a456-426614174027';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.productUpdate,
+        entityId: productId,
+        payload: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'name': 'Coffee beans',
+        },
+      );
+      final pushCalls = <String, Map<String, Object?>>{};
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'create_outbox_entry') {
+          pushCalls[function] = parameters;
+          return 'product-update-outbox';
+        }
+        if (function == 'apply_outbox_operation') {
+          pushCalls[function] = parameters;
+          return {'success': true, 'replayed': false};
+        }
+        if (function != 'get_unsynced_records_page' &&
+            function != 'acknowledge_sync_cursor') {
+          fail('Unexpected RPC route for product update: $function');
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+      ).synchronize();
+
+      expect(result.syncedOperations, 1);
+      expect(pushCalls['create_outbox_entry']!['p_operation'], 'UPDATE');
+      expect(pushCalls['create_outbox_entry']!['p_record_uuid'], productId);
+      expect(
+        pushCalls['create_outbox_entry']!['p_idempotency_key'],
+        operationId,
+      );
+      expect(pushCalls['create_outbox_entry']!['p_device_token'], deviceToken);
+    },
+  );
+
+  test(
+    'keeps rejected expense posting visible as a permanent failure',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174028';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.expenseCreate,
+        entityId: 'expense-$operationId',
+        payload: <String, Object?>{
+          'id': 'expense-$operationId',
+          'amount': '1.0000',
+        },
+      );
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_expense') {
+          throw const PostgrestException(
+            message: 'Operating expense account 6000 is required',
+            code: '23514',
+          );
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+      ).synchronize();
+
+      expect(result.syncedOperations, 0);
+      expect(result.pendingOperations, 0);
+      expect(result.conflictedOperations, 0);
+      final row = (await (await database.open()).query('sync_outbox')).single;
+      expect(row['operation_type'], 'EXPENSE_CREATE');
+      expect(row['status'], 'FAILED');
+      expect(row['last_error_code'], '23514');
     },
   );
 

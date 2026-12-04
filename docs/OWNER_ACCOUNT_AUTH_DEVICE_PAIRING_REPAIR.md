@@ -817,7 +817,6 @@ The local Edge request parser accepts only `idempotency_key`, `full_name` and `p
 
 This is an accepted product requirement, not evidence that seller provisioning or phone-based login has been implemented or tested. No hosted database, Auth configuration, or Edge Function was changed by recording this decision.
 
-
 ## 13. Canonical phone-number contract — 2026-12-01
 
 The owner approved Algeria (+213) as the default country only when a number is entered in national format. The canonical representation is E.164:
@@ -833,3 +832,43 @@ A source migration and regression script have been added:
 - `tests/phone-identity-global-uniqueness-regression.sql`
 
 The migration performs a preflight and fails closed if existing non-empty phone values are invalid or if canonical duplicates already exist. It does not silently rewrite invalid numbers, delete accounts, or resolve collisions automatically. The user-facing display value remains in `users.phone`; `users.phone_normalized` is the canonical identity key. The migration and test have **not yet been executed** against a disposable database, so this is source work only. No hosted database was changed.
+
+## 14. Hosted migrations applied; seller function remains undeployed — 2026-12-04
+
+This status supersedes earlier statements in §§11 and 13 that no hosted SQL or
+persistent database change had been performed. It does not supersede their
+remaining Auth, account, recovery, client, or deployment gates.
+
+- Supabase CLI 3.4.0 was authenticated and linked to `ATACK-PLUS`
+  (`nstfwjvvdpzppkpnatfj`, `production`); the local linked reference matched.
+- Before applying, `supabase migration list --linked` showed all 42 local
+  migrations as absent from the remote migration history. After explicit
+  approval, `supabase db push --linked --yes` applied all 42 in timestamp order.
+  The post-push migration list confirmed **42/42** remote versions match the
+  canonical local chain. The first push attempt was refused by the CLI consent
+  guard and reported no migration changes; the retry used `--yes` only after
+  separate confirmation.
+- No Edge Function was deployed, no production secret or Auth setting was
+  changed, and no owner or seller account was created.
+- `create-seller-account` source, local JWT verification configuration, and
+  disposable-CI integration coverage already exist. The prior successful Auth
+  workflow is accepted evidence for that disposable environment; it is not
+  hosted-function acceptance. No source change or repeat test was needed in
+  this update.
+- The §13 note about the phone-identity migration and regression not yet being
+  tested is a 2026-12-01 snapshot. The canonical phone-identity migration and
+  regression were subsequently covered by the successful disposable CI run;
+  that does not mean the separate SQL document under `docs/` was run directly.
+- Production backup and isolated restore remain **unverified**. The earlier
+  Supabase CLI 3.4.0 `db dump --dry-run` was not an archive: its default schema
+  export excluded Auth and Storage, and the separate `--data-only` mode was not
+  executed. Do not mark backup readiness complete.
+
+Before deploying `create-seller-account`, the remaining gates are: establish a
+verified, appropriately scoped backup and isolated restore; securely configure
+`SELLER_TEMP_PASSWORD_SECRET` (minimum 32 cryptographically random characters)
+without putting it in the repository or client; and obtain separate approval
+for configuring production secrets and deploying only this function. Do not
+deploy `owner-bootstrap` or enable its prototype flags. Hosted Dashboard/Auth
+behavior, production function behavior, account provisioning, recovery, and
+native client acceptance remain open.

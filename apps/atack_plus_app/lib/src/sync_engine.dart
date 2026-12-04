@@ -52,6 +52,7 @@ class SyncEngine {
     required SupabaseClient client,
     required AtackDatabase database,
     required this.credential,
+    this.includeOwnerModuleData = false,
     SyncRpcGateway? rpcGateway,
   }) : _client = client,
        _rpcGateway = rpcGateway ?? _SupabaseSyncRpcGateway(client),
@@ -61,7 +62,7 @@ class SyncEngine {
   static const _snapshotTables = <_SnapshotTable>[
     _SnapshotTable(
       'products',
-      'id,store_id,name,sku,barcode,category_id,brand_id,primary_unit_id,'
+      'id,store_id,name,barcode,description,category_id,brand_id,primary_unit_id,'
           'default_sale_price,is_active,deleted_at',
     ),
     _SnapshotTable(
@@ -104,8 +105,9 @@ class SyncEngine {
     ),
     _SnapshotTable(
       'customer_ledgers',
-      'id,store_id,customer_id,type,amount,description,reference_id,created_by,'
+      'id,customer_id,type,amount,description,reference_id,created_by,'
           'created_at',
+      hasStoreId: false,
     ),
   ];
 
@@ -123,10 +125,201 @@ class SyncEngine {
     'tombstones',
   ];
 
+  static const _ownerSnapshotTables = <_SnapshotTable>[
+    _SnapshotTable(
+      'categories',
+      'id,store_id,parent_id,name,code,sort_order,is_active',
+    ),
+    _SnapshotTable('brands', 'id,store_id,name,scent,size,is_active'),
+    _SnapshotTable(
+      'suppliers',
+      'id,store_id,code,name,email,phone,address,city,tax_number,contact_person,'
+          'payment_terms,current_debt,credit_balance,is_active',
+    ),
+    _SnapshotTable(
+      'purchases',
+      'id,store_id,purchase_number,supplier_id,purchase_date,total_amount,'
+          'paid_amount,remaining_amount,payment_method,notes,created_by,status,deleted_at',
+    ),
+    _SnapshotTable(
+      'purchase_items',
+      'id,purchase_id,product_id,quantity,quantity_unit_id,unit_price,'
+          'cost_per_unit,line_total,batch_number,expiry_date,received',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'customer_payments',
+      'id,customer_id,amount,payment_method,reference_no,notes,created_by,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'payment_allocations',
+      'id,payment_id,invoice_id,allocated_amount,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'supplier_ledger',
+      'id,supplier_id,type,amount,balance,reference_id,description,created_by,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'supplier_payments',
+      'id,supplier_id,amount,payment_method,reference_no,notes,created_by,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'stock_movements',
+      'id,product_id,location_id,type,quantity,unit_id,total_value,reference_id,'
+          'reference_type,reason,user_id,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'expenses',
+      'id,store_id,category,description,amount,expense_date,payment_method,'
+          'receipt_number,created_by,created_at',
+    ),
+    _SnapshotTable(
+      'revenues',
+      'id,store_id,category,description,amount,revenue_date,source,created_by,created_at',
+    ),
+    _SnapshotTable(
+      'purchase_returns',
+      'id,store_id,return_number,original_purchase_id,reason,total_amount,'
+          'refund_method,created_by,created_at',
+    ),
+    _SnapshotTable(
+      'purchase_return_items',
+      'id,return_id,product_id,quantity,quantity_unit_id,unit_price,line_total,'
+          'batch_number,expiry_date',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'stock_adjustments',
+      'id,store_id,adjustment_number,product_id,adjustment_type,reason,quantity,'
+          'unit_id,total_value,created_by,created_at',
+    ),
+    _SnapshotTable(
+      'inventory_batches',
+      'id,store_id,product_id,batch_number,quantity,reserved_quantity,'
+          'available_quantity,expiry_date,created_at',
+    ),
+    _SnapshotTable(
+      'stock_alerts',
+      'id,store_id,product_id,alert_type,current_quantity,threshold,message,'
+          'is_acknowledged,created_at',
+    ),
+    _SnapshotTable(
+      'chart_of_accounts',
+      'id,store_id,account_code,account_name,account_type,parent_id,is_active,sort_order',
+    ),
+    _SnapshotTable(
+      'journal_entries',
+      'id,store_id,entry_number,entry_date,description,source_type,source_id,'
+          'total_debit,total_credit,is_posted,posted_by',
+    ),
+    _SnapshotTable(
+      'general_ledger',
+      'id,store_id,journal_entry_id,account_id,entry_type,amount,currency,'
+          'description,reference_id,reference_table,created_by,created_at',
+      hasStoreId: false,
+    ),
+    _SnapshotTable(
+      'purchase_receipts',
+      'id,store_id,purchase_id,receipt_number,operation_id,received_by,approved_by,'
+          'notes,received_at,created_at',
+    ),
+    _SnapshotTable(
+      'purchase_receipt_items',
+      'id,store_id,receipt_id,purchase_item_id,original_product_id,actual_product_id,'
+          'ordered_quantity,accepted_quantity,excess_quantity,rejected_quantity,'
+          'quantity_unit_id,unit_cost,unit_price,excess_reason,rejection_reason,'
+          'packaging_condition,photo_paths,substitute_reason,batch_number,expiry_date,created_at',
+    ),
+    _SnapshotTable(
+      'purchase_closures',
+      'id,store_id,purchase_id,operation_id,reason,closed_by,closed_at',
+    ),
+    _SnapshotTable(
+      'purchase_closure_items',
+      'id,store_id,closure_id,purchase_item_id,quantity,reason',
+    ),
+    _SnapshotTable(
+      'purchase_amendments',
+      'id,store_id,purchase_id,operation_id,reason,old_values_json,new_values_json,'
+          'changed_by,changed_at',
+    ),
+    _SnapshotTable(
+      'stock_transfers',
+      'id,store_id,transfer_number,source_location_id,destination_location_id,'
+          'status,reason,created_by,sent_by,completed_by,device_id,operation_id,'
+          'sent_at,completed_at,cancelled_at,created_at,updated_at',
+    ),
+    _SnapshotTable(
+      'stock_transfer_items',
+      'id,transfer_id,store_id,product_id,unit_id,quantity,sent_quantity,'
+          'received_quantity,cancelled_quantity,total_value,created_by,created_at',
+    ),
+    _SnapshotTable(
+      'stock_transfer_events',
+      'id,transfer_id,store_id,action,operation_id,device_id,created_by,details,created_at',
+    ),
+    _SnapshotTable(
+      'stock_count_sessions',
+      'id,store_id,location_id,count_number,count_mode,status,reason,snapshot_at,'
+          'snapshot_sequence,created_by,submitted_by,approved_by,approved_at,device_id,'
+          'operation_id,approval_operation_id,created_at,updated_at',
+    ),
+    _SnapshotTable(
+      'stock_count_items',
+      'id,session_id,store_id,product_id,unit_id,system_quantity,reserved_quantity,'
+          'counted_quantity,variance_quantity,reason,counted_by,counted_at,'
+          'approved_adjustment_id,created_at',
+    ),
+    _SnapshotTable(
+      'stock_count_events',
+      'id,session_id,store_id,action,operation_id,device_id,created_by,details,created_at',
+    ),
+  ];
+
+  static const _ownerPullTables = <String>[
+    'categories',
+    'brands',
+    'suppliers',
+    'purchases',
+    'purchase_items',
+    'customer_payments',
+    'payment_allocations',
+    'supplier_ledger',
+    'supplier_payments',
+    'stock_movements',
+    'expenses',
+    'revenues',
+    'purchase_returns',
+    'purchase_return_items',
+    'stock_adjustments',
+    'inventory_batches',
+    'stock_alerts',
+    'chart_of_accounts',
+    'journal_entries',
+    'general_ledger',
+    'purchase_receipts',
+    'purchase_receipt_items',
+    'purchase_closures',
+    'purchase_closure_items',
+    'purchase_amendments',
+    'stock_transfers',
+    'stock_transfer_items',
+    'stock_transfer_events',
+    'stock_count_sessions',
+    'stock_count_items',
+    'stock_count_events',
+  ];
+
   final SupabaseClient _client;
   final OfflineStore _store;
   final SyncDeviceCredential credential;
   final SyncRpcGateway _rpcGateway;
+  final bool includeOwnerModuleData;
 
   Future<SyncRunResult> synchronize() async {
     if (!_rpcGateway.isAuthenticated) {
@@ -144,20 +337,37 @@ class SyncEngine {
       if (operation.userId != credential.userId) continue;
       await _store.recordOperationAttempt(operation.operationId);
       try {
-        final response = await _rpcGateway.rpc(
-          operation.operationType.rpcName,
-          {
-            'p_store_id': operation.storeId,
-            'p_operation_id': operation.operationId,
-            'p_payload': operation.payload,
-            'p_device_id': credential.deviceId,
-            'p_device_token': credential.deviceToken,
-          },
-        );
+        final response = operation.operationType.usesGenericPush
+            ? await _applyGenericPush(operation)
+            : await _rpcGateway.rpc(
+                operation.operationType.rpcName,
+                operation.operationType.rpcParameters(
+                  storeId: operation.storeId,
+                  operationId: operation.operationId,
+                  payload: operation.payload,
+                  deviceId: credential.deviceId,
+                  deviceToken: credential.deviceToken,
+                ),
+              );
         if (response is! Map<String, dynamic> || response['success'] != true) {
-          throw const FormatException(
-            'Business RPC returned an invalid success response',
-          );
+          final errorCode =
+              response is Map<String, dynamic> &&
+                  response['error_code'] is String
+              ? response['error_code']! as String
+              : 'RPC_REJECTED';
+          if (response is Map<String, dynamic> &&
+              response['conflict'] == true) {
+            await _store.markOperationConflict(
+              operationId: operation.operationId,
+              errorCode: errorCode,
+            );
+          } else {
+            await _store.markOperationFailed(
+              operationId: operation.operationId,
+              errorCode: errorCode,
+            );
+          }
+          continue;
         }
         await _store.markOperationSynced(
           operationId: operation.operationId,
@@ -167,10 +377,17 @@ class SyncEngine {
       } on PostgrestException catch (error) {
         final code = error.code;
         if (code != null && !_isRetryablePostgrestCode(code)) {
-          await _store.markOperationConflict(
-            operationId: operation.operationId,
-            errorCode: code,
-          );
+          if (code == '40001') {
+            await _store.markOperationConflict(
+              operationId: operation.operationId,
+              errorCode: code,
+            );
+          } else {
+            await _store.markOperationFailed(
+              operationId: operation.operationId,
+              errorCode: code,
+            );
+          }
           continue;
         }
         rethrow;
@@ -178,7 +395,10 @@ class SyncEngine {
     }
 
     var pulled = 0;
-    for (final tableName in _pullTables) {
+    final pullTables = includeOwnerModuleData
+        ? <String>[..._pullTables, ..._ownerPullTables]
+        : _pullTables;
+    for (final tableName in pullTables) {
       pulled += await _pullTable(tableName);
     }
 
@@ -196,8 +416,38 @@ class SyncEngine {
     );
   }
 
+  Future<Object?> _applyGenericPush(PendingOperation operation) async {
+    final operationType = operation.operationType;
+    final tableName = operationType.genericPushTable;
+    final operationName = operationType.genericPushOperation;
+    if (tableName == null || operationName == null) {
+      throw StateError('Generic Push operation has an incomplete route');
+    }
+    final outboxId = await _rpcGateway.rpc('create_outbox_entry', {
+      'p_store_id': operation.storeId,
+      'p_device_id': credential.deviceId,
+      'p_table_name': tableName,
+      'p_operation': operationName,
+      'p_record_uuid': operation.entityId,
+      'p_idempotency_key': operation.operationId,
+      'p_record_json': operation.payload,
+      'p_device_token': credential.deviceToken,
+    });
+    if (outboxId is! String || outboxId.isEmpty) {
+      throw const FormatException('Generic Push did not return an Outbox ID');
+    }
+    return _rpcGateway.rpc('apply_outbox_operation', {
+      'p_outbox_id': outboxId,
+      'p_device_id': credential.deviceId,
+      'p_device_token': credential.deviceToken,
+    });
+  }
+
   Future<void> _createInitialSnapshot() async {
-    for (final table in _snapshotTables) {
+    final snapshotTables = includeOwnerModuleData
+        ? <_SnapshotTable>[..._snapshotTables, ..._ownerSnapshotTables]
+        : _snapshotTables;
+    for (final table in snapshotTables) {
       var offset = 0;
       while (true) {
         final List<dynamic> rows;
@@ -279,6 +529,7 @@ class SyncEngine {
 }
 
 bool _isRetryablePostgrestCode(String? code) {
+  if (code == '40001') return false;
   if (code == null ||
       code.length != 5 ||
       RegExp(r'^[0-9]{3}$').hasMatch(code)) {

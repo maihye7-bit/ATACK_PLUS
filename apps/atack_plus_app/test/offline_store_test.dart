@@ -189,6 +189,111 @@ void main() {
   });
 
   test(
+    'offline purchase operation survives reopening without device secrets',
+    () async {
+      await store.enqueueOperation(
+        operationId: 'purchase-operation',
+        storeId: 'store-a',
+        userId: 'owner-a',
+        operationType: SyncOperationType.purchaseCreate,
+        entityId: 'purchase-a',
+        payload: <String, Object?>{'id': 'purchase-a', 'items': <Object>[]},
+      );
+
+      await database.close();
+      database = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: p.join(temporaryDirectory.path, 'offline.db'),
+      );
+      await database.open();
+      store = OfflineStore(database);
+
+      final pending = await store.pendingOperations('store-a');
+      expect(pending.single.operationType, SyncOperationType.purchaseCreate);
+      expect(pending.single.payload, isNot(contains('device_token')));
+    },
+  );
+
+  test('rejects device secrets in persisted Outbox payloads', () async {
+    await expectLater(
+      store.enqueueOperation(
+        operationId: 'secret-operation',
+        storeId: 'store-a',
+        userId: 'owner-a',
+        operationType: SyncOperationType.stockTransferCreate,
+        entityId: 'transfer-a',
+        payload: <String, Object?>{
+          'id': 'transfer-a',
+          'device_token': 'must-not-be-persisted',
+        },
+      ),
+      throwsArgumentError,
+    );
+
+    expect(await store.pendingOperations('store-a'), isEmpty);
+  });
+
+  test(
+    'commits a business operation and its local records atomically',
+    () async {
+      await store.enqueueOperation(
+        operationId: 'purchase-with-local-records',
+        storeId: 'store-a',
+        userId: 'owner-a',
+        operationType: SyncOperationType.purchaseCreate,
+        entityId: 'purchase-local',
+        payload: <String, Object?>{'id': 'purchase-local'},
+        localRecords: <String, List<Map<String, Object?>>>{
+          'purchases': [
+            <String, Object?>{
+              'id': 'purchase-local',
+              'store_id': 'store-a',
+              'status': 'PENDING_SYNC',
+            },
+          ],
+        },
+      );
+
+      expect(await store.pendingOperations('store-a'), hasLength(1));
+      expect(
+        (await store.records(
+          storeId: 'store-a',
+          tableName: 'purchases',
+        )).single['status'],
+        'PENDING_SYNC',
+      );
+    },
+  );
+
+  test(
+    'rolls back both Outbox and local records when enqueue validation fails',
+    () async {
+      await expectLater(
+        store.enqueueOperation(
+          operationId: 'invalid-purchase',
+          storeId: 'store-a',
+          userId: 'owner-a',
+          operationType: SyncOperationType.purchaseCreate,
+          entityId: 'purchase-invalid',
+          payload: <String, Object?>{'id': 'purchase-invalid'},
+          localRecords: <String, List<Map<String, Object?>>>{
+            'purchases': [
+              <String, Object?>{'store_id': 'store-a'},
+            ],
+          },
+        ),
+        throwsFormatException,
+      );
+
+      expect(await store.pendingOperations('store-a'), isEmpty);
+      expect(
+        await store.records(storeId: 'store-a', tableName: 'purchases'),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
     'conflicted business operations remain durable and are not retried',
     () async {
       await store.enqueueOperation(

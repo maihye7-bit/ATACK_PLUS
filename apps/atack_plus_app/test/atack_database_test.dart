@@ -116,7 +116,104 @@ void main() {
         where: 'key = ?',
         whereArgs: <Object?>['database_format'],
       );
-      expect(metadata.single['value'], 'atack_plus_sqlite_v2');
+      expect(metadata.single['value'], 'atack_plus_sqlite_v4');
+      await owner.close();
+    },
+  );
+
+  test(
+    'migrates v2 Outbox rows and conflicts to the expanded type set',
+    () async {
+      final fixture = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (database, version) async {
+            await database.execute('''
+            CREATE TABLE _atack_runtime_metadata (
+              key TEXT PRIMARY KEY NOT NULL,
+              value TEXT NOT NULL
+            )
+          ''');
+            await database.insert('_atack_runtime_metadata', <String, Object?>{
+              'key': 'database_format',
+              'value': 'atack_plus_sqlite_v2',
+            });
+            await database.execute('''
+            CREATE TABLE sync_outbox (
+              operation_id TEXT PRIMARY KEY NOT NULL,
+              store_id TEXT NOT NULL,
+              user_id TEXT NOT NULL,
+              operation_type TEXT NOT NULL
+                CHECK (operation_type IN ('SALE_INVOICE', 'SALE_RETURN')),
+              entity_id TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'PENDING'
+                CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT')),
+              attempt_count INTEGER NOT NULL DEFAULT 0,
+              last_error_code TEXT,
+              server_result_json TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+            await database.execute('''
+            CREATE TABLE sync_conflicts (
+              operation_id TEXT PRIMARY KEY NOT NULL
+                REFERENCES sync_outbox(operation_id) ON DELETE RESTRICT,
+              error_code TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              resolved_at TEXT
+            )
+          ''');
+            await database.insert('sync_outbox', <String, Object?>{
+              'operation_id': 'op-sale',
+              'store_id': 'store',
+              'user_id': 'user',
+              'operation_type': 'SALE_INVOICE',
+              'entity_id': 'invoice',
+              'payload_json': '{}',
+              'status': 'CONFLICT',
+              'attempt_count': 3,
+              'last_error_code': '23514',
+              'created_at': '2026-12-04T00:00:00Z',
+              'updated_at': '2026-12-04T00:00:01Z',
+            });
+            await database.insert('sync_conflicts', <String, Object?>{
+              'operation_id': 'op-sale',
+              'error_code': '23514',
+              'created_at': '2026-12-04T00:00:01Z',
+            });
+          },
+        ),
+      );
+      await fixture.close();
+
+      final owner = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      final database = await owner.open();
+
+      final operation = (await database.query('sync_outbox')).single;
+      expect(operation['operation_type'], 'SALE_INVOICE');
+      expect(operation['attempt_count'], 3);
+      expect(
+        (await database.query('sync_conflicts')).single['error_code'],
+        '23514',
+      );
+
+      await database.insert('sync_outbox', <String, Object?>{
+        'operation_id': 'op-transfer',
+        'store_id': 'store',
+        'user_id': 'user',
+        'operation_type': 'STOCK_TRANSFER_SEND',
+        'entity_id': 'transfer',
+        'payload_json': '{}',
+        'created_at': '2026-12-04T00:00:02Z',
+        'updated_at': '2026-12-04T00:00:02Z',
+      });
+      expect(await database.query('sync_outbox'), hasLength(2));
       await owner.close();
     },
   );
@@ -220,55 +317,88 @@ void main() {
   );
 
   test(
-    'failed version upgrade preserves the original fixture atomically',
+    'migrates v3 owner operations and adds permanent-failure status',
     () async {
       final fixture = await databaseFactoryFfi.openDatabase(
         databasePath,
         options: OpenDatabaseOptions(
           version: 3,
           onCreate: (database, version) async {
-            await database.execute(
-              'CREATE TABLE legacy_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
-            );
-            await database.insert('legacy_fixture', <String, Object?>{
-              'value': 'must-survive',
+            await database.execute('''
+              CREATE TABLE _atack_runtime_metadata (
+                key TEXT PRIMARY KEY NOT NULL,
+                value TEXT NOT NULL
+              )
+            ''');
+            await database.insert('_atack_runtime_metadata', <String, Object?>{
+              'key': 'database_format',
+              'value': 'atack_plus_sqlite_v3',
+            });
+            await database.execute('''
+              CREATE TABLE sync_outbox (
+                operation_id TEXT PRIMARY KEY NOT NULL,
+                store_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                operation_type TEXT NOT NULL
+                  CHECK (operation_type IN ('SALE_INVOICE', 'SALE_RETURN')),
+                entity_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING'
+                  CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT')),
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                last_error_code TEXT,
+                server_result_json TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+              )
+            ''');
+            await database.execute('''
+              CREATE TABLE sync_conflicts (
+                operation_id TEXT PRIMARY KEY NOT NULL
+                  REFERENCES sync_outbox(operation_id) ON DELETE RESTRICT,
+                error_code TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                resolved_at TEXT
+              )
+            ''');
+            await database.insert('sync_outbox', <String, Object?>{
+              'operation_id': 'op-purchase',
+              'store_id': 'store',
+              'user_id': 'user',
+              'operation_type': 'SALE_INVOICE',
+              'entity_id': 'invoice',
+              'payload_json': '{}',
+              'status': 'PENDING',
+              'attempt_count': 2,
+              'created_at': '2026-12-04T00:00:00Z',
+              'updated_at': '2026-12-04T00:00:00Z',
             });
           },
         ),
       );
-      expect(await fixture.getVersion(), 3);
       await fixture.close();
 
       final owner = AtackDatabase(
         dbFactory: databaseFactoryFfi,
         databasePath: databasePath,
       );
-      await expectLater(
-        owner.open(),
-        throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            contains('SQLite downgrade is not supported'),
-          ),
-        ),
-      );
-
-      final unchanged = await databaseFactoryFfi.openDatabase(
-        databasePath,
-        options: OpenDatabaseOptions(version: 3),
-      );
-      expect(await unchanged.getVersion(), 3);
-      final rows = await unchanged.query('legacy_fixture');
-      expect(rows, hasLength(1));
-      expect(rows.single['value'], 'must-survive');
-      expect(
-        await unchanged.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name='_atack_runtime_metadata'",
-        ),
-        isEmpty,
-      );
-      await unchanged.close();
+      final upgraded = await owner.open();
+      expect(await upgraded.getVersion(), 4);
+      final preserved = (await upgraded.query('sync_outbox')).single;
+      expect(preserved['operation_id'], 'op-purchase');
+      expect(preserved['attempt_count'], 2);
+      await upgraded.insert('sync_outbox', <String, Object?>{
+        'operation_id': 'op-failed',
+        'store_id': 'store',
+        'user_id': 'user',
+        'operation_type': 'EXPENSE_CREATE',
+        'entity_id': 'expense',
+        'payload_json': '{}',
+        'status': 'FAILED',
+        'created_at': '2026-12-04T00:00:01Z',
+        'updated_at': '2026-12-04T00:00:01Z',
+      });
+      expect(await upgraded.query('sync_outbox'), hasLength(2));
       await owner.close();
     },
   );
