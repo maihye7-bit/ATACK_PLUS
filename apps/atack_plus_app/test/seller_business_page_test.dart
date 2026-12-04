@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -155,7 +156,7 @@ void main() {
       final operation = saved.single;
       final invoiceId = operation.entityId;
       final item = (operation.payload['items']! as List).single;
-      expect(operation.operationType, 'SALE_INVOICE');
+      expect(operation.operationType, SyncOperationType.saleInvoice);
       expect(operation.userId, 'seller-a');
       expect(operation.attemptCount, 0);
       expect(operation.payload['id'], invoiceId);

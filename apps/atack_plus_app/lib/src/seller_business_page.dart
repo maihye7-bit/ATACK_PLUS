@@ -2,6 +2,7 @@ import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/fixed4.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -220,7 +221,7 @@ class _SaleTabState extends State<_SaleTab> {
       operationId: draft.operationId,
       storeId: widget.storeId,
       userId: widget.userId,
-      operationType: 'SALE_INVOICE',
+      operationType: SyncOperationType.saleInvoice,
       entityId: draft.entityId,
       payload: draft.payload,
     );
@@ -285,7 +286,7 @@ class _SaleTabState extends State<_SaleTab> {
       }
 
       for (final operation in data.pending.where(
-        (item) => item.operationType == 'SALE_INVOICE',
+        (item) => item.operationType == SyncOperationType.saleInvoice,
       )) {
         final pendingItems = operation.payload['items'];
         if (pendingItems is! List) continue;
@@ -348,7 +349,7 @@ class _SaleTabState extends State<_SaleTab> {
               'المنتجات المحلية: ${data.products.where((row) => row['is_active'] != false).length}',
             ),
             Text(
-              'فواتير بانتظار المزامنة: ${data.pending.where((op) => op.operationType == 'SALE_INVOICE').length}',
+              'فواتير بانتظار المزامنة: ${data.pending.where((op) => op.operationType == SyncOperationType.saleInvoice).length}',
             ),
             if (data.products.isEmpty)
               const Card(
@@ -694,7 +695,7 @@ class _ReturnTabState extends State<_ReturnTab> {
       operationId: draft.operationId,
       storeId: widget.storeId,
       userId: widget.userId,
-      operationType: 'SALE_RETURN',
+      operationType: SyncOperationType.saleReturn,
       entityId: draft.entityId,
       payload: draft.payload,
     );
@@ -813,7 +814,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       }
     }
     for (final operation in widget.pending.where(
-      (pending) => pending.operationType == 'SALE_RETURN',
+      (pending) => pending.operationType == SyncOperationType.saleReturn,
     )) {
       if (operation.payload['invoice_id'] != invoiceId) continue;
       final items = operation.payload['items'];
@@ -868,7 +869,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
     }
     for (final operation in widget.pending.where(
       (pending) =>
-          pending.operationType == 'SALE_RETURN' &&
+          pending.operationType == SyncOperationType.saleReturn &&
           pending.payload['invoice_id'] == _invoiceId,
     )) {
       final items = operation.payload['items'];

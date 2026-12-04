@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_ffi/sqflite_ffi.dart';
 
+import 'sync_operation_type.dart';
+
 /// Owns the single application SQLite connection.
 ///
 /// The caller must retain this instance and close it during controlled
@@ -121,6 +123,9 @@ class AtackDatabase {
   }
 
   static Future<void> _createSyncSchema(DatabaseExecutor database) async {
+    final operationTypes = SyncOperationType.values
+        .map((operationType) => "'${operationType.storageValue}'")
+        .join(', ');
     await database.execute('''
       CREATE TABLE sync_metadata (
         key TEXT PRIMARY KEY NOT NULL,
@@ -159,7 +164,7 @@ class AtackDatabase {
         store_id TEXT NOT NULL,
         user_id TEXT NOT NULL,
         operation_type TEXT NOT NULL
-          CHECK (operation_type IN ('SALE_INVOICE', 'SALE_RETURN')),
+          CHECK (operation_type IN ($operationTypes)),
         entity_id TEXT NOT NULL,
         payload_json TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'PENDING'

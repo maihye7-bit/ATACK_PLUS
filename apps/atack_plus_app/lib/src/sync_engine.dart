@@ -145,9 +145,7 @@ class SyncEngine {
       await _store.recordOperationAttempt(operation.operationId);
       try {
         final response = await _rpcGateway.rpc(
-          operation.operationType == 'SALE_INVOICE'
-              ? 'process_sale_invoice'
-              : 'process_sale_return',
+          operation.operationType.rpcName,
           {
             'p_store_id': operation.storeId,
             'p_operation_id': operation.operationId,

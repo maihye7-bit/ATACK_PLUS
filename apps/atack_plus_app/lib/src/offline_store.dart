@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:sqflite_ffi/sqflite_ffi.dart';
 
+import 'sync_operation_type.dart';
+
 class PendingOperation {
   const PendingOperation({
     required this.operationId,
@@ -17,7 +19,7 @@ class PendingOperation {
   final String operationId;
   final String storeId;
   final String userId;
-  final String operationType;
+  final SyncOperationType operationType;
   final String entityId;
   final Map<String, Object?> payload;
   final int attemptCount;
@@ -227,20 +229,17 @@ class OfflineStore {
     required String operationId,
     required String storeId,
     required String userId,
-    required String operationType,
+    required SyncOperationType operationType,
     required String entityId,
     required Map<String, Object?> payload,
   }) async {
-    if (operationType != 'SALE_INVOICE' && operationType != 'SALE_RETURN') {
-      throw ArgumentError.value(operationType, 'operationType');
-    }
     final now = DateTime.now().toUtc().toIso8601String();
     await _database.transaction((transaction) async {
       await transaction.insert('sync_outbox', <String, Object?>{
         'operation_id': operationId,
         'store_id': storeId,
         'user_id': userId,
-        'operation_type': operationType,
+        'operation_type': operationType.storageValue,
         'entity_id': entityId,
         'payload_json': jsonEncode(payload),
         'status': 'PENDING',
@@ -268,7 +267,9 @@ class OfflineStore {
         operationId: row['operation_id']! as String,
         storeId: row['store_id']! as String,
         userId: row['user_id']! as String,
-        operationType: row['operation_type']! as String,
+        operationType: SyncOperationType.fromStorage(
+          row['operation_type']! as String,
+        ),
         entityId: row['entity_id']! as String,
         payload: payload.cast<String, Object?>(),
         attemptCount: row['attempt_count']! as int,

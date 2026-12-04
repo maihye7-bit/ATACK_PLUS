@@ -27,6 +27,9 @@ jobs:
       - name: Verify owner locator contract formatting
         working-directory: apps/atack_plus_app
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart lib/src/atack_database.dart test/atack_database_test.dart
+      - name: Verify sync operation formatting
+        working-directory: apps/atack_plus_app
+        run: dart format --output=none --set-exit-if-changed lib/src/sync_operation_type.dart lib/src/offline_store.dart lib/src/sync_engine.dart lib/src/seller_business_page.dart test/sync_operation_type_test.dart test/offline_store_test.dart test/sync_engine_test.dart test/seller_business_page_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze

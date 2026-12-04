@@ -4,6 +4,7 @@ import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -125,6 +126,38 @@ void main() {
       expect(attempts, 2);
     },
   );
+
+  test('sends sale returns to the sale-return RPC', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174021';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.saleReturn,
+      entityId: 'return-$operationId',
+      payload: <String, Object?>{'id': 'return-$operationId'},
+    );
+    final pushedFunctions = <String>[];
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_sale_return') {
+        pushedFunctions.add(function);
+        expect(parameters['p_operation_id'], operationId);
+        return {'success': true, 'replayed': false};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+
+    expect(pushedFunctions, ['process_sale_return']);
+    expect(result.syncedOperations, 1);
+    expect(await store.countOperations(storeId, 'PENDING'), 0);
+  });
 
   test('does not push an outbox operation owned by another seller', () async {
     const matchingOperationId = '123e4567-e89b-42d3-a456-426614174030';
@@ -284,7 +317,7 @@ Future<void> _enqueueSale(
   operationId: operationId,
   storeId: storeId,
   userId: ownerId,
-  operationType: 'SALE_INVOICE',
+  operationType: SyncOperationType.saleInvoice,
   entityId: 'invoice-$operationId',
   payload: {'id': 'invoice-$operationId', 'items': <Object>[]},
 );

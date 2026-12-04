@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -158,7 +159,7 @@ void main() {
       operationId: 'operation-reopen-a',
       storeId: 'store-a',
       userId: 'seller-a',
-      operationType: 'SALE_INVOICE',
+      operationType: SyncOperationType.saleInvoice,
       entityId: invoiceId,
       payload: <String, Object?>{
         'id': invoiceId,
@@ -181,7 +182,7 @@ void main() {
     expect(pending, hasLength(1));
     expect(pending.single.operationId, 'operation-reopen-a');
     expect(pending.single.userId, 'seller-a');
-    expect(pending.single.operationType, 'SALE_INVOICE');
+    expect(pending.single.operationType, SyncOperationType.saleInvoice);
     expect(pending.single.entityId, invoiceId);
     expect(pending.single.payload['location_id'], 'location-a');
     expect(pending.single.payload['items'], hasLength(1));
@@ -194,7 +195,7 @@ void main() {
         operationId: 'operation-a',
         storeId: 'store-a',
         userId: 'seller-a',
-        operationType: 'SALE_INVOICE',
+        operationType: SyncOperationType.saleInvoice,
         entityId: 'invoice-a',
         payload: <String, Object?>{'id': 'invoice-a', 'items': <Object>[]},
       );
@@ -253,7 +254,7 @@ void main() {
       operationId: 'operation-b',
       storeId: 'store-a',
       userId: 'seller-a',
-      operationType: 'SALE_INVOICE',
+      operationType: SyncOperationType.saleInvoice,
       entityId: 'invoice-b',
       payload: <String, Object?>{'id': 'invoice-b', 'items': <Object>[]},
     );
