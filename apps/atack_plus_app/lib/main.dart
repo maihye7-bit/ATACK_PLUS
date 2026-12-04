@@ -5,6 +5,7 @@ import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/account_login_page.dart';
 import 'package:atack_plus/src/app_config.dart';
 import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/owner_dashboard_page.dart';
 import 'package:atack_plus/src/owner_seller_management_page.dart';
 import 'package:atack_plus/src/secure_auth_local_storage.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
@@ -141,10 +142,27 @@ class _AuthGateState extends State<_AuthGate> {
     final account = _account;
     if (account != null) {
       if (account.isOwner) {
-        return OwnerSellerManagementPage(
+        return OwnerDashboardPage(
           account: account,
-          service: widget.service,
           onSignedOut: _signedOut,
+          onOpenSales: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SellerBusinessPage(
+                storeId: account.storeId,
+                userId: account.userId,
+                database: widget.database,
+              ),
+            ),
+          ),
+          onOpenSellerManagement: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => OwnerSellerManagementPage(
+                account: account,
+                service: widget.service,
+                onSignedOut: _signedOut,
+              ),
+            ),
+          ),
         );
       }
       return _SellerHomePage(
