@@ -50,7 +50,10 @@ void main() {
     expect(find.text('التقارير المحاسبية'), findsOneWidget);
     expect(find.text('إدارة البائعين والأجهزة'), findsOneWidget);
     expect(find.text('قيد التنفيذ'), findsNWidgets(6));
-    expect(find.text('المزامنة غير مفعلة لهذا الحساب.'), findsOneWidget);
+    expect(
+      find.textContaining('اعتماد جهاز المالك غير مطلوب لفتح اللوحة.'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('owner-section-sales')));
     await tester.pump();

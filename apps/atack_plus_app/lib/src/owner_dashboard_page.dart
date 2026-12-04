@@ -218,8 +218,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'المزامنة غير مفعلة لهذا الحساب. يمكنك استخدام اللوحة '
-                    'والحفظ المحلي دون تسجيل جهاز.',
+                    'اعتماد جهاز المالك غير مطلوب لفتح اللوحة. يلزم اعتماد '
+                    'الجهاز لمزامنة البيانات، ووجود بيانات محلية مسبقة للبيع '
+                    'دون اتصال.',
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
