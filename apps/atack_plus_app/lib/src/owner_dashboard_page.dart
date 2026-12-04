@@ -1,9 +1,17 @@
-import 'package:atack_plus/src/account_auth_service.dart';
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+import 'dart:io';
 
-class OwnerDashboardPage extends StatelessWidget {
+import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/sync_device_credential_storage.dart';
+import 'package:atack_plus/src/sync_engine.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({
     required this.account,
+    required this.loadDeviceCredential,
+    required this.synchronize,
     required this.onOpenSales,
     required this.onOpenSellerManagement,
     required this.onSignedOut,
@@ -11,9 +19,81 @@ class OwnerDashboardPage extends StatelessWidget {
   });
 
   final AuthenticatedAccount account;
+  final Future<SyncDeviceCredential?> Function() loadDeviceCredential;
+  final Future<SyncRunResult> Function(SyncDeviceCredential) synchronize;
   final VoidCallback onOpenSales;
-  final VoidCallback onOpenSellerManagement;
+  final Future<void> Function() onOpenSellerManagement;
   final VoidCallback onSignedOut;
+
+  @override
+  State<OwnerDashboardPage> createState() => _OwnerDashboardPageState();
+}
+
+class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  late Future<SyncDeviceCredential?> _deviceCredential;
+  SyncRunResult? _syncResult;
+  String? _syncMessage;
+  bool _isSyncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _deviceCredential = widget.loadDeviceCredential();
+  }
+
+  Future<void> _openSellerManagement() async {
+    await widget.onOpenSellerManagement();
+    if (!mounted) return;
+    setState(() {
+      _deviceCredential = widget.loadDeviceCredential();
+    });
+  }
+
+  Future<void> _synchronize(SyncDeviceCredential credential) async {
+    if (_isSyncing) return;
+    setState(() {
+      _isSyncing = true;
+      _syncMessage = null;
+      _syncResult = null;
+    });
+    try {
+      final result = await widget.synchronize(credential);
+      if (!mounted) return;
+      setState(() {
+        _syncResult = result;
+        _syncMessage = 'اكتملت المزامنة.';
+      });
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _syncMessage = error.code == '401' || error.code == '403'
+            ? 'انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط.'
+            : 'تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.',
+      );
+    } on AccountAuthFailure catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } on SocketException {
+      if (mounted) {
+        setState(
+          () => _syncMessage =
+              'لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+        );
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(
+          () => _syncMessage =
+              'انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } on StateError catch (error) {
+      if (mounted) setState(() => _syncMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +103,7 @@ class OwnerDashboardPage extends StatelessWidget {
         title: 'المبيعات والفواتير',
         subtitle: 'المبيعات والمرتجعات المتاحة حالياً',
         icon: Icons.point_of_sale,
-        onTap: onOpenSales,
+        onTap: widget.onOpenSales,
       ),
       const _OwnerSection(
         key: Key('owner-section-products'),
@@ -66,7 +146,7 @@ class OwnerDashboardPage extends StatelessWidget {
         title: 'إدارة البائعين والأجهزة',
         subtitle: 'إنشاء الحسابات وربط الأجهزة وتسوية المرتجعات',
         icon: Icons.manage_accounts_outlined,
-        onTap: onOpenSellerManagement,
+        onTap: _openSellerManagement,
       ),
     ];
 
@@ -78,7 +158,7 @@ class OwnerDashboardPage extends StatelessWidget {
           actions: [
             IconButton(
               tooltip: 'تسجيل الخروج',
-              onPressed: onSignedOut,
+              onPressed: widget.onSignedOut,
               icon: const Icon(Icons.logout),
             ),
           ],
@@ -87,7 +167,7 @@ class OwnerDashboardPage extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           children: [
             Text(
-              'مرحباً ${account.fullName}',
+              'مرحباً ${widget.account.fullName}',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
@@ -96,6 +176,8 @@ class OwnerDashboardPage extends StatelessWidget {
               'بعض العمليات والمزامنة تتطلب اعتماد جهاز.',
             ),
             const SizedBox(height: 20),
+            _buildSyncCard(),
+            const SizedBox(height: 8),
             ...sections.map(
               (section) => Card(
                 child: ListTile(
@@ -112,6 +194,74 @@ class OwnerDashboardPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSyncCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: FutureBuilder<SyncDeviceCredential?>(
+          future: _deviceCredential,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Text('تعذر قراءة بيانات اعتماد الجهاز الآمنة.');
+            }
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            final credential = snapshot.data;
+            if (credential == null) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'المزامنة غير مفعلة لهذا الحساب. يمكنك استخدام اللوحة '
+                    'والحفظ المحلي دون تسجيل جهاز.',
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _openSellerManagement,
+                    icon: const Icon(Icons.devices_other),
+                    label: const Text('إدارة الأجهزة'),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('هذا الجهاز معتمد لمزامنة بيانات المتجر.'),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _isSyncing ? null : () => _synchronize(credential),
+                  icon: _isSyncing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync),
+                  label: Text(_isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
+                ),
+                if (_syncMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_syncMessage!),
+                ],
+                if (_syncResult case final result?) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'عمليات أُرسلت: ${result.syncedOperations} · '
+                    'تعارضات محفوظة: ${result.conflictedOperations} · '
+                    'قيد الانتظار: ${result.pendingOperations} · '
+                    'أحداث مستلمة: ${result.pulledEvents}',
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );

@@ -144,6 +144,12 @@ class _AuthGateState extends State<_AuthGate> {
       if (account.isOwner) {
         return OwnerDashboardPage(
           account: account,
+          loadDeviceCredential: () => widget.service.deviceCredential(account),
+          synchronize: (credential) => SyncEngine(
+            client: widget.service.client,
+            database: widget.database,
+            credential: credential,
+          ).synchronize(),
           onSignedOut: _signedOut,
           onOpenSales: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -154,15 +160,17 @@ class _AuthGateState extends State<_AuthGate> {
               ),
             ),
           ),
-          onOpenSellerManagement: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => OwnerSellerManagementPage(
-                account: account,
-                service: widget.service,
-                onSignedOut: _signedOut,
+          onOpenSellerManagement: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => OwnerSellerManagementPage(
+                  account: account,
+                  service: widget.service,
+                  onSignedOut: _signedOut,
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       }
       return _SellerHomePage(
