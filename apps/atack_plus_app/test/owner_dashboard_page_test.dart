@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
@@ -6,6 +8,22 @@ import 'package:atack_plus/src/sync_engine.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListView, MaterialApp;
+
+Future<void> _scrollUntilVisible(WidgetTester tester, Finder finder) async {
+  final list = find.byType(ListView);
+  for (var attempt = 0; attempt < 12; attempt++) {
+    final listRect = tester.getRect(list);
+    final targetRect = tester.getRect(finder);
+    if (targetRect.top >= listRect.top &&
+        targetRect.bottom <= listRect.bottom) {
+      return;
+    }
+    final dragUp = targetRect.bottom > listRect.bottom;
+    await tester.drag(list, Offset(0, dragUp ? -300 : 300));
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(finder);
+}
 
 void main() {
   const account = AuthenticatedAccount(
@@ -61,31 +79,89 @@ void main() {
       'التقارير المحاسبية',
       'إدارة البائعين والأجهزة',
     ]) {
-      await tester.dragUntilVisible(
-        find.text(section),
-        find.byType(ListView),
-        const Offset(0, -300),
-      );
+      await _scrollUntilVisible(tester, find.text(section));
       expect(find.text(section), findsOneWidget);
     }
 
-    await tester.dragUntilVisible(
+    await _scrollUntilVisible(
+      tester,
       find.byKey(const Key('owner-section-sales')),
-      find.byType(ListView),
-      const Offset(0, 300),
     );
     await tester.tap(find.byKey(const Key('owner-section-sales')));
     await tester.pump();
     expect(salesOpened, isTrue);
     expect(sellerManagementOpened, isFalse);
-    await tester.dragUntilVisible(
+    await _scrollUntilVisible(
+      tester,
       find.byKey(const Key('owner-section-products')),
-      find.byType(ListView),
-      const Offset(0, -300),
     );
     await tester.tap(find.byKey(const Key('owner-section-products')));
     await tester.pump();
     expect(openedModule, OwnerBusinessModule.products);
+  });
+
+  testWidgets('reflows owner sections for phone, tablet, and desktop widths', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => null,
+          synchronize: (_) async => const SyncRunResult(
+            syncedOperations: 0,
+            conflictedOperations: 0,
+            pendingOperations: 0,
+            pulledEvents: 0,
+          ),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    var salesRect = tester.getRect(
+      find.byKey(const Key('owner-section-sales')),
+    );
+    var productsRect = tester.getRect(
+      find.byKey(const Key('owner-section-products')),
+    );
+    var inventoryRect = tester.getRect(
+      find.byKey(const Key('owner-section-inventory')),
+    );
+    expect(productsRect.top, greaterThan(salesRect.top));
+
+    tester.view.physicalSize = const Size(800, 1000);
+    await tester.pumpAndSettle();
+    salesRect = tester.getRect(find.byKey(const Key('owner-section-sales')));
+    productsRect = tester.getRect(
+      find.byKey(const Key('owner-section-products')),
+    );
+    inventoryRect = tester.getRect(
+      find.byKey(const Key('owner-section-inventory')),
+    );
+    expect(productsRect.top, salesRect.top);
+    expect(inventoryRect.top, greaterThan(salesRect.top));
+
+    tester.view.physicalSize = const Size(1280, 900);
+    await tester.pumpAndSettle();
+    salesRect = tester.getRect(find.byKey(const Key('owner-section-sales')));
+    productsRect = tester.getRect(
+      find.byKey(const Key('owner-section-products')),
+    );
+    inventoryRect = tester.getRect(
+      find.byKey(const Key('owner-section-inventory')),
+    );
+    expect(productsRect.top, salesRect.top);
+    expect(inventoryRect.top, salesRect.top);
+    expect(productsRect.left, isNot(salesRect.left));
   });
 
   testWidgets('opens the existing seller and device management section', (
@@ -117,10 +193,9 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(credentialLoaded, isTrue);
-    await tester.dragUntilVisible(
+    await _scrollUntilVisible(
+      tester,
       find.byKey(const Key('owner-section-sellers')),
-      find.byType(ListView),
-      const Offset(0, -300),
     );
     await tester.tap(find.byKey(const Key('owner-section-sellers')));
     await tester.pump();

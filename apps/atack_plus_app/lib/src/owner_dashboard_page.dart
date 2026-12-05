@@ -172,37 +172,63 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
             ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'مرحباً ${widget.account.fullName}',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'تسجيل جهاز المالك غير مطلوب لعرض لوحة التحكم. '
-              'بعض العمليات والمزامنة تتطلب اعتماد جهاز.',
-            ),
-            const SizedBox(height: 20),
-            _buildSyncCard(),
-            const SizedBox(height: 8),
-            ...sections.map(
-              (section) => Card(
-                child: ListTile(
-                  key: section.key,
-                  enabled: section.onTap != null,
-                  onTap: section.onTap,
-                  leading: Icon(section.icon),
-                  title: Text(section.title),
-                  subtitle: Text(section.subtitle),
-                  trailing: section.onTap == null
-                      ? const Icon(Icons.lock_clock_outlined)
-                      : const Icon(Icons.chevron_left),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1440),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  'مرحباً ${widget.account.fullName}',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-              ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تسجيل جهاز المالك غير مطلوب لعرض لوحة التحكم. '
+                  'بعض العمليات والمزامنة تتطلب اعتماد جهاز.',
+                ),
+                const SizedBox(height: 20),
+                _buildSyncCard(),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columnCount = constraints.maxWidth >= 1100
+                        ? 3
+                        : constraints.maxWidth >= 680
+                        ? 2
+                        : 1;
+                    const spacing = 12.0;
+                    final tileWidth =
+                        (constraints.maxWidth - spacing * (columnCount - 1)) /
+                        columnCount;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: 8,
+                      children: [
+                        for (final section in sections)
+                          SizedBox(
+                            width: tileWidth,
+                            child: Card(
+                              child: ListTile(
+                                key: section.key,
+                                enabled: section.onTap != null,
+                                onTap: section.onTap,
+                                leading: Icon(section.icon),
+                                title: Text(section.title),
+                                subtitle: Text(section.subtitle),
+                                trailing: section.onTap == null
+                                    ? const Icon(Icons.lock_clock_outlined)
+                                    : const Icon(Icons.chevron_left),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
