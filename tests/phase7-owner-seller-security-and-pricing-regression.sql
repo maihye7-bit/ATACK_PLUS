@@ -447,7 +447,7 @@ BEGIN
   v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-OWNER-APPROVED','paid_amount',80,'payment_method','CASH',
     'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
-      'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
+      'quantity',1,'unit_id','pcs','unit_price',100,'discount_amount',20)));
   v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
     '60300000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
@@ -493,7 +493,7 @@ BEGIN
    WHERE invoice_id='80300000-0000-4000-8000-000000000001'
      AND event_type='CREATE';
   IF NOT FOUND OR v_row.list_unit_price IS DISTINCT FROM 100::NUMERIC
-     OR v_row.actual_unit_price IS DISTINCT FROM 80::NUMERIC
+     OR v_row.actual_unit_price IS DISTINCT FROM 100::NUMERIC
      OR v_row.effective_unit_price IS DISTINCT FROM 80::NUMERIC
      OR v_row.line_discount_amount IS DISTINCT FROM 0::NUMERIC
      OR v_row.discount_percent IS DISTINCT FROM 20::NUMERIC
@@ -506,7 +506,7 @@ BEGIN
     WHERE a.entity_type='sale_price_audit_snapshots' AND a.action='CREATE'
       AND s.invoice_id='80300000-0000-4000-8000-000000000001'
       AND (a.new_values_json->>'list_unit_price')::NUMERIC=100
-      AND (a.new_values_json->>'actual_unit_price')::NUMERIC=80
+      AND (a.new_values_json->>'actual_unit_price')::NUMERIC=100
       AND (a.new_values_json->>'discount_percent')::NUMERIC=20
       AND a.new_values_json->>'seller_user_id'='99300000-0000-4000-8000-000000000001'
   ) THEN
