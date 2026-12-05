@@ -394,7 +394,7 @@ BEGIN
   v_payload:=jsonb_build_object('id','80400000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-AT-CAP','paid_amount',90,'payment_method','CASH',
     'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
-      'quantity',1,'unit_id','pcs','unit_price',90,'discount_amount',0)));
+      'quantity',1,'unit_id','pcs','unit_price',100,'discount_amount',10)));
   v_result:=public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
     '60400000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
@@ -413,7 +413,7 @@ BEGIN
   v_payload:=jsonb_build_object('id','80300000-0000-4000-8000-000000000001',
     'invoice_number','STAGE7-SELLER-OVER-CAP','paid_amount',80,'payment_method','CASH',
     'items',jsonb_build_array(jsonb_build_object('product_id','50000000-0000-4000-8000-000000000001',
-      'quantity',1,'unit_id','pcs','unit_price',80,'discount_amount',0)));
+      'quantity',1,'unit_id','pcs','unit_price',100,'discount_amount',20)));
   BEGIN
     PERFORM public.process_sale_invoice('10000000-0000-4000-8000-000000000001',
       '60300000-0000-4000-8000-000000000001',v_payload,v_device,v_device_token);
