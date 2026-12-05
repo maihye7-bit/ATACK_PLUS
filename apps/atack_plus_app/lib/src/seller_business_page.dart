@@ -401,6 +401,12 @@ class _SaleDialogState extends State<_SaleDialog> {
 
   List<_CatalogUnit> get _visibleUnits => _filterUnits(_productQuery);
 
+  String? get _visibleSelectedUnitKey {
+    final key = _selectedUnitKey;
+    if (key == null) return null;
+    return _visibleUnits.any((unit) => unit.key == key) ? key : null;
+  }
+
   List<_CatalogUnit> _filterUnits(String value) {
     final query = value.trim().toLowerCase();
     if (query.isEmpty) return _catalogUnits;
@@ -581,10 +587,7 @@ class _SaleDialogState extends State<_SaleDialog> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue:
-                    visibleUnits.any((unit) => unit.key == _selectedUnitKey)
-                        ? _selectedUnitKey
-                        : null,
+                initialValue: _visibleSelectedUnitKey,
                 decoration: const InputDecoration(labelText: 'الصنف والوحدة'),
                 items: visibleUnits
                     .map(
