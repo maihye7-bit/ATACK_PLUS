@@ -385,6 +385,7 @@ class _SaleDialog extends StatefulWidget {
 }
 
 class _SaleDialogState extends State<_SaleDialog> {
+  final _barcodeController = TextEditingController();
   final _quantityController = TextEditingController(text: '1');
   final _paidController = TextEditingController(text: '0');
   final _uuid = const Uuid();
@@ -417,6 +418,7 @@ class _SaleDialogState extends State<_SaleDialog> {
 
   @override
   void dispose() {
+    _barcodeController.dispose();
     _quantityController.dispose();
     _paidController.dispose();
     super.dispose();
@@ -428,6 +430,46 @@ class _SaleDialogState extends State<_SaleDialog> {
       setState(() => _error = 'اختر صنفاً ووحدة بيع.');
       return;
     }
+    _addUnitLine(unit);
+  }
+
+  void _addBarcodeLine() {
+    final barcode = _barcodeController.text.trim();
+    if (barcode.isEmpty) {
+      setState(() => _error = 'امسح باركود المنتج أو أدخله أولاً.');
+      return;
+    }
+    final matches = widget.products
+        .where(
+          (product) =>
+              product['barcode']?.toString().trim() == barcode &&
+              product['is_active'] != false &&
+              product['deleted_at'] == null,
+        )
+        .toList();
+    if (matches.length != 1) {
+      setState(
+        () => _error = matches.isEmpty
+            ? 'الباركود غير موجود في بيانات المتجر المحلية.'
+            : 'الباركود مكرر في البيانات المحلية؛ حدّث قائمة المنتجات.',
+      );
+      return;
+    }
+    final productId = matches.single['id'];
+    final primaryUnitId = matches.single['primary_unit_id'];
+    final unit = _catalogUnits.where(
+      (candidate) =>
+          candidate.productId == productId && candidate.unitId == primaryUnitId,
+    );
+    if (unit.length != 1) {
+      setState(() => _error = 'الوحدة أو السعر الأساسي غير متاح محلياً.');
+      return;
+    }
+    _addUnitLine(unit.single);
+    if (_error == null) _barcodeController.clear();
+  }
+
+  void _addUnitLine(_CatalogUnit unit) {
     try {
       final quantity = Fixed4.parse(_quantityController.text);
       if (quantity <= Fixed4.zero) {
@@ -435,6 +477,7 @@ class _SaleDialogState extends State<_SaleDialog> {
         return;
       }
       setState(() {
+        _selectedUnitKey = unit.key;
         _cart.add(
           _SaleLine(
             productId: unit.productId,
@@ -543,6 +586,24 @@ class _SaleDialogState extends State<_SaleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              TextField(
+                key: const Key('seller-sale-barcode'),
+                controller: _barcodeController,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'مسح باركود المنتج',
+                  hintText: 'يدعم قارئ الباركود كلوحة مفاتيح',
+                ),
+                onSubmitted: (_) => _addBarcodeLine(),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: _addBarcodeLine,
+                  icon: const Icon(Icons.barcode_reader),
+                  label: const Text('إضافة بالباركود'),
+                ),
+              ),
               DropdownButtonFormField<String>(
                 initialValue: _selectedUnitKey,
                 decoration: const InputDecoration(labelText: 'الصنف والوحدة'),

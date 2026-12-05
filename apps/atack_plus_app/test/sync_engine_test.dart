@@ -630,6 +630,52 @@ void main() {
     expect(row['last_error_code'], '40001');
   });
 
+  test('retries a product unit update with the same operation ID after a lost response', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174033';
+    const unitId = '123e4567-e89b-42d3-a456-426614174034';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.productUnitUpsert,
+      entityId: unitId,
+      payload: <String, Object?>{
+        'id': unitId,
+        'product_id': '123e4567-e89b-42d3-a456-426614174035',
+        'unit_id': 'box',
+        'expected_exists': false,
+        'expected_conversion_factor': null,
+        'expected_sale_price': null,
+        'expected_purchase_price': null,
+        'conversion_factor': '12.000000',
+        'sale_price': '99.0000',
+        'purchase_price': null,
+      },
+    );
+    final operationIds = <String>[];
+    var first = true;
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_product_unit_upsert') {
+        operationIds.add(parameters['p_operation_id']! as String);
+        if (first) {
+          first = false;
+          throw const SocketException('Response lost after request');
+        }
+        return {'success': true, 'replayed': false};
+      }
+      return _emptySyncPage(function, parameters);
+    });
+    final engine = _engine(database, credential, client, gateway);
+
+    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    final result = await engine.synchronize();
+
+    expect(operationIds, [operationId, operationId]);
+    expect(result.syncedOperations, 1);
+    expect(result.pendingOperations, 0);
+    expect(await store.countOperations(storeId, 'SYNCED'), 1);
+  });
+
   test(
     'routes product metadata updates only through generic Push UPDATE',
     () async {

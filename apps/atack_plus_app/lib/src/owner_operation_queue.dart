@@ -167,6 +167,73 @@ class OwnerOperationQueue {
     return operationId;
   }
 
+  Future<String> upsertProductUnit({
+    required Map<String, Object?> product,
+    required String unitId,
+    required String conversionFactor,
+    String? salePrice,
+    String? purchasePrice,
+    Map<String, Object?>? existing,
+  }) async {
+    final productId = product['id'];
+    if (productId is! String ||
+        productId.isEmpty ||
+        product['store_id'] != storeId) {
+      throw ArgumentError('Product must belong to the current store');
+    }
+    final unit = unitId.trim();
+    if (!const {'pcs', 'g', 'kg', 'liter', 'box', 'carton'}.contains(unit) ||
+        unit == product['primary_unit_id']) {
+      throw ArgumentError.value(unitId, 'unitId');
+    }
+    final factor = FixedDecimal.parse(
+      conversionFactor,
+      scale: 6,
+      precision: 18,
+    );
+    if (factor.scaledValue <= 0) {
+      throw ArgumentError.value(
+        conversionFactor,
+        'conversionFactor',
+        'Must be greater than zero',
+      );
+    }
+    final parsedSalePrice = _optionalNonNegative(salePrice, 'salePrice');
+    final parsedPurchasePrice = _optionalNonNegative(
+      purchasePrice,
+      'purchasePrice',
+    );
+    if (existing != null &&
+        (existing['product_id'] != productId ||
+            existing['unit_id'] != unit ||
+            existing['id'] is! String)) {
+      throw ArgumentError('Existing unit must belong to this product');
+    }
+
+    final unitIdValue = existing?['id'] as String? ?? _uuid.v4();
+    final operationId = _uuid.v4();
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.productUnitUpsert,
+      entityId: unitIdValue,
+      payload: <String, Object?>{
+        'id': unitIdValue,
+        'product_id': productId,
+        'unit_id': unit,
+        'expected_exists': existing != null,
+        'expected_conversion_factor': existing?['conversion_factor'],
+        'expected_sale_price': existing?['sale_price'],
+        'expected_purchase_price': existing?['purchase_price'],
+        'conversion_factor': factor.toString(),
+        'sale_price': parsedSalePrice?.toString(),
+        'purchase_price': parsedPurchasePrice?.toString(),
+      },
+    );
+    return operationId;
+  }
+
   Future<String> recordExpense({
     required String category,
     required String amount,
@@ -774,5 +841,10 @@ class OwnerOperationQueue {
       throw ArgumentError.value(value, name, 'Must not be negative');
     }
     return parsed;
+  }
+
+  FixedDecimal? _optionalNonNegative(String? value, String name) {
+    if (value == null || value.trim().isEmpty) return null;
+    return _nonNegative(value, name);
   }
 }

@@ -4,6 +4,7 @@ import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
 import 'package:atack_plus/src/sync_operation_type.dart';
+import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -35,7 +36,8 @@ void main() {
           'id': 'product-a',
           'store_id': 'store-a',
           'name': 'Dish soap',
-          'primary_unit_id': 'piece',
+          'barcode': '5901234567890',
+          'primary_unit_id': 'pcs',
           'default_sale_price': '12.50',
           'is_active': true,
         },
@@ -215,4 +217,55 @@ void main() {
       expect(restoredState.$3, hasLength(1));
     },
   );
+
+  testWidgets('seller can add an offline sale line by scanned barcode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SellerBusinessPage(
+          storeId: 'store-a',
+          userId: 'seller-a',
+          database: database,
+        ),
+      ),
+    );
+    await waitForSellerPageData(tester);
+    await pumpUntilFound(tester, find.text('إنشاء فاتورة بيع دون اتصال'));
+    await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
+    await finishRouteAnimation(tester);
+
+    final barcodeField = find.byKey(const Key('seller-sale-barcode'));
+    await tester.enterText(barcodeField, 'unknown-code');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(
+      find.text('الباركود غير موجود في بيانات المتجر المحلية.'),
+      findsOneWidget,
+    );
+    expect(
+      await tester.runAsync(() => store.pendingOperations('store-a')),
+      isEmpty,
+    );
+
+    await tester.enterText(barcodeField, '5901234567890');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    expect(find.text('Dish soap'), findsOneWidget);
+    expect(find.textContaining('1.0000 × 12.50'), findsOneWidget);
+    await tester.tap(find.text('حفظ محلياً'));
+    await finishRouteAnimation(tester);
+
+    final pending = await tester.runAsync(
+      () => store.pendingOperations('store-a'),
+    );
+    expect(pending, hasLength(1));
+    final operation = pending!.single;
+    expect(operation.operationType, SyncOperationType.saleInvoice);
+    final item = (operation.payload['items']! as List).single;
+    expect((item as Map<String, dynamic>)['product_id'], 'product-a');
+    expect(item['unit_id'], 'pcs');
+    expect(item['unit_price'], '12.50');
+  });
 }
