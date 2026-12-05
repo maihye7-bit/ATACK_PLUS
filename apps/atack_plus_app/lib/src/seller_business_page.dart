@@ -583,8 +583,8 @@ class _SaleDialogState extends State<_SaleDialog> {
               DropdownButtonFormField<String>(
                 initialValue:
                     visibleUnits.any((unit) => unit.key == _selectedUnitKey)
-                    ? _selectedUnitKey
-                    : null,
+                        ? _selectedUnitKey
+                        : null,
                 decoration: const InputDecoration(labelText: 'الصنف والوحدة'),
                 items: visibleUnits
                     .map(
