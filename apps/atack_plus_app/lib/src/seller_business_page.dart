@@ -399,8 +399,10 @@ class _SaleDialogState extends State<_SaleDialog> {
   List<_CatalogUnit> get _catalogUnits =>
       _buildCatalogUnits(widget.products, widget.units);
 
-  List<_CatalogUnit> get _visibleUnits {
-    final query = _productQuery.trim().toLowerCase();
+  List<_CatalogUnit> get _visibleUnits => _filterUnits(_productQuery);
+
+  List<_CatalogUnit> _filterUnits(String value) {
+    final query = value.trim().toLowerCase();
     if (query.isEmpty) return _catalogUnits;
     return _catalogUnits.where((unit) {
       return unit.productName.toLowerCase().contains(query) ||
@@ -566,10 +568,11 @@ class _SaleDialogState extends State<_SaleDialog> {
                   prefixIcon: Icon(Icons.search),
                 ),
                 onChanged: (value) {
+                  final matches = _filterUnits(value);
                   setState(() {
                     _productQuery = value;
-                    _selectedUnitKey = visibleUnits.length == 1
-                        ? visibleUnits.single.key
+                    _selectedUnitKey = matches.length == 1
+                        ? matches.single.key
                         : null;
                   });
                 },
