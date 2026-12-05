@@ -385,17 +385,29 @@ class _SaleDialog extends StatefulWidget {
 }
 
 class _SaleDialogState extends State<_SaleDialog> {
+  final _productSearchController = TextEditingController();
   final _quantityController = TextEditingController(text: '1');
   final _paidController = TextEditingController(text: '0');
   final _uuid = const Uuid();
 
   String? _selectedUnitKey;
   String? _selectedCustomerId;
+  String _productQuery = '';
   final List<_SaleLine> _cart = [];
   String? _error;
 
   List<_CatalogUnit> get _catalogUnits =>
       _buildCatalogUnits(widget.products, widget.units);
+
+  List<_CatalogUnit> get _visibleUnits {
+    final query = _productQuery.trim().toLowerCase();
+    if (query.isEmpty) return _catalogUnits;
+    return _catalogUnits.where((unit) {
+      return unit.productName.toLowerCase().contains(query) ||
+          unit.unitId.toLowerCase().contains(query) ||
+          unit.barcode.toLowerCase().contains(query);
+    }).toList(growable: false);
+  }
 
   _CatalogUnit? get _selectedUnit {
     final key = _selectedUnitKey;
@@ -417,6 +429,7 @@ class _SaleDialogState extends State<_SaleDialog> {
 
   @override
   void dispose() {
+    _productSearchController.dispose();
     _quantityController.dispose();
     _paidController.dispose();
     super.dispose();
@@ -530,10 +543,12 @@ class _SaleDialogState extends State<_SaleDialog> {
   @override
   Widget build(BuildContext context) {
     final units = _catalogUnits;
-    if (_selectedUnitKey == null && units.isNotEmpty) {
+    final visibleUnits = _visibleUnits;
+    if (_selectedUnitKey == null && units.isNotEmpty && _productQuery.isEmpty) {
       _selectedUnitKey = units.first.key;
       _paidController.text = _total.toString();
     }
+    final selectedUnit = _selectedUnit;
     return AlertDialog(
       title: const Text('فاتورة بيع جديدة'),
       content: SizedBox(
@@ -543,10 +558,29 @@ class _SaleDialogState extends State<_SaleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              TextField(
+                key: const Key('seller-product-search'),
+                controller: _productSearchController,
+                decoration: const InputDecoration(
+                  labelText: 'ابحث عن المنتج أو امسح الباركود',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) {
+                  setState(() {
+                    _productQuery = value;
+                    _selectedUnitKey = visibleUnits.length == 1
+                        ? visibleUnits.single.key
+                        : null;
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: _selectedUnitKey,
+                initialValue: visibleUnits.any((unit) => unit.key == _selectedUnitKey)
+                    ? _selectedUnitKey
+                    : null,
                 decoration: const InputDecoration(labelText: 'الصنف والوحدة'),
-                items: units
+                items: visibleUnits
                     .map(
                       (unit) => DropdownMenuItem(
                         value: unit.key,
@@ -559,6 +593,11 @@ class _SaleDialogState extends State<_SaleDialog> {
                 onChanged: (value) => setState(() {
                   _selectedUnitKey = value;
                 }),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'سعر البيع المعتمد: ${selectedUnit?.price ?? '—'} دج',
+                key: const Key('seller-approved-sale-price'),
               ),
               const SizedBox(height: 8),
               Row(
@@ -1102,6 +1141,7 @@ class _CatalogUnit {
     required this.unitId,
     required this.conversionFactor,
     required this.price,
+    required this.barcode,
   });
 
   final String productId;
@@ -1109,6 +1149,7 @@ class _CatalogUnit {
   final String unitId;
   final String conversionFactor;
   final String price;
+  final String barcode;
 
   String get key => '$productId::$unitId';
 }
@@ -1203,6 +1244,7 @@ List<_CatalogUnit> _buildCatalogUnits(
           unitId: unitId,
           conversionFactor: factor,
           price: price,
+          barcode: (product['barcode'] ?? '').toString(),
         ),
       );
     }
