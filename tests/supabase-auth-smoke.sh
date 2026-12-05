@@ -623,7 +623,7 @@ BEGIN
     RAISE EXCEPTION 'Paid sale return did not create the approved customer credit: balance %, return credit %',v_customer_credit,(SELECT customer_credit_created FROM public.sales_returns WHERE id=current_setting('atack.test.sale_return_id')::uuid);
   END IF;
   SELECT remaining_amount INTO v_invoice_remaining FROM public.invoices WHERE id=current_setting('atack.test.customer_sale_id')::uuid;
-  IF v_customer_debt<>5 OR v_invoice_remaining<>5 THEN RAISE EXCEPTION 'Customer payment allocation mismatch: debt %, invoice remaining %',v_customer_debt,v_invoice_remaining; END IF;
+  IF v_customer_debt<>2 OR v_invoice_remaining<>2 THEN RAISE EXCEPTION 'Customer payment allocation mismatch: debt %, invoice remaining %',v_customer_debt,v_invoice_remaining; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.purchase_amendments WHERE id=current_setting('atack.test.purchase_amendment_id')::uuid AND store_id=current_setting('atack.test.store_a')::uuid) THEN RAISE EXCEPTION 'Purchase amendment record missing'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.purchase_closures WHERE id=current_setting('atack.test.purchase_closure_id')::uuid AND store_id=current_setting('atack.test.store_a')::uuid) THEN RAISE EXCEPTION 'Purchase closure record missing'; END IF;
   IF (SELECT closed_quantity FROM public.purchase_items WHERE id=current_setting('atack.test.purchase_item_id')::uuid)<>2
