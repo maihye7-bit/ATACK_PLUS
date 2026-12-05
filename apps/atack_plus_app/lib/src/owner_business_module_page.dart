@@ -457,12 +457,30 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       labelText: 'الوحدة الأساسية',
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'pcs', child: Text('قطعة (pcs)')),
-                      DropdownMenuItem(value: 'g', child: Text('غرام (g)')),
-                      DropdownMenuItem(value: 'kg', child: Text('كيلوغرام (kg)')),
-                      DropdownMenuItem(value: 'liter', child: Text('لتر (liter)')),
-                      DropdownMenuItem(value: 'box', child: Text('علبة (box)')),
-                      DropdownMenuItem(value: 'carton', child: Text('كرتون (carton)')),
+                      DropdownMenuItem(
+                        value: 'pcs',
+                        child: Text('قطعة (pcs)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'g',
+                        child: Text('غرام (g)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'kg',
+                        child: Text('كيلوغرام (kg)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'liter',
+                        child: Text('لتر (liter)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'box',
+                        child: Text('علبة (box)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'carton',
+                        child: Text('كرتون (carton)'),
+                      ),
                     ],
                     onChanged: (value) =>
                         setDialogState(() => primaryUnitId = value),
