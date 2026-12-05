@@ -546,7 +546,9 @@ class _SaleDialogState extends State<_SaleDialog> {
   Widget build(BuildContext context) {
     final units = _catalogUnits;
     final visibleUnits = _visibleUnits;
-    if (_selectedUnitKey == null && units.isNotEmpty && _productQuery.isEmpty) {
+    if (_selectedUnitKey == null &&
+        units.isNotEmpty &&
+        _productQuery.isEmpty) {
       _selectedUnitKey = units.first.key;
       _paidController.text = _total.toString();
     }
@@ -579,7 +581,8 @@ class _SaleDialogState extends State<_SaleDialog> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: visibleUnits.any((unit) => unit.key == _selectedUnitKey)
+                initialValue:
+                    visibleUnits.any((unit) => unit.key == _selectedUnitKey)
                     ? _selectedUnitKey
                     : null,
                 decoration: const InputDecoration(labelText: 'الصنف والوحدة'),
