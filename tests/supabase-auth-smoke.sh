@@ -736,11 +736,19 @@ SQL
 
 PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
   --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-APPROVED-${GITHUB_RUN_ID:-local}" \
-  '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:4,discount_amount:0}]}')"
+  '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:4,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:5,discount_amount:1}]}')"
 PRICE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${PRICE_OPERATION_ID}" \
   --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" \
   --argjson payload "${PRICE_PAYLOAD}" \
   '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
+TAMPERED_PRICE_PAYLOAD="$(jq -nc --arg id "${PRICE_INVOICE_ID}" --arg item "${PRICE_ITEM_ID}" \
+  --arg product "${PRODUCT_A}" --arg customer "${CUSTOMER_A}" --arg number "AUTH-PRICE-TAMPER-${GITHUB_RUN_ID:-local}" \
+  '{id:$id,invoice_number:$number,customer_id:$customer,paid_amount:6,payment_method:"CASH",items:[{id:$item,product_id:$product,quantity:1,unit_id:"pcs",unit_price:6,discount_amount:0}]}')"
+TAMPERED_PRICE_ARGS="$(jq -nc --arg store "${STORE_A}" --arg op "${PRICE_OPERATION_ID}" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" \
+  --argjson payload "${TAMPERED_PRICE_PAYLOAD}" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
+expect_rpc_denied "seller changing the owner-approved unit list price" "${SELLER_TOKEN}" "process_sale_invoice" "${TAMPERED_PRICE_ARGS}"
 expect_rpc_denied "seller sale discount above owner ceiling" "${SELLER_TOKEN}" "process_sale_invoice" "${PRICE_ARGS}"
 expect_rpc_denied "seller self-approving exceptional discount" "${SELLER_TOKEN}" "approve_sale_discount" \
   "$(jq -nc --arg invoice "${PRICE_INVOICE_ID}" --arg seller "${SELLER_USER}" --arg product "${PRODUCT_A}" \
