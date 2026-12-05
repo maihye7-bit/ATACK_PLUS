@@ -495,7 +495,7 @@ BEGIN
   IF NOT FOUND OR v_row.list_unit_price IS DISTINCT FROM 100::NUMERIC
      OR v_row.actual_unit_price IS DISTINCT FROM 100::NUMERIC
      OR v_row.effective_unit_price IS DISTINCT FROM 80::NUMERIC
-     OR v_row.line_discount_amount IS DISTINCT FROM 0::NUMERIC
+     OR v_row.line_discount_amount IS DISTINCT FROM 20::NUMERIC
      OR v_row.discount_percent IS DISTINCT FROM 20::NUMERIC
      OR v_row.seller_user_id IS DISTINCT FROM '99300000-0000-4000-8000-000000000001'::UUID THEN
     RAISE EXCEPTION 'Owner price audit snapshot does not preserve list/actual/discount/seller details';
