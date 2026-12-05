@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          FUNCTION_ENV="$(mktemp)"
+          FUNCTION_ENV="/tmp/atack-seller-function.env"
           chmod 600 "$FUNCTION_ENV"
           {
             printf 'SUPABASE_URL=%s\n' "$API_URL"
@@ -71,7 +71,6 @@ jobs:
             cat /tmp/create-seller-account-edge.log >&2
             exit 1
           fi
-          rm -f "$FUNCTION_ENV"
 
       - name: Run real Auth and PostgREST integration smoke test
         run: bash tests/supabase-auth-smoke.sh
@@ -83,6 +82,12 @@ jobs:
 
       - name: Run D3.2 real Auth and PostgREST synchronization regression
         run: bash tests/supabase-d32-sync-auth-smoke.sh
+
+
+      - name: Remove temporary seller Edge Function secrets
+        if: always()
+        shell: bash
+        run: rm -f /tmp/atack-seller-function.env
 
       - name: Show seller provisioning Edge Function diagnostics
         if: always()
