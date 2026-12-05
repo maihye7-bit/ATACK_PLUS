@@ -83,3 +83,14 @@ jobs:
 
       - name: Run D3.2 real Auth and PostgREST synchronization regression
         run: bash tests/supabase-d32-sync-auth-smoke.sh
+
+      - name: Show seller provisioning Edge Function diagnostics
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f /tmp/create-seller-account-edge.log ]]; then
+            echo '--- create-seller-account Edge Function log (last 250 lines) ---'
+            tail -n 250 /tmp/create-seller-account-edge.log
+          else
+            echo 'Edge Function log file was not created.'
+          fi
