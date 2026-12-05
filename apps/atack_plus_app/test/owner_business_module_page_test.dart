@@ -177,7 +177,10 @@ void main() {
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Coffee');
-    await tester.enterText(fields.at(3), 'pcs');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قطعة (pcs)').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
@@ -186,6 +189,7 @@ void main() {
     ))!.single;
     expect(operation.operationType.storageValue, 'PRODUCT_CREATE');
     expect(operation.payload['name'], 'Coffee');
+    expect(operation.payload['primary_unit_id'], 'pcs');
     expect(operation.payload, isNot(contains('default_sale_price')));
     final localProduct = (await tester.runAsync(
       () => store.records(storeId: _storeId, tableName: 'products'),

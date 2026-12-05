@@ -427,7 +427,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final name = TextEditingController();
     final barcode = TextEditingController();
     final description = TextEditingController();
-    final primaryUnitId = TextEditingController();
+    String? primaryUnitId = 'pcs';
     var saving = false;
     try {
       await showDialog<void>(
@@ -451,11 +451,21 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     controller: description,
                     decoration: const InputDecoration(labelText: 'الوصف'),
                   ),
-                  TextField(
-                    controller: primaryUnitId,
+                  DropdownButtonFormField<String>(
+                    initialValue: primaryUnitId,
                     decoration: const InputDecoration(
-                      labelText: 'رمز الوحدة الأساسية المعتمدة',
+                      labelText: 'الوحدة الأساسية',
                     ),
+                    items: const [
+                      DropdownMenuItem(value: 'pcs', child: Text('قطعة (pcs)')),
+                      DropdownMenuItem(value: 'g', child: Text('غرام (g)')),
+                      DropdownMenuItem(value: 'kg', child: Text('كيلوغرام (kg)')),
+                      DropdownMenuItem(value: 'liter', child: Text('لتر (liter)')),
+                      DropdownMenuItem(value: 'box', child: Text('علبة (box)')),
+                      DropdownMenuItem(value: 'carton', child: Text('كرتون (carton)')),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => primaryUnitId = value),
                   ),
                   const Text(
                     'السعر غير قابل للتعيين حالياً؛ سيبقى 0، وسيمنع الخادم البيع حتى إضافة مسار سعر معتمد.',
@@ -476,7 +486,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         try {
                           await _operationQueue().createProduct(
                             name: name.text,
-                            primaryUnitId: primaryUnitId.text,
+                            primaryUnitId: primaryUnitId ?? '',
                             barcode: barcode.text,
                             description: description.text,
                           );
@@ -507,7 +517,6 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       name.dispose();
       barcode.dispose();
       description.dispose();
-      primaryUnitId.dispose();
     }
   }
 
