@@ -552,9 +552,7 @@ class _SaleDialogState extends State<_SaleDialog> {
   Widget build(BuildContext context) {
     final units = _catalogUnits;
     final visibleUnits = _visibleUnits;
-    if (_selectedUnitKey == null &&
-        units.isNotEmpty &&
-        _productQuery.isEmpty) {
+    if (_selectedUnitKey == null && units.isNotEmpty && _productQuery.isEmpty) {
       _selectedUnitKey = units.first.key;
       _paidController.text = _total.toString();
     }
