@@ -29,6 +29,13 @@ class PendingOperation {
   final String? lastErrorCode;
 }
 
+class OwnerModuleSnapshot {
+  const OwnerModuleSnapshot({required this.records, required this.operations});
+
+  final Map<String, List<Map<String, dynamic>>> records;
+  final List<PendingOperation> operations;
+}
+
 class OfflineStore {
   OfflineStore(this._database);
 
@@ -317,6 +324,68 @@ class OfflineStore {
       orderBy: 'created_at, operation_id',
     );
     return _decodeOperations(rows);
+  }
+
+  Future<OwnerModuleSnapshot> ownerModuleSnapshot({
+    required String storeId,
+    required List<String> tableNames,
+  }) async {
+    if (tableNames.isEmpty || tableNames.toSet().length != tableNames.length) {
+      throw ArgumentError.value(
+        tableNames,
+        'tableNames',
+        'Must contain unique table names',
+      );
+    }
+
+    final placeholders = List.filled(tableNames.length, '?').join(', ');
+    final database = await _database.open();
+    final rows = await database.rawQuery(
+      '''
+      SELECT 'record' AS row_kind, table_name, record_json,
+             NULL AS operation_id, NULL AS store_id, NULL AS user_id,
+             NULL AS operation_type,
+             NULL AS entity_id, NULL AS payload_json, NULL AS attempt_count,
+             NULL AS status, NULL AS last_error_code, record_uuid AS sort_key
+        FROM sync_records
+       WHERE store_id = ? AND table_name IN ($placeholders)
+      UNION ALL
+      SELECT 'operation', NULL, NULL, operation_id, store_id, user_id,
+             operation_type, entity_id, payload_json, attempt_count, status,
+             last_error_code, created_at || operation_id
+        FROM sync_outbox
+       WHERE store_id = ? AND status IN (?, ?, ?)
+       ORDER BY row_kind, sort_key
+      ''',
+      <Object?>[
+        storeId,
+        ...tableNames,
+        storeId,
+        'PENDING',
+        'CONFLICT',
+        'FAILED',
+      ],
+    );
+    final records = <String, List<Map<String, dynamic>>>{
+      for (final tableName in tableNames) tableName: <Map<String, dynamic>>[],
+    };
+    final operationRows = <Map<String, Object?>>[];
+    for (final row in rows) {
+      if (row['row_kind'] == 'operation') {
+        operationRows.add(row);
+        continue;
+      }
+      final tableName = row['table_name']! as String;
+      final decoded = jsonDecode(row['record_json']! as String);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Stored sync record is invalid');
+      }
+      records[tableName]!.add(decoded);
+    }
+    return OwnerModuleSnapshot(
+      records: records,
+      operations: _decodeOperations(operationRows),
+    );
   }
 
   List<PendingOperation> _decodeOperations(List<Map<String, Object?>> rows) {

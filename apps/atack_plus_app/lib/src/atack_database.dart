@@ -52,10 +52,14 @@ class AtackDatabase {
   /// open operation; subsequent calls reuse the same connection.
   Future<Database> open() async {
     final existing = _database;
-    if (existing != null) return existing;
+    if (existing != null) {
+      return existing;
+    }
 
     final pending = _opening;
-    if (pending != null) return pending;
+    if (pending != null) {
+      return pending;
+    }
 
     final opening = _openInternal();
     _opening = opening;
@@ -275,7 +279,7 @@ class AtackDatabase {
   Future<T> transaction<T>(
     Future<T> Function(Transaction transaction) action,
   ) async {
-    final database = await open();
+    final database = _database ?? await open();
     return database.transaction<T>(action);
   }
 

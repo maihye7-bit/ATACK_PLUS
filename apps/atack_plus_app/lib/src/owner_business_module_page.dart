@@ -20,6 +20,7 @@ class OwnerBusinessModulePage extends StatefulWidget {
     required this.storeId,
     required this.ownerUserId,
     required this.database,
+    this.initialSnapshot,
     super.key,
   });
 
@@ -27,6 +28,7 @@ class OwnerBusinessModulePage extends StatefulWidget {
   final String storeId;
   final String ownerUserId;
   final AtackDatabase database;
+  final OwnerModuleSnapshot? initialSnapshot;
 
   @override
   State<OwnerBusinessModulePage> createState() =>
@@ -34,8 +36,7 @@ class OwnerBusinessModulePage extends StatefulWidget {
 }
 
 class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
-  late Future<Map<String, List<Map<String, dynamic>>>> _records;
-  late Future<List<PendingOperation>> _operations;
+  late Future<OwnerModuleSnapshot> _snapshot;
 
   Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
     final controller = TextEditingController(
@@ -111,79 +112,74 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   @override
   void initState() {
     super.initState();
-    _records = _loadRecords();
-    _operations = _loadOperations();
+    final initialSnapshot = widget.initialSnapshot;
+    _snapshot = initialSnapshot == null
+        ? _loadSnapshot()
+        : Future.value(initialSnapshot);
   }
 
-  Future<List<PendingOperation>> _loadOperations() =>
-      OfflineStore(widget.database)
-          .operationsRequiringAttention(widget.storeId);
+  List<String> get _tableNames => switch (widget.module) {
+    OwnerBusinessModule.products => const [
+      'products',
+      'categories',
+      'brands',
+      'stock',
+    ],
+    OwnerBusinessModule.inventory => const [
+      'products',
+      'locations',
+      'stock',
+      'stock_movements',
+      'stock_adjustments',
+      'stock_alerts',
+      'inventory_batches',
+      'stock_transfers',
+      'stock_transfer_items',
+      'stock_count_sessions',
+      'stock_count_items',
+    ],
+    OwnerBusinessModule.customers => const [
+      'customers',
+      'invoices',
+      'customer_ledgers',
+      'customer_payments',
+      'payment_allocations',
+      'sales_returns',
+    ],
+    OwnerBusinessModule.purchases => const [
+      'products',
+      'locations',
+      'suppliers',
+      'purchases',
+      'purchase_items',
+      'purchase_returns',
+      'supplier_ledger',
+      'supplier_payments',
+      'purchase_receipts',
+      'purchase_closures',
+      'purchase_amendments',
+    ],
+    OwnerBusinessModule.finance => const [
+      'expenses',
+      'revenues',
+      'journal_entries',
+      'general_ledger',
+      'chart_of_accounts',
+    ],
+    OwnerBusinessModule.reports => const [
+      'invoices',
+      'sales_returns',
+      'purchases',
+      'expenses',
+      'revenues',
+      'journal_entries',
+    ],
+  };
 
-  Future<Map<String, List<Map<String, dynamic>>>> _loadRecords() async {
-    final store = OfflineStore(widget.database);
-    final tables = switch (widget.module) {
-      OwnerBusinessModule.products => const [
-        'products',
-        'categories',
-        'brands',
-        'stock',
-      ],
-      OwnerBusinessModule.inventory => const [
-        'products',
-        'locations',
-        'stock',
-        'stock_movements',
-        'stock_adjustments',
-        'stock_alerts',
-        'inventory_batches',
-        'stock_transfers',
-        'stock_transfer_items',
-        'stock_count_sessions',
-        'stock_count_items',
-      ],
-      OwnerBusinessModule.customers => const [
-        'customers',
-        'invoices',
-        'customer_ledgers',
-        'customer_payments',
-        'payment_allocations',
-        'sales_returns',
-      ],
-      OwnerBusinessModule.purchases => const [
-        'products',
-        'locations',
-        'suppliers',
-        'purchases',
-        'purchase_items',
-        'purchase_returns',
-        'supplier_ledger',
-        'supplier_payments',
-        'purchase_receipts',
-        'purchase_closures',
-        'purchase_amendments',
-      ],
-      OwnerBusinessModule.finance => const [
-        'expenses',
-        'revenues',
-        'journal_entries',
-        'general_ledger',
-        'chart_of_accounts',
-      ],
-      OwnerBusinessModule.reports => const [
-        'invoices',
-        'sales_returns',
-        'purchases',
-        'expenses',
-        'revenues',
-        'journal_entries',
-      ],
-    };
-    final rows = await Future.wait(
-      tables.map(
-        (table) => store.records(storeId: widget.storeId, tableName: table),
-      ),
-    );
-    return Map<String, List<Map<String, dynamic>>>.fromIterables(tables, rows);
+  Future<OwnerModuleSnapshot> _loadSnapshot() async {
+    final snapshot = await OfflineStore(widget.database)
+        .ownerModuleSnapshot(storeId: widget.storeId, tableNames: _tableNames);
+    return snapshot;
   }
 
   String get _title => switch (widget.module) {
@@ -197,12 +193,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
+    final page = Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(title: Text(_title)),
-        body: FutureBuilder<Map<String, List<Map<String, dynamic>>>>(
-          future: _records,
+        body: FutureBuilder<OwnerModuleSnapshot>(
+          future: _snapshot,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return Center(
@@ -213,7 +209,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     const SizedBox(height: 8),
                     OutlinedButton(
                       onPressed: () => setState(() {
-                        _records = _loadRecords();
+                        _snapshot = _loadSnapshot();
                       }),
                       child: const Text('إعادة المحاولة'),
                     ),
@@ -224,7 +220,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            final records = snapshot.data!;
+            final loaded = snapshot.data!;
+            final records = loaded.records;
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -247,16 +244,17 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 const SizedBox(height: 16),
                 ..._buildActions(records),
                 const SizedBox(height: 16),
-                ..._buildOutbox(),
+                ..._buildOutbox(loaded.operations),
               ],
             );
           },
         ),
       ),
     );
+    return page;
   }
 
-  List<Widget> _buildOutbox() {
+  List<Widget> _buildOutbox(List<PendingOperation> operations) {
     final supportedTypes = switch (widget.module) {
       OwnerBusinessModule.products => {
         SyncOperationType.productCreate,
@@ -294,51 +292,38 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       OwnerBusinessModule.reports => <SyncOperationType>{},
     };
     if (supportedTypes.isEmpty) return const [];
+    final visibleOperations = operations
+        .where((operation) => supportedTypes.contains(operation.operationType))
+        .toList();
+    if (visibleOperations.isEmpty) return const [];
     return [
-      FutureBuilder<List<PendingOperation>>(
-        future: _operations,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Text('تعذر قراءة حالة العمليات المحلية.');
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final operations = snapshot.data!
-              .where(
-                (operation) => supportedTypes.contains(operation.operationType),
-              )
-              .toList();
-          if (operations.isEmpty) return const SizedBox.shrink();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('عمليات بانتظار المزامنة أو تحتاج إلى مراجعة'),
-              ...operations.map(
-                (operation) => Card(
-                  child: ListTile(
-                    leading: Icon(switch (operation.status) {
-                      'CONFLICT' || 'FAILED' => Icons.warning_amber_outlined,
-                      _ => Icons.cloud_upload_outlined,
-                    }),
-                    title: Text(operation.operationType.storageValue),
-                    subtitle: Text(switch (operation.status) {
-                      'CONFLICT' =>
-                        'تعارض مُكتشف (${operation.lastErrorCode ?? 'غير محدد'})؛ '
-                            'لم يُقبل ولم يُحل',
-                      'FAILED' =>
-                        'رفض نهائي (${operation.lastErrorCode ?? 'غير محدد'})؛ '
-                            'صحح البيانات وأنشئ عملية جديدة',
-                      _ =>
-                        'محفوظ محلياً؛ بانتظار قرار الخادم · '
-                            'محاولات ${operation.attemptCount}',
-                    }),
-                  ),
-                ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('عمليات بانتظار المزامنة أو تحتاج إلى مراجعة'),
+          ...visibleOperations.map(
+            (operation) => Card(
+              child: ListTile(
+                leading: Icon(switch (operation.status) {
+                  'CONFLICT' || 'FAILED' => Icons.warning_amber_outlined,
+                  _ => Icons.cloud_upload_outlined,
+                }),
+                title: Text(operation.operationType.storageValue),
+                subtitle: Text(switch (operation.status) {
+                  'CONFLICT' =>
+                    'تعارض مُكتشف (${operation.lastErrorCode ?? 'غير محدد'})؛ '
+                        'لم يُقبل ولم يُحل',
+                  'FAILED' =>
+                    'رفض نهائي (${operation.lastErrorCode ?? 'غير محدد'})؛ '
+                        'صحح البيانات وأنشئ عملية جديدة',
+                  _ =>
+                    'محفوظ محلياً؛ بانتظار قرار الخادم · '
+                        'محاولات ${operation.attemptCount}',
+                }),
               ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
       ),
     ];
   }
@@ -1982,8 +1967,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   void _reload() {
     if (mounted) {
       setState(() {
-        _records = _loadRecords();
-        _operations = _loadOperations();
+        _snapshot = _loadSnapshot();
       });
     }
   }

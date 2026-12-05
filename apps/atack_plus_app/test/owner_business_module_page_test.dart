@@ -49,58 +49,116 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   }
 
-  testWidgets('products module reads product and stock data from SQLite', (
-    tester,
-  ) async {
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'products',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174020',
-          'store_id': _storeId,
-          'name': 'Coffee',
-          'barcode': '123456',
-          'category_id': '123e4567-e89b-42d3-a456-426614174021',
-          'default_sale_price': 12.5,
-          'is_active': true,
-        },
+  Future<void> mountOwnerModule(
+    WidgetTester tester,
+    OwnerBusinessModule module, {
+    OwnerModuleSnapshot? snapshot,
+  }) async {
+    final tableNames = switch (module) {
+      OwnerBusinessModule.products => const [
+        'products',
+        'categories',
+        'brands',
+        'stock',
       ],
-    );
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'categories',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174021',
-          'store_id': _storeId,
-          'name': 'Drinks',
-        },
+      OwnerBusinessModule.inventory => const [
+        'products',
+        'locations',
+        'stock',
+        'stock_movements',
+        'stock_adjustments',
+        'stock_alerts',
+        'inventory_batches',
+        'stock_transfers',
+        'stock_transfer_items',
+        'stock_count_sessions',
+        'stock_count_items',
       ],
-    );
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'stock',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174022',
-          'product_id': '123e4567-e89b-42d3-a456-426614174020',
-          'location_id': 'main',
-          'quantity': 4,
-          'reserved_quantity': '0.5000',
-        },
+      OwnerBusinessModule.finance => const [
+        'expenses',
+        'revenues',
+        'journal_entries',
+        'general_ledger',
+        'chart_of_accounts',
       ],
-    );
-
+      _ => throw UnsupportedError('No test snapshot for $module'),
+    };
+    final initialSnapshot =
+        snapshot ??
+        (await tester.runAsync(
+          () => store.ownerModuleSnapshot(
+            storeId: _storeId,
+            tableNames: tableNames,
+          ),
+        )) ??
+        (throw StateError('SQLite snapshot read failed'));
     await tester.pumpWidget(
       MaterialApp(
         home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.products,
+          module: module,
           storeId: _storeId,
           ownerUserId: 'owner-test',
           database: database,
+          initialSnapshot: initialSnapshot,
         ),
       ),
+    );
+  }
+
+  testWidgets('products module reads product and stock data from SQLite', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174020',
+            'store_id': _storeId,
+            'name': 'Coffee',
+            'barcode': '123456',
+            'category_id': '123e4567-e89b-42d3-a456-426614174021',
+            'default_sale_price': 12.5,
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'categories',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174021',
+            'store_id': _storeId,
+            'name': 'Drinks',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'stock',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174022',
+            'product_id': '123e4567-e89b-42d3-a456-426614174020',
+            'location_id': 'main',
+            'quantity': 4,
+            'reserved_quantity': '0.5000',
+          },
+        ],
+      );
+    });
+    final initialSnapshot = await tester.runAsync(
+      () => store.ownerModuleSnapshot(
+        storeId: _storeId,
+        tableNames: const ['products', 'categories', 'brands', 'stock'],
+      ),
+    );
+    await mountOwnerModule(
+      tester,
+      OwnerBusinessModule.products,
+      snapshot: initialSnapshot,
     );
     await pumpOwnerPage(tester);
 
@@ -112,16 +170,7 @@ void main() {
   testWidgets('product creation is saved locally through the generic Outbox', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.products,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
-      ),
-    );
+    await mountOwnerModule(tester, OwnerBusinessModule.products);
     await pumpOwnerPage(tester);
     await tester.tap(find.text('إضافة منتج دون اتصال'));
     await tester.pumpAndSettle();
@@ -132,14 +181,15 @@ void main() {
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
-    final operation = (await store.pendingOperations(_storeId)).single;
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
     expect(operation.operationType.storageValue, 'PRODUCT_CREATE');
     expect(operation.payload['name'], 'Coffee');
     expect(operation.payload, isNot(contains('default_sale_price')));
-    final localProduct = (await store.records(
-      storeId: _storeId,
-      tableName: 'products',
-    )).single;
+    final localProduct = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'products'),
+    ))!.single;
     expect(localProduct['default_sale_price'], '0.0000');
   });
 
@@ -147,29 +197,22 @@ void main() {
     tester,
   ) async {
     const productId = '123e4567-e89b-42d3-a456-426614174030';
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'products',
-      records: [
-        {
-          'id': productId,
-          'store_id': _storeId,
-          'name': 'Coffee',
-          'default_sale_price': '10.0000',
-          'is_active': true,
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.products,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': productId,
+            'store_id': _storeId,
+            'name': 'Coffee',
+            'default_sale_price': '10.0000',
+            'is_active': true,
+          },
+        ],
       ),
     );
+    await mountOwnerModule(tester, OwnerBusinessModule.products);
     await pumpOwnerPage(tester);
     await tester.tap(find.byTooltip('تعديل السعر الأساسي'));
     await tester.pumpAndSettle();
@@ -177,7 +220,9 @@ void main() {
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
-    final operation = (await store.pendingOperations(_storeId)).single;
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
     expect(operation.operationType.rpcName, 'process_product_price_update');
     expect(operation.payload['expected_default_sale_price'], '10.0000');
     expect(operation.payload['default_sale_price'], '12.5000');
@@ -186,30 +231,23 @@ void main() {
   testWidgets('inventory availability subtracts reserved stock exactly', (
     tester,
   ) async {
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'stock',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174022',
-          'product_id': '123e4567-e89b-42d3-a456-426614174020',
-          'location_id': 'main',
-          'quantity': '4.0000',
-          'reserved_quantity': '0.5000',
-        },
-      ],
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.inventory,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'stock',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174022',
+            'product_id': '123e4567-e89b-42d3-a456-426614174020',
+            'location_id': 'main',
+            'quantity': '4.0000',
+            'reserved_quantity': '0.5000',
+          },
+        ],
       ),
     );
+
+    await mountOwnerModule(tester, OwnerBusinessModule.inventory);
     await pumpOwnerPage(tester);
 
     expect(find.textContaining('المتاح: 3.5000'), findsOneWidget);
@@ -219,56 +257,49 @@ void main() {
   testWidgets('finance module offers chart accounts for expense and payment', (
     tester,
   ) async {
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'chart_of_accounts',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174061',
-          'store_id': _storeId,
-          'account_code': '6000',
-          'account_name': 'Operating Expenses',
-          'account_type': 'EXPENSE',
-          'is_active': true,
-        },
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174062',
-          'store_id': _storeId,
-          'account_code': '1000',
-          'account_name': 'Cash',
-          'account_type': 'CURRENT_ASSET',
-          'is_active': true,
-        },
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174063',
-          'store_id': _storeId,
-          'account_code': '6099',
-          'account_name': 'Utilities',
-          'account_type': 'EXPENSE',
-          'parent_id': '123e4567-e89b-42d3-a456-426614174061',
-          'is_active': true,
-        },
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174064',
-          'store_id': _storeId,
-          'account_code': '1001',
-          'account_name': 'Front desk cash',
-          'account_type': 'CURRENT_ASSET',
-          'parent_id': '123e4567-e89b-42d3-a456-426614174062',
-          'is_active': true,
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.finance,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'chart_of_accounts',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174061',
+            'store_id': _storeId,
+            'account_code': '6000',
+            'account_name': 'Operating Expenses',
+            'account_type': 'EXPENSE',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174062',
+            'store_id': _storeId,
+            'account_code': '1000',
+            'account_name': 'Cash',
+            'account_type': 'CURRENT_ASSET',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174063',
+            'store_id': _storeId,
+            'account_code': '6099',
+            'account_name': 'Utilities',
+            'account_type': 'EXPENSE',
+            'parent_id': '123e4567-e89b-42d3-a456-426614174061',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174064',
+            'store_id': _storeId,
+            'account_code': '1001',
+            'account_name': 'Front desk cash',
+            'account_type': 'CURRENT_ASSET',
+            'parent_id': '123e4567-e89b-42d3-a456-426614174062',
+            'is_active': true,
+          },
+        ],
       ),
     );
+    await mountOwnerModule(tester, OwnerBusinessModule.finance);
     await pumpOwnerPage(tester);
     await tester.tap(find.text('تسجيل مصروف دون اتصال'));
     await tester.pumpAndSettle();
@@ -289,7 +320,9 @@ void main() {
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
-    final operation = (await store.pendingOperations(_storeId)).single;
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
     expect(operation.operationType.storageValue, 'EXPENSE_CREATE');
     expect(
       operation.payload['expense_account_id'],
@@ -299,47 +332,40 @@ void main() {
       operation.payload['payment_account_id'],
       '123e4567-e89b-42d3-a456-426614174064',
     );
-    expect(
-      await store.records(storeId: _storeId, tableName: 'journal_entries'),
-      isEmpty,
-    );
+    final journalEntries = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'journal_entries'),
+    ))!;
+    expect(journalEntries, isEmpty);
   });
 
   testWidgets('finance module queues a manually selected revenue entry', (
     tester,
   ) async {
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'chart_of_accounts',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174071',
-          'store_id': _storeId,
-          'account_code': '4000',
-          'account_name': 'Sales Revenue',
-          'account_type': 'REVENUE',
-          'is_active': true,
-        },
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174072',
-          'store_id': _storeId,
-          'account_code': '1000',
-          'account_name': 'Cash',
-          'account_type': 'CURRENT_ASSET',
-          'is_active': true,
-        },
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.finance,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'chart_of_accounts',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174071',
+            'store_id': _storeId,
+            'account_code': '4000',
+            'account_name': 'Sales Revenue',
+            'account_type': 'REVENUE',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174072',
+            'store_id': _storeId,
+            'account_code': '1000',
+            'account_name': 'Cash',
+            'account_type': 'CURRENT_ASSET',
+            'is_active': true,
+          },
+        ],
       ),
     );
+    await mountOwnerModule(tester, OwnerBusinessModule.finance);
     await pumpOwnerPage(tester);
     await tester.tap(find.text('تسجيل إيراد آخر دون اتصال'));
     await tester.pumpAndSettle();
@@ -349,7 +375,9 @@ void main() {
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
-    final operation = (await store.pendingOperations(_storeId)).single;
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
     expect(operation.operationType, SyncOperationType.revenueCreate);
     expect(
       operation.payload['revenue_account_id'],
@@ -359,44 +387,37 @@ void main() {
       operation.payload['payment_account_id'],
       '123e4567-e89b-42d3-a456-426614174072',
     );
-    expect(
-      await store.records(storeId: _storeId, tableName: 'journal_entries'),
-      isEmpty,
-    );
+    final journalEntries = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'journal_entries'),
+    ))!;
+    expect(journalEntries, isEmpty);
   });
 
   testWidgets('finance totals use exact fixed-point arithmetic on local data', (
     tester,
   ) async {
-    await store.applySnapshotRecords(
-      storeId: _storeId,
-      tableName: 'expenses',
-      records: [
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174030',
-          'store_id': _storeId,
-          'category': 'Utilities',
-          'amount': 0.1,
-        },
-        {
-          'id': '123e4567-e89b-42d3-a456-426614174031',
-          'store_id': _storeId,
-          'category': 'Utilities',
-          'amount': 0.2,
-        },
-      ],
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OwnerBusinessModulePage(
-          module: OwnerBusinessModule.finance,
-          storeId: _storeId,
-          ownerUserId: 'owner-test',
-          database: database,
-        ),
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'expenses',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174030',
+            'store_id': _storeId,
+            'category': 'Utilities',
+            'amount': 0.1,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174031',
+            'store_id': _storeId,
+            'category': 'Utilities',
+            'amount': 0.2,
+          },
+        ],
       ),
     );
+
+    await mountOwnerModule(tester, OwnerBusinessModule.finance);
     await pumpOwnerPage(tester);
 
     expect(find.text('0.3000'), findsOneWidget);
