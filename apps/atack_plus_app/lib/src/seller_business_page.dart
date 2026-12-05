@@ -410,11 +410,13 @@ class _SaleDialogState extends State<_SaleDialog> {
   List<_CatalogUnit> _filterUnits(String value) {
     final query = value.trim().toLowerCase();
     if (query.isEmpty) return _catalogUnits;
-    return _catalogUnits.where((unit) {
-      return unit.productName.toLowerCase().contains(query) ||
-          unit.unitId.toLowerCase().contains(query) ||
-          unit.barcode.toLowerCase().contains(query);
-    }).toList(growable: false);
+    return _catalogUnits
+        .where((unit) {
+          return unit.productName.toLowerCase().contains(query) ||
+              unit.unitId.toLowerCase().contains(query) ||
+              unit.barcode.toLowerCase().contains(query);
+        })
+        .toList(growable: false);
   }
 
   _CatalogUnit? get _selectedUnit {
@@ -552,9 +554,7 @@ class _SaleDialogState extends State<_SaleDialog> {
   Widget build(BuildContext context) {
     final units = _catalogUnits;
     final visibleUnits = _visibleUnits;
-    if (_selectedUnitKey == null &&
-        units.isNotEmpty &&
-        _productQuery.isEmpty) {
+    if (_selectedUnitKey == null && units.isNotEmpty && _productQuery.isEmpty) {
       _selectedUnitKey = units.first.key;
       _paidController.text = _total.toString();
     }
