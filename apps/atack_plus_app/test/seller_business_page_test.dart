@@ -35,6 +35,7 @@ void main() {
           'id': 'product-a',
           'store_id': 'store-a',
           'name': 'Dish soap',
+          'barcode': '6130001234567',
           'primary_unit_id': 'piece',
           'default_sale_price': '12.50',
           'is_active': true,
@@ -131,6 +132,19 @@ void main() {
       await tester.tap(find.text('إنشاء فاتورة بيع دون اتصال'));
       await finishRouteAnimation(tester);
       expect(find.text('فاتورة بيع جديدة'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('seller-product-search')),
+        'Dish soap',
+      );
+      await tester.pump();
+      expect(find.text('سعر البيع المعتمد: 12.50 دج'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('seller-product-search')),
+        '6130001234567',
+      );
+      await tester.pump();
+      expect(find.text('سعر البيع المعتمد: 12.50 دج'), findsOneWidget);
 
       await tester.tap(find.byTooltip('إضافة الصنف'));
       await tester.pump();
