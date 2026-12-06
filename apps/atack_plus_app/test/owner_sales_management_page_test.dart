@@ -174,6 +174,56 @@ void main() {
     expect(find.text('متبقي: 100.0000'), findsOneWidget);
   });
 
+  testWidgets('owner sales uses cached seller names while offline', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'owner_seller_profiles',
+        records: [
+          {
+            'id': 'seller-a',
+            'store_id': _storeId,
+            'full_name': 'بائع محفوظ محلياً',
+            'phone': '0550000000',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'invoices',
+        records: [
+          {
+            'id': 'invoice-offline',
+            'store_id': _storeId,
+            'invoice_number': 'INV-OFFLINE',
+            'type': 'SALE',
+            'invoice_date': '2026-12-05T10:00:00Z',
+            'total_amount': '15.0000',
+            'created_by': 'seller-a',
+            'status': 'PAID',
+          },
+        ],
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerSalesManagementPage(
+          storeId: _storeId,
+          ownerUserId: _ownerId,
+          database: database,
+          loadSellers: () async => throw StateError('offline'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('INV-OFFLINE'), findsOneWidget);
+    expect(find.text('بائع محفوظ محلياً'), findsWidgets);
+  });
+
   testWidgets('owner sales search filters invoice rows', (tester) async {
     await tester.runAsync(() async {
       await store.applySnapshotRecords(
