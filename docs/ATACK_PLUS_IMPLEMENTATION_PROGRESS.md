@@ -74,38 +74,31 @@
 5. Some owner workflows expose read-only records while other operations are available; the eight navigation destinations do not mean all business capabilities are complete.
 6. Seller experience needs continued workflow/usability review without breaking the passing offline sale/return regressions.
 
-### Active work sequence
+### Stage B implementation update — B1 customer and supplier account views
 
-- B1: Customer and supplier account views/statements, with balances and source records shown without locally inventing accounting calculations.
+**Implementation branch:** `feature/phase-b-owner-dashboard`  
+**Base checkpoint:** `209481de76d8a77b24f296617daa53a288b6778c`  
+**Current implementation HEAD:** `3ec0fd352ac80659bdbee844693795fb3e03d531`
+
+Implemented in Flutter source:
+- Customer list now has local search by name, phone, code or city.
+- Each customer can open a read-only account statement using that customer's stored `customer_ledgers` entries.
+- Supplier list now has the same local search.
+- Each supplier can open a read-only account statement using that supplier's stored `supplier_ledger` entries.
+- Statement rows show the ledger's original type, amount, recorded balance, description, reference and timestamp, ordered newest first.
+- No balance is recalculated or fabricated in Flutter; the UI displays the stored ledger balance.
+- No new financial Outbox operation or RPC contract was invented. Existing customer/supplier payment operations remain unchanged.
+
+Tests added:
+- Customer statement displays the recorded sale and payment ledger entries and stored balance.
+- Supplier search filters the supplier list and the statement displays recorded purchase/payment entries and stored balance.
+
+**Verification status:** the test cases are authored but have not yet been executed in this environment. No CI run was created for the feature branch at this checkpoint, so this change must not be marked PASS until the focused Flutter test and full Flutter CI run against this exact HEAD complete.
+
+## Active work sequence
+
+- B1: Customer and supplier account views/statements — implemented; tests added, execution pending.
 - B2: Owner sales administration and seller-level invoice visibility.
 - B3: Complete remaining owner workflow gaps and improve responsive/empty/error/offline states.
 - B4: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
 - B5: Regression tests for each owner and seller workflow.
-
-## Stage C — Printing, barcode and final integration
-
-### Implemented evidence
-
-- Product barcode text search exists in seller product selection.
-- Android and Windows debug builds pass in CI.
-
-### Remaining
-
-- Camera/hardware barcode scanner integration and physical test.
-- Invoice layout and print pipeline.
-- Android and Windows printer compatibility and physical print tests.
-- Full end-to-end acceptance, documentation and final PR review.
-
-## Non-negotiable safety boundaries
-
-- No Last Write Wins for money or inventory.
-- Do not calculate accounting statements or net profit from incomplete local aggregates.
-- Keep server-side authorization and RLS as the security boundary.
-- Do not claim a successful CI build is a physical device test.
-- Do not deploy production migrations/functions or change production secrets/configuration.
-- Do not merge into `main` or create a PR without separate approval.
-- Preserve existing seller offline sale/return behavior and all existing changes.
-
-## Detailed repair history
-
-The detailed database/backend repair history remains in [PHASE1_REPAIR_IMPLEMENTATION_PLAN.md](PHASE1_REPAIR_IMPLEMENTATION_PLAN.md). Its integrated review and handoff were updated in §21 on 2026-12-06.
