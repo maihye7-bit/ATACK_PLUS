@@ -51,6 +51,64 @@ void main() {
   });
 
   test(
+    'queues customer and supplier create/update operations in the local Outbox',
+    () async {
+      await queue.createCustomer(
+        code: 'C-100',
+        name: 'Customer One',
+        phone: '0550000000',
+      );
+      await queue.createSupplier(
+        code: 'S-100',
+        name: 'Supplier One',
+        phone: '0660000000',
+      );
+
+      final customer = (await store.records(
+        storeId: _storeId,
+        tableName: 'customers',
+      )).single;
+      final supplier = (await store.records(
+        storeId: _storeId,
+        tableName: 'suppliers',
+      )).single;
+      await queue.updateCustomer(
+        existing: customer.cast<String, Object?>(),
+        changes: {'name': 'Customer Updated'},
+      );
+      await queue.updateSupplier(
+        existing: supplier.cast<String, Object?>(),
+        changes: {'name': 'Supplier Updated'},
+      );
+
+      final operations = await store.pendingOperations(_storeId);
+      expect(
+        operations.map((operation) => operation.operationType).toList(),
+        [
+          SyncOperationType.customerCreate,
+          SyncOperationType.supplierCreate,
+          SyncOperationType.customerUpdate,
+          SyncOperationType.supplierUpdate,
+        ],
+      );
+      expect(
+        (await store.records(
+          storeId: _storeId,
+          tableName: 'customers',
+        )).single['name'],
+        'Customer Updated',
+      );
+      expect(
+        (await store.records(
+          storeId: _storeId,
+          tableName: 'suppliers',
+        )).single['name'],
+        'Supplier Updated',
+      );
+    },
+  );
+
+  test(
     'queues a purchase and its local projection in one offline operation',
     () async {
       await queue.createPurchase(

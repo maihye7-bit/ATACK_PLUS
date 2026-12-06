@@ -54,7 +54,10 @@ void main() {
 
   Future<void> pumpUntilPartyEditorCloses(WidgetTester tester) async {
     for (var attempt = 0; attempt < 200; attempt++) {
-      await tester.pump();
+      // Advance the route transition as well as real asynchronous SQLite
+      // work. A zero-duration pump leaves a popped dialog in its reverse
+      // animation forever, even after the save has completed.
+      await tester.pump(const Duration(milliseconds: 50));
       if (find.byType(AlertDialog).evaluate().isEmpty) return;
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -853,6 +856,9 @@ void main() {
     await pumpOwnerPage(tester);
 
     await tester.tap(find.text('بدء جرد'));
+    await tester.pumpAndSettle();
+    final countModeDropdown = find.byType(DropdownButtonFormField<String>).at(1);
+    await tester.tap(countModeDropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text('جرد جزئي'));
     await tester.pumpAndSettle();

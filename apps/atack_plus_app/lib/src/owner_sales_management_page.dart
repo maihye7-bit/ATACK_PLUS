@@ -4,6 +4,16 @@ import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef _LoadedSellers = ({
+  List<SellerProfile> profiles,
+  bool unavailable,
+});
+
+typedef _OwnerSalesData = ({
+  OwnerModuleSnapshot snapshot,
+  _LoadedSellers sellers,
+});
+
 class OwnerSalesManagementPage extends StatefulWidget {
   const OwnerSalesManagementPage({
     required this.storeId,
@@ -24,8 +34,7 @@ class OwnerSalesManagementPage extends StatefulWidget {
 }
 
 class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
-  late Future<OwnerModuleSnapshot> _snapshot;
-  late Future<List<SellerProfile>> _sellers;
+  late Future<_OwnerSalesData> _data;
   String _query = '';
   String _sellerFilter = '';
 
@@ -41,13 +50,10 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   @override
   void initState() {
     super.initState();
-    _sellers = _loadSellers();
-    // Serialize local SQLite access: seller refresh/cache writes must finish
-    // before the dashboard snapshot reads the same database connection.
-    _snapshot = _sellers.then((_) => _loadSnapshot());
+    _data = _loadData();
   }
 
-  Future<List<SellerProfile>> _loadSellers() async {
+  Future<_LoadedSellers> _loadSellers() async {
     final store = OfflineStore(widget.database);
     try {
       final sellers = await widget.loadSellers();
@@ -66,13 +72,13 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             )
             .toList(),
       );
-      return sellers;
+      return (profiles: sellers, unavailable: false);
     } catch (_) {
       final cached = await store.records(
         storeId: widget.storeId,
         tableName: 'owner_seller_profiles',
       );
-      return cached
+      final profiles = cached
           .where(
             (row) =>
                 row['id'] is String &&
@@ -88,6 +94,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             ),
           )
           .toList();
+      return (profiles: profiles, unavailable: true);
     }
   }
 
@@ -97,13 +104,17 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
         tableNames: _tableNames,
       );
 
+  // Resolve seller identities and the SQLite dashboard snapshot as one value.
+  // This avoids rendering a completed invoice snapshot with a still-pending
+  // nested seller FutureBuilder for one frame.
+  Future<_OwnerSalesData> _loadData() async {
+    final sellers = await _loadSellers();
+    final snapshot = await _loadSnapshot();
+    return (snapshot: snapshot, sellers: sellers);
+  }
+
   void _reload() {
-    setState(() {
-      _sellers = _loadSellers();
-      // Keep reload ordering identical to initial load to avoid overlapping
-      // SQLite reads and seller-cache writes.
-      _snapshot = _sellers.then((_) => _loadSnapshot());
-    });
+    setState(() => _data = _loadData());
   }
 
   FixedDecimal _decimal(Object? value) {
@@ -199,8 +210,8 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             ),
           ],
         ),
-        body: FutureBuilder<OwnerModuleSnapshot>(
-          future: _snapshot,
+        body: FutureBuilder<_OwnerSalesData>(
+          future: _data,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return Center(
@@ -219,22 +230,17 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
-            final records = snapshot.data!.records;
-            return FutureBuilder<List<SellerProfile>>(
-              future: _sellers,
-              builder: (context, sellerSnapshot) {
-                final sellers = sellerSnapshot.data ?? const <SellerProfile>[];
-                return _buildSalesList(
-                  invoices: records['invoices'] ?? [],
-                  invoiceItems: records['invoice_items'] ?? [],
-                  products: records['products'] ?? [],
-                  customers: records['customers'] ?? [],
-                  returns: records['sales_returns'] ?? [],
-                  returnItems: records['return_items'] ?? [],
-                  sellers: sellers,
-                  sellerProfilesUnavailable: sellerSnapshot.hasError,
-                );
-              },
+            final loaded = snapshot.data!;
+            final records = loaded.snapshot.records;
+            return _buildSalesList(
+              invoices: records['invoices'] ?? [],
+              invoiceItems: records['invoice_items'] ?? [],
+              products: records['products'] ?? [],
+              customers: records['customers'] ?? [],
+              returns: records['sales_returns'] ?? [],
+              returnItems: records['return_items'] ?? [],
+              sellers: loaded.sellers.profiles,
+              sellerProfilesUnavailable: loaded.sellers.unavailable,
             );
           },
         ),
