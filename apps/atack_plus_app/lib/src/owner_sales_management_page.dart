@@ -1,3 +1,4 @@
+import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
@@ -8,12 +9,14 @@ class OwnerSalesManagementPage extends StatefulWidget {
     required this.storeId,
     required this.ownerUserId,
     required this.database,
+    required this.loadSellers,
     super.key,
   });
 
   final String storeId;
   final String ownerUserId;
   final AtackDatabase database;
+  final Future<List<SellerProfile>> Function() loadSellers;
 
   @override
   State<OwnerSalesManagementPage> createState() =>
@@ -22,6 +25,7 @@ class OwnerSalesManagementPage extends StatefulWidget {
 
 class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   late Future<OwnerModuleSnapshot> _snapshot;
+  late Future<List<SellerProfile>> _sellers;
   String _query = '';
   String _sellerFilter = '';
 
@@ -32,13 +36,13 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     'customers',
     'sales_returns',
     'return_items',
-    'users',
   ];
 
   @override
   void initState() {
     super.initState();
     _snapshot = _loadSnapshot();
+    _sellers = widget.loadSellers();
   }
 
   Future<OwnerModuleSnapshot> _loadSnapshot() =>
@@ -48,7 +52,10 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
       );
 
   void _reload() {
-    setState(() => _snapshot = _loadSnapshot());
+    setState(() {
+      _snapshot = _loadSnapshot();
+      _sellers = widget.loadSellers();
+    });
   }
 
   FixedDecimal _decimal(Object? value) {
@@ -83,18 +90,18 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     return null;
   }
 
-  String _sellerName(Object? sellerId, List<Map<String, dynamic>> users) {
+  String _sellerName(Object? sellerId, List<SellerProfile> sellers) {
     if (sellerId == widget.ownerUserId) return 'المالك';
-    final seller = _findById(users, sellerId);
-    return seller == null
-        ? 'بائع غير معروف (' + (sellerId?.toString() ?? '—') + ')'
-        : _text(seller, 'full_name');
+    for (final seller in sellers) {
+      if (seller.userId == sellerId) return seller.fullName;
+    }
+    return 'بائع غير معروف (' + (sellerId?.toString() ?? '—') + ')';
   }
 
   List<Map<String, dynamic>> _visibleSales(
     List<Map<String, dynamic>> invoices,
     List<Map<String, dynamic>> customers,
-    List<Map<String, dynamic>> users,
+    List<SellerProfile> sellers,
   ) {
     final query = _query.trim().toLowerCase();
     return invoices.where((invoice) {
@@ -109,12 +116,11 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
       }
       if (query.isEmpty) return true;
       final customer = _findById(customers, invoice['customer_id']);
-      final sellerName = _sellerName(invoice['created_by'], users);
       return <String>[
         _text(invoice, 'invoice_number'),
         _text(invoice, 'status'),
         customer == null ? '' : _text(customer, 'name'),
-        sellerName,
+        _sellerName(invoice['created_by'], sellers),
         _text(invoice, 'created_by'),
       ].any((value) => value.toLowerCase().contains(query));
     }).toList()
@@ -166,124 +172,21 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
               return const Center(child: CircularProgressIndicator());
             }
             final records = snapshot.data!.records;
-            final invoices = records['invoices'] ?? [];
-            final customers = records['customers'] ?? [];
-            final users = records['users'] ?? [];
-            final products = records['products'] ?? [];
-            final invoiceItems = records['invoice_items'] ?? [];
-            final returns = records['sales_returns'] ?? [];
-            final returnItems = records['return_items'] ?? [];
-            final sales = _visibleSales(invoices, customers, users);
-            final sellerIds = invoices
-                .where((row) => row['type'] == 'SALE')
-                .map((row) => row['created_by']?.toString())
-                .whereType<String>()
-                .toSet()
-                .toList()
-              ..sort();
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const Text(
-                  'عرض إداري لفواتير المتجر المحلية. الأرقام تعكس آخر بيانات '
-                  'وصلت إلى هذا الجهاز، وليست دليلاً على اكتمال المزامنة.',
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  child: ListTile(
-                    title: const Text('عدد الفواتير المعروضة'),
-                    trailing: Text(sales.length.toString()),
-                  ),
-                ),
-                Card(
-                  child: ListTile(
-                    title: const Text('إجمالي قيمة الفواتير المعروضة'),
-                    subtitle: const Text('قبل خصم المرتجعات'),
-                    trailing: Text(
-                      _sum(sales.map((row) => row['total_amount'])),
-                    ),
-                  ),
-                ),
-                TextField(
-                  key: const Key('owner-sales-search'),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    labelText: 'بحث برقم الفاتورة أو العميل أو البائع',
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (value) =>
-                      setState(() => _query = value.trim()),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  key: const Key('owner-sales-seller-filter'),
-                  initialValue: _sellerFilter,
-                  decoration: const InputDecoration(labelText: 'تصفية حسب البائع'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('جميع البائعين'),
-                    ),
-                    ...sellerIds.map(
-                      (id) => DropdownMenuItem(
-                        value: id,
-                        child: Text(_sellerName(id, users)),
-                      ),
-                    ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _sellerFilter = value ?? ''),
-                ),
-                const SizedBox(height: 12),
-                const Text('ملخص المبيعات حسب المستخدم'),
-                ..._sellerSummary(invoices, users),
-                const SizedBox(height: 12),
-                const Text('فواتير البيع'),
-                if (sales.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('لا توجد فواتير مطابقة في البيانات المحلية.'),
-                    ),
-                  ),
-                ...sales.map((invoice) {
-                  final customer = _findById(
-                    customers,
-                    invoice['customer_id'],
-                  );
-                  return Card(
-                    child: ListTile(
-                      title: Text(_text(invoice, 'invoice_number')),
-                      subtitle: Text(
-                        'العميل: ' +
-                        (customer == null ? '—' : _text(customer, 'name')) +
-                        ' · البائع: ' +
-                        _sellerName(invoice['created_by'], users) +
-                        '\nالتاريخ: ' + _text(invoice, 'invoice_date') +
-                        ' · الحالة: ' + _text(invoice, 'status'),
-                      ),
-                      isThreeLine: true,
-                      trailing: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(_text(invoice, 'total_amount')),
-                          Text('متبقي: ' + _text(invoice, 'remaining_amount')),
-                        ],
-                      ),
-                      onTap: () => _showInvoiceDetails(
-                        invoice: invoice,
-                        customer: customer,
-                        users: users,
-                        products: products,
-                        items: invoiceItems,
-                        returns: returns,
-                        returnItems: returnItems,
-                      ),
-                    ),
-                  );
-                }),
-              ],
+            return FutureBuilder<List<SellerProfile>>(
+              future: _sellers,
+              builder: (context, sellerSnapshot) {
+                final sellers = sellerSnapshot.data ?? const <SellerProfile>[];
+                return _buildSalesList(
+                  invoices: records['invoices'] ?? [],
+                  invoiceItems: records['invoice_items'] ?? [],
+                  products: records['products'] ?? [],
+                  customers: records['customers'] ?? [],
+                  returns: records['sales_returns'] ?? [],
+                  returnItems: records['return_items'] ?? [],
+                  sellers: sellers,
+                  sellerProfilesUnavailable: sellerSnapshot.hasError,
+                );
+              },
             );
           },
         ),
@@ -291,9 +194,130 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     );
   }
 
+  Widget _buildSalesList({
+    required List<Map<String, dynamic>> invoices,
+    required List<Map<String, dynamic>> invoiceItems,
+    required List<Map<String, dynamic>> products,
+    required List<Map<String, dynamic>> customers,
+    required List<Map<String, dynamic>> returns,
+    required List<Map<String, dynamic>> returnItems,
+    required List<SellerProfile> sellers,
+    required bool sellerProfilesUnavailable,
+  }) {
+    final sales = _visibleSales(invoices, customers, sellers);
+    final sellerIds = invoices
+        .where((row) => row['type'] == 'SALE')
+        .map((row) => row['created_by']?.toString())
+        .whereType<String>()
+        .toSet()
+        .toList()
+      ..sort();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'عرض إداري لفواتير المتجر المحلية. الأرقام تعكس آخر بيانات '
+          'وصلت إلى هذا الجهاز، وليست دليلاً على اكتمال المزامنة.',
+        ),
+        if (sellerProfilesUnavailable)
+          const Text(
+            'تعذر تحميل أسماء البائعين؛ تظهر معرفاتهم حتى يتوفر الاتصال.',
+          ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            title: const Text('عدد الفواتير المعروضة'),
+            trailing: Text(sales.length.toString()),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            title: const Text('إجمالي قيمة الفواتير المعروضة'),
+            subtitle: const Text('قبل خصم المرتجعات'),
+            trailing: Text(_sum(sales.map((row) => row['total_amount']))),
+          ),
+        ),
+        TextField(
+          key: const Key('owner-sales-search'),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: 'بحث برقم الفاتورة أو العميل أو البائع',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) => setState(() => _query = value.trim()),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          key: const Key('owner-sales-seller-filter'),
+          initialValue: _sellerFilter,
+          decoration: const InputDecoration(labelText: 'تصفية حسب البائع'),
+          items: [
+            const DropdownMenuItem(
+              value: '',
+              child: Text('جميع البائعين'),
+            ),
+            ...sellerIds.map(
+              (id) => DropdownMenuItem(
+                value: id,
+                child: Text(_sellerName(id, sellers)),
+              ),
+            ),
+          ],
+          onChanged: (value) => setState(() => _sellerFilter = value ?? ''),
+        ),
+        const SizedBox(height: 12),
+        const Text('ملخص المبيعات حسب المستخدم'),
+        ..._sellerSummary(invoices, sellers),
+        const SizedBox(height: 12),
+        const Text('فواتير البيع'),
+        if (sales.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('لا توجد فواتير مطابقة في البيانات المحلية.'),
+            ),
+          ),
+        ...sales.map((invoice) {
+          final customer = _findById(customers, invoice['customer_id']);
+          return Card(
+            child: ListTile(
+              title: Text(_text(invoice, 'invoice_number')),
+              subtitle: Text(
+                'العميل: ' +
+                (customer == null ? '—' : _text(customer, 'name')) +
+                ' · البائع: ' +
+                _sellerName(invoice['created_by'], sellers) +
+                '\nالتاريخ: ' + _text(invoice, 'invoice_date') +
+                ' · الحالة: ' + _text(invoice, 'status'),
+              ),
+              isThreeLine: true,
+              trailing: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(_text(invoice, 'total_amount')),
+                  Text('متبقي: ' + _text(invoice, 'remaining_amount')),
+                ],
+              ),
+              onTap: () => _showInvoiceDetails(
+                invoice: invoice,
+                customer: customer,
+                sellers: sellers,
+                products: products,
+                items: invoiceItems,
+                returns: returns,
+                returnItems: returnItems,
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   List<Widget> _sellerSummary(
     List<Map<String, dynamic>> invoices,
-    List<Map<String, dynamic>> users,
+    List<SellerProfile> sellers,
   ) {
     final grouped = <String, List<Map<String, dynamic>>>{};
     for (final invoice in invoices) {
@@ -310,7 +334,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
       final rows = grouped[id]!;
       return Card(
         child: ListTile(
-          title: Text(_sellerName(id, users)),
+          title: Text(_sellerName(id, sellers)),
           subtitle: Text('عدد الفواتير: ' + rows.length.toString()),
           trailing: Text(_sum(rows.map((row) => row['total_amount']))),
         ),
@@ -321,7 +345,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   Future<void> _showInvoiceDetails({
     required Map<String, dynamic> invoice,
     required Map<String, dynamic>? customer,
-    required List<Map<String, dynamic>> users,
+    required List<SellerProfile> sellers,
     required List<Map<String, dynamic>> products,
     required List<Map<String, dynamic>> items,
     required List<Map<String, dynamic>> returns,
@@ -347,7 +371,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
                 'العميل: ' +
                 (customer == null ? '—' : _text(customer, 'name')),
               ),
-              Text('البائع: ' + _sellerName(invoice['created_by'], users)),
+              Text('البائع: ' + _sellerName(invoice['created_by'], sellers)),
               Text('الحالة: ' + _text(invoice, 'status')),
               Text('الإجمالي: ' + _text(invoice, 'total_amount')),
               Text('المدفوع: ' + _text(invoice, 'paid_amount')),
