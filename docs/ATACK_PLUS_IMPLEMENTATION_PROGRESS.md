@@ -141,3 +141,15 @@ Tests added:
 - Added a widget regression that selects two products and asserts both IDs are present in the queued operation payload.
 - The test fixture follows the actual local `locations` table shape (`id`, `name`, `is_default`).
 - This is a source-level change only. Flutter tests/analyze/build have not been run in this environment; no PASS is claimed.
+
+### Stage B follow-up — purchase lifecycle visibility
+
+**Implementation commits:** `acbdc0568f416918e626e35e752252948a48d0f8`, `2c63b3684f09855488efaab0640174c512f06691`
+
+- Expanded the owner purchase snapshot to include purchase receipt items, closure items and purchase return items, in addition to the parent records already synchronized.
+- Purchase cards now expand into line-level history showing ordered, accepted, rejected and closed quantities, plus receipt, closure, amendment and return summaries.
+- Return value is read from the stored return-item line totals; no local ledger, debt, stock or profit recalculation is performed.
+- Added a widget regression fixture covering a partially received line with rejected quantity, closed remainder and a linked purchase return.
+- This is a read-only presentation improvement. It does not create or approve return/amendment/closure operations.
+- The operation enum names alone are not evidence of callable server paths: the current client queue has no enqueue methods for these three actions, and the SQL source checked here did not provide verified matching RPC implementations. Those write actions remain unavailable rather than being exposed unsafely.
+- Flutter tests/analyze/build have not been run in this environment; no PASS is claimed.
