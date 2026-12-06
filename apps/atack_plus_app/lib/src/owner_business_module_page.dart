@@ -277,6 +277,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         SyncOperationType.productUnitUpsert,
       },
       OwnerBusinessModule.purchases => {
+        SyncOperationType.supplierCreate,
+        SyncOperationType.supplierUpdate,
         SyncOperationType.purchaseCreate,
         SyncOperationType.purchaseReceipt,
         SyncOperationType.purchaseReturn,
@@ -285,6 +287,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         SyncOperationType.supplierPayment,
       },
       OwnerBusinessModule.customers => {
+        SyncOperationType.customerCreate,
+        SyncOperationType.customerUpdate,
         SyncOperationType.customerPayment,
         SyncOperationType.customerReturnSettlement,
       },
@@ -358,6 +362,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     return switch (widget.module) {
       OwnerBusinessModule.purchases => [
         FilledButton.icon(
+          onPressed: _createSupplier,
+          icon: const Icon(Icons.person_add_alt_1_outlined),
+          label: const Text('إضافة مورد دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
           onPressed: () => _createPurchase(records),
           icon: const Icon(Icons.add_shopping_cart),
           label: const Text('تسجيل شراء دون اتصال'),
@@ -377,6 +387,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       ],
       OwnerBusinessModule.customers => [
         FilledButton.icon(
+          onPressed: _createCustomer,
+          icon: const Icon(Icons.person_add_alt_1_outlined),
+          label: const Text('إضافة عميل دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
           onPressed: () => _recordCustomerPayment(records),
           icon: const Icon(Icons.payments_outlined),
           label: const Text('تسجيل دفعة عميل دون اتصال'),
@@ -437,6 +453,187 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     storeId: widget.storeId,
     userId: widget.ownerUserId,
   );
+
+  String _partyFieldLabel(String field) => switch (field) {
+    'code' => 'الرمز',
+    'name' => 'الاسم',
+    'phone' => 'الهاتف',
+    'address' => 'العنوان',
+    'city' => 'المدينة',
+    'tax_number' => 'الرقم الجبائي',
+    'contact_person' => 'الشخص المسؤول',
+    'payment_terms' => 'شروط الدفع',
+    _ => field,
+  };
+
+  Map<String, Object?> _partyChanges(Map<String, String> values) => {
+    for (final entry in values.entries)
+      entry.key: entry.key == 'code' || entry.key == 'name'
+          ? entry.value.trim()
+          : (entry.value.trim().isEmpty ? null : entry.value.trim()),
+  };
+
+  Future<void> _showPartyEditor({
+    required String title,
+    required List<String> fields,
+    Map<String, dynamic>? existing,
+    required Future<String> Function(Map<String, String>) save,
+  }) async {
+    final controllers = <String, TextEditingController>{
+      for (final field in fields)
+        field: TextEditingController(
+          text: existing?[field]?.toString() ?? '',
+        ),
+    };
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final field in fields)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: controllers[field],
+                          keyboardType: field == 'phone'
+                              ? TextInputType.phone
+                              : TextInputType.text,
+                          decoration: InputDecoration(
+                            labelText: _partyFieldLabel(field),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await save({
+                            for (final field in fields)
+                              field: controllers[field]!.text,
+                          });
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.',
+                          );
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'بيانات غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    }
+  }
+
+  Future<void> _createCustomer() => _showPartyEditor(
+    title: 'عميل جديد',
+    fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
+    save: (values) => _operationQueue().createCustomer(
+      code: values['code']!,
+      name: values['name']!,
+      phone: values['phone'],
+      address: values['address'],
+      city: values['city'],
+      taxNumber: values['tax_number'],
+    ),
+  );
+
+  Future<void> _editCustomer(Map<String, dynamic> customer) =>
+      _showPartyEditor(
+        title: 'تعديل بيانات العميل',
+        existing: customer,
+        fields: const [
+          'code',
+          'name',
+          'phone',
+          'address',
+          'city',
+          'tax_number',
+        ],
+        save: (values) => _operationQueue().updateCustomer(
+          existing: customer.cast<String, Object?>(),
+          changes: _partyChanges(values),
+        ),
+      );
+
+  Future<void> _createSupplier() => _showPartyEditor(
+    title: 'مورد جديد',
+    fields: const [
+      'code',
+      'name',
+      'phone',
+      'address',
+      'city',
+      'tax_number',
+      'contact_person',
+      'payment_terms',
+    ],
+    save: (values) => _operationQueue().createSupplier(
+      code: values['code']!,
+      name: values['name']!,
+      phone: values['phone'],
+      address: values['address'],
+      city: values['city'],
+      taxNumber: values['tax_number'],
+      contactPerson: values['contact_person'],
+      paymentTerms: values['payment_terms'],
+    ),
+  );
+
+  Future<void> _editSupplier(Map<String, dynamic> supplier) =>
+      _showPartyEditor(
+        title: 'تعديل بيانات المورد',
+        existing: supplier,
+        fields: const [
+          'code',
+          'name',
+          'phone',
+          'address',
+          'city',
+          'tax_number',
+          'contact_person',
+          'payment_terms',
+        ],
+        save: (values) => _operationQueue().updateSupplier(
+          existing: supplier.cast<String, Object?>(),
+          changes: _partyChanges(values),
+        ),
+      );
 
   Future<void> _createProduct() async {
     final name = TextEditingController();
@@ -2610,15 +2807,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               'الدين: ${_amount(customer['current_debt'])} · '
               'الرصيد الدائن: ${_amount(customer['credit_balance'])}',
             ),
-            trailing: IconButton(
-              key: Key('customer-statement-$customerId'),
-              tooltip: 'كشف حساب العميل',
-              onPressed: () => _showAccountStatement(
-                accountName: _text(customer, 'name'),
-                accountType: 'العميل',
-                entries: statement,
-              ),
-              icon: const Icon(Icons.receipt_long_outlined),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  key: Key('customer-statement-$customerId'),
+                  tooltip: 'كشف حساب العميل',
+                  onPressed: () => _showAccountStatement(
+                    accountName: _text(customer, 'name'),
+                    accountType: 'العميل',
+                    entries: statement,
+                  ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+                IconButton(
+                  key: Key('customer-edit-$customerId'),
+                  tooltip: 'تعديل بيانات العميل',
+                  onPressed: () => _editCustomer(customer),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             ),
           ),
         );
@@ -2671,15 +2878,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               'الهاتف: ${_text(supplier, 'phone')} · '
               'الدين: ${_amount(supplier['current_debt'])}',
             ),
-            trailing: IconButton(
-              key: Key('supplier-statement-$supplierId'),
-              tooltip: 'كشف حساب المورد',
-              onPressed: () => _showAccountStatement(
-                accountName: _text(supplier, 'name'),
-                accountType: 'المورد',
-                entries: statement,
-              ),
-              icon: const Icon(Icons.receipt_long_outlined),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  key: Key('supplier-statement-$supplierId'),
+                  tooltip: 'كشف حساب المورد',
+                  onPressed: () => _showAccountStatement(
+                    accountName: _text(supplier, 'name'),
+                    accountType: 'المورد',
+                    entries: statement,
+                  ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+                IconButton(
+                  key: Key('supplier-edit-$supplierId'),
+                  tooltip: 'تعديل بيانات المورد',
+                  onPressed: () => _editSupplier(supplier),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             ),
           ),
         );
