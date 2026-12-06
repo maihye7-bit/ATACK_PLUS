@@ -366,6 +366,17 @@ class OwnerOperationQueue {
     if (changes['name'] case final String name when name.trim().isEmpty) {
       throw ArgumentError.value(name, 'name');
     }
+    final normalizedChanges = <String, Object?>{
+      for (final entry in changes.entries)
+        entry.key: entry.value is String
+            ? (entry.value as String).trim().isEmpty
+                  ? null
+                  : (entry.value as String).trim()
+            : entry.value,
+    };
+    if (normalizedChanges['name'] == null) {
+      throw ArgumentError.value(changes['name'], 'name');
+    }
     final operationId = _uuid.v4();
     await store.enqueueOperation(
       operationId: operationId,
@@ -376,7 +387,17 @@ class OwnerOperationQueue {
       payload: <String, Object?>{
         'id': productId,
         'store_id': storeId,
-        ...changes,
+        ...normalizedChanges,
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'products': [
+          <String, Object?>{
+            ...existing,
+            ...normalizedChanges,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+            'local_sync_status': 'PENDING',
+          },
+        ],
       },
     );
     return operationId;
@@ -410,6 +431,16 @@ class OwnerOperationQueue {
         'id': productId,
         'expected_default_sale_price': currentPrice.toString(),
         'default_sale_price': parsedPrice.toString(),
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'products': [
+          <String, Object?>{
+            ...existing,
+            'default_sale_price': parsedPrice.toString(),
+            'local_sync_status': 'PENDING',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
       },
     );
     return operationId;
