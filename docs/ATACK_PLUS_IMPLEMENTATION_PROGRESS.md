@@ -132,3 +132,12 @@ Tests added:
 - Extended the owner operation queue regression test to assert both local projections and their pending status.
 - These changes are committed on `feature/phase-b-owner-dashboard`. The tests remain authored but unexecuted; no Flutter analyze/test/build result is claimed.
 
+### Stage B follow-up — multi-product partial inventory counts
+
+**Implementation commits:** `13cdbce165020020ac17e5beb9e7442d81919429`, `439aa0198aa4b5e15b6ff015ad080929a53506e5`, `8c8d5d003e9db09dbf87fd0941f9eb97b5f65b2e`
+
+- The owner inventory page previously created a PARTIAL count session with only the first active product, despite the queue and server contract supporting a list of product IDs.
+- The dialog now lets the owner select any non-empty set of active products for a partial count; FULL count continues to send an empty product list.
+- Added a widget regression that selects two products and asserts both IDs are present in the queued operation payload.
+- The test fixture follows the actual local `locations` table shape (`id`, `name`, `is_default`).
+- This is a source-level change only. Flutter tests/analyze/build have not been run in this environment; no PASS is claimed.
