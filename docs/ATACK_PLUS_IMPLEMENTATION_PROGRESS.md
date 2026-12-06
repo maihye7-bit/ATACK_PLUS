@@ -108,7 +108,7 @@ Tests added:
 - Added explicit operation types for customer/supplier INSERT and UPDATE. These use the existing server allowlist and server-side `customers.write` / `suppliers.write` permissions; no new RPC fallback or new database permission was invented.
 - The local records are written alongside the Outbox operation so the owner can continue working offline. Code/name are required, optional contact fields are normalized, and duplicate codes are checked against the current local store before queueing. The server remains authoritative for final uniqueness and acceptance.
 - Added customer/supplier create buttons and edit actions to the owner modules. Existing account statements and payment flows remain available.
-- Added widget tests for offline customer and supplier creation. These tests are authored but not executed.
+- Added widget tests for offline customer and supplier creation and metadata editing. These tests are authored but not executed.
 
 **Verification status:** B1/B2 and customer/supplier maintenance tests are authored but not executed. The feature branch currently has no associated Actions run. A local clone/test attempt could not start because this execution environment cannot resolve GitHub and has no Flutter/Dart SDK. Do not mark these slices PASS until focused tests and full Flutter analyze/test/build workflows pass on the exact feature revision.
 
