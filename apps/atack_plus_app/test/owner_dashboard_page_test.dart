@@ -239,7 +239,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(synchronizedCredential, credential);
-    expect(find.text('اكتملت المزامنة.'), findsOneWidget);
+    expect(
+      find.text('اكتملت المزامنة دون عمليات معلقة أو تعارضات.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('عمليات أُرسلت: 2'), findsOneWidget);
   });
 }
