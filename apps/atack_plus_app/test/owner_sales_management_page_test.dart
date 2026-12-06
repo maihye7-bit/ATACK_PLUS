@@ -165,7 +165,10 @@ void main() {
     expect(find.text('120.0000'), findsWidgets);
 
     await tester.tap(find.text('INV-0001'));
-    await tester.pumpAndSettle();
+    // The dialog content has a scrollable list; wait for the route transition
+    // without requiring every scroll/overlay animation to become idle.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('الفاتورة INV-0001'), findsOneWidget);
     expect(find.textContaining('عميل الاختبار'), findsOneWidget);
