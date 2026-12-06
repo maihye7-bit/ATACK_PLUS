@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/atack_database.dart';
+import 'package:flutter/foundation.dart' show Key;
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/owner_sales_management_page.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +146,14 @@ void main() {
           storeId: _storeId,
           ownerUserId: _ownerId,
           database: database,
+          loadSellers: () async => const [
+            SellerProfile(
+              userId: 'seller-a',
+              fullName: 'البائع الأول',
+              phone: '0550000000',
+              isActive: true,
+            ),
+          ],
         ),
       ),
     );
@@ -199,6 +209,7 @@ void main() {
           storeId: _storeId,
           ownerUserId: _ownerId,
           database: database,
+          loadSellers: () async => const <SellerProfile>[],
         ),
       ),
     );
