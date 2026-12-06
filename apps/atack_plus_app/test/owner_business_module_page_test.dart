@@ -51,6 +51,17 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   }
 
+  Future<void> pumpUntilPartyEditorCloses(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 200; attempt++) {
+      await tester.pump();
+      if (find.byType(AlertDialog).evaluate().isEmpty) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    throw TestFailure('Party editor did not finish its asynchronous save');
+  }
+
   Future<void> mountOwnerModule(
     WidgetTester tester,
     OwnerBusinessModule module, {
@@ -346,7 +357,7 @@ void main() {
     await tester.tap(find.text('كيلو (kg)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -386,7 +397,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '12.5000');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -432,7 +443,7 @@ void main() {
     await tester.enterText(fields.at(1), '115.5000');
     await tester.enterText(fields.at(2), '80.2500');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -495,7 +506,7 @@ void main() {
     await tester.enterText(fields.at(1), 'عميل جديد');
     await tester.enterText(fields.at(2), '0551234567');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -525,7 +536,7 @@ void main() {
     await tester.enterText(fields.at(1), 'مورد جديد');
     await tester.enterText(fields.at(2), '0661234567');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -573,7 +584,7 @@ void main() {
       'الاسم الجديد',
     );
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -620,7 +631,7 @@ void main() {
       'المورد الجديد',
     );
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -697,7 +708,7 @@ void main() {
     await tester.enterText(fields.at(0), 'Utilities');
     await tester.enterText(fields.at(2), '4.5000');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -752,7 +763,7 @@ void main() {
     await tester.enterText(fields.at(0), 'Other income');
     await tester.enterText(fields.at(2), '8.2500');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -855,7 +866,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operations = await tester.runAsync(
       () => store.pendingOperations(_storeId),
