@@ -3,7 +3,7 @@
 **Last reviewed:** 2026-12-06  
 **Reviewed source branch:** `repair/verified-fixes`  
 **Reviewed HEAD:** `209481de76d8a77b24f296617daa53a288b6778c`  
-**Active implementation branch:** `feature/phase-b-owner-dashboard`  
+**Active implementation branch:** `fix/phase-b-regression-bundle`  
 **Purpose:** Single current status record for the three-stage integrated task: Backend/Offline Sync, Owner Dashboard/Seller UI, and final integration.
 
 > Percentages below are engineering estimates based on source inspection and the CI evidence listed here. They are not automated completion metrics.
@@ -110,7 +110,7 @@ Tests added:
 - Added customer/supplier create buttons and edit actions to the owner modules. Existing account statements and payment flows remain available.
 - Added widget tests for offline customer and supplier creation and metadata editing, plus an OfflineStore regression for atomic upsert and stale-cursor preservation. These tests are authored but not executed.
 
-**Verification status:** B1/B2 and customer/supplier maintenance tests are authored but not executed. The feature branch currently has no associated Actions run. A local clone/test attempt could not start because this execution environment cannot resolve GitHub and has no Flutter/Dart SDK. Do not mark these slices PASS until focused tests and full Flutter analyze/test/build workflows pass on the exact feature revision.
+**Verification status (superseded by the CI checkpoint below):** The regression tests for B1/B2 and customer/supplier maintenance were executed as part of the full Flutter test suite on `fix/phase-b-regression-bundle`. See the exact run and commit in the CI checkpoint below.
 
 ## Active work sequence
 
@@ -153,3 +153,33 @@ Tests added:
 - This is a read-only presentation improvement. It does not create or approve return/amendment/closure operations.
 - The operation enum names alone are not evidence of callable server paths: the current client queue has no enqueue methods for these three actions, and the SQL source checked here did not provide verified matching RPC implementations. Those write actions remain unavailable rather than being exposed unsafely.
 - Flutter tests/analyze/build have not been run in this environment; no PASS is claimed.
+
+
+## CI verification checkpoint — 2026-12-06
+
+**Branch:** `fix/phase-b-regression-bundle`  
+**Commit:** `d1e85c51c2aa110df0aafa4c69ab763e09848b86`  
+**Workflow run:** [47684631826](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47684631826)
+
+Verified results on this exact commit:
+- Flutter dependency installation with the lockfile: PASS.
+- Dart/Flutter analysis: PASS.
+- Full Flutter test suite: PASS — log reports `+142: All tests passed!`.
+- Android release APK build and artifact upload: PASS.
+- Windows release build and artifact upload: PASS.
+- Android CI uses Java 21 for the Gradle/Lint toolchain; application source/target compatibility remains Java 17.
+
+Artifacts were uploaded successfully:
+- `atack-plus-android-apk`
+- `atack-plus-windows-release`
+
+This checkpoint closes the previously pending automated Flutter regression verification for the current branch revision. It does not establish physical-device acceptance, Supabase production acceptance, complete Phase B business workflows, or production readiness.
+
+## Phase B remaining functional gaps confirmed during source review
+
+- Purchase entry currently exposes a single product line; the owner UI does not yet expose the full approved purchase lifecycle (amendment, return, close remainder, over-receive approval, substitute-product approval, rejection reasons, direct receipt, and temporary-supplier conversion).
+- The partial-receipt screen currently records an accepted quantity only; the complete rejected-quantity/reason workflow remains unavailable in the UI.
+- Customer and supplier statements are read-only views of stored ledger entries. Payment and metadata operations exist, but complete account-management workflows still need review.
+- Finance screens display expenses/revenues and journal-entry counts; they are not authoritative financial statements.
+- Reports remain explicitly local aggregates and must not be presented as net profit, a trial balance, income statement, or balance sheet.
+- Physical Android/Windows workflows, offline restart/recovery, multi-device replay, and staging backup/restore acceptance remain release gates.
