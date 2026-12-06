@@ -122,3 +122,13 @@ Tests added:
 - B6: Regression tests for each owner and seller workflow.
 - B4: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
 - B5: Regression tests for each owner and seller workflow.
+
+
+## Stage B follow-up — offline product edit consistency
+
+- A review of the product maintenance path found that product metadata edits and base-price changes were queued for synchronization but did not update the local product snapshot in the same transaction. This left the owner UI showing stale values after a successful local save.
+- Updated `OwnerOperationQueue.updateProduct` to normalize editable text values and write the merged product projection alongside its Outbox operation.
+- Updated `updateProductBasePrice` to write the pending base price into the local projection alongside the specialized price-change operation. The server-side expected-old-price check remains authoritative; this local projection is pending and is not proof of server acceptance.
+- Extended the owner operation queue regression test to assert both local projections and their pending status.
+- These changes are committed on `feature/phase-b-owner-dashboard`. The tests remain authored but unexecuted; no Flutter analyze/test/build result is claimed.
+
