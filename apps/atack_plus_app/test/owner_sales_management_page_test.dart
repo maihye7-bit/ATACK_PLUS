@@ -1,0 +1,216 @@
+import 'dart:io';
+
+import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/src/owner_sales_management_page.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const _storeId = '123e4567-e89b-42d3-a456-426614174012';
+const _ownerId = '123e4567-e89b-42d3-a456-426614174011';
+
+void main() {
+  late Directory temporaryDirectory;
+  late AtackDatabase database;
+  late OfflineStore store;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    temporaryDirectory = await Directory.systemTemp.createTemp(
+      'atack-plus-owner-sales-',
+    );
+    database = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: p.join(temporaryDirectory.path, 'owner-sales.db'),
+    );
+    await database.open();
+    store = OfflineStore(database);
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await temporaryDirectory.exists()) {
+      await temporaryDirectory.delete(recursive: true);
+    }
+  });
+
+  testWidgets('owner sales page lists seller invoices and opens details', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'users',
+        records: [
+          {
+            'id': 'seller-a',
+            'store_id': _storeId,
+            'full_name': 'البائع الأول',
+            'phone': '0550000000',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: [
+          {
+            'id': 'customer-a',
+            'store_id': _storeId,
+            'name': 'عميل الاختبار',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': 'product-a',
+            'store_id': _storeId,
+            'name': 'منظف أرضيات',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'invoices',
+        records: [
+          {
+            'id': 'invoice-a',
+            'store_id': _storeId,
+            'invoice_number': 'INV-0001',
+            'type': 'SALE',
+            'customer_id': 'customer-a',
+            'invoice_date': '2026-12-05T10:00:00Z',
+            'total_amount': '120.0000',
+            'paid_amount': '20.0000',
+            'remaining_amount': '100.0000',
+            'created_by': 'seller-a',
+            'status': 'PARTIAL',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'invoice_items',
+        records: [
+          {
+            'id': 'invoice-item-a',
+            'invoice_id': 'invoice-a',
+            'product_id': 'product-a',
+            'quantity': '2.0000',
+            'unit_price': '60.0000',
+            'line_total': '120.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'sales_returns',
+        records: [
+          {
+            'id': 'return-a',
+            'store_id': _storeId,
+            'return_number': 'RET-0001',
+            'original_invoice_id': 'invoice-a',
+            'reason': 'تالف',
+            'total_amount': '10.0000',
+            'refund_method': 'CREDIT',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'return_items',
+        records: [
+          {
+            'id': 'return-item-a',
+            'return_id': 'return-a',
+            'product_id': 'product-a',
+            'quantity': '1.0000',
+          },
+        ],
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerSalesManagementPage(
+          storeId: _storeId,
+          ownerUserId: _ownerId,
+          database: database,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('إدارة المبيعات والفواتير'), findsOneWidget);
+    expect(find.text('INV-0001'), findsOneWidget);
+    expect(find.text('البائع الأول'), findsWidgets);
+    expect(find.text('120.0000'), findsWidgets);
+
+    await tester.tap(find.text('INV-0001'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الفاتورة INV-0001'), findsOneWidget);
+    expect(find.text('عميل الاختبار'), findsOneWidget);
+    expect(find.text('منظف أرضيات'), findsOneWidget);
+    expect(find.text('RET-0001'), findsOneWidget);
+    expect(find.text('متبقي: 100.0000'), findsOneWidget);
+  });
+
+  testWidgets('owner sales search filters invoice rows', (tester) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'invoices',
+        records: [
+          {
+            'id': 'invoice-a',
+            'store_id': _storeId,
+            'invoice_number': 'INV-1001',
+            'type': 'SALE',
+            'invoice_date': '2026-12-05T10:00:00Z',
+            'total_amount': '10.0000',
+            'created_by': 'seller-a',
+            'status': 'PAID',
+          },
+          {
+            'id': 'invoice-b',
+            'store_id': _storeId,
+            'invoice_number': 'INV-2002',
+            'type': 'SALE',
+            'invoice_date': '2026-12-05T11:00:00Z',
+            'total_amount': '20.0000',
+            'created_by': 'seller-a',
+            'status': 'PAID',
+          },
+        ],
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerSalesManagementPage(
+          storeId: _storeId,
+          ownerUserId: _ownerId,
+          database: database,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('owner-sales-search')),
+      '2002',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('INV-2002'), findsOneWidget);
+    expect(find.text('INV-1001'), findsNothing);
+  });
+}
