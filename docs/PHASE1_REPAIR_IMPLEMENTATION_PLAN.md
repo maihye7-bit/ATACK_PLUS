@@ -943,3 +943,84 @@ and complete end-to-end coverage for every owner operation. These gates remain
 open. The owner sections and full Offline-first Outbox coverage are not
 complete, and production readiness is not claimed.
 
+
+
+---
+
+## 21. Integrated application review and Phase B handoff — 2026-12-06
+
+**Reviewed branch:** `repair/verified-fixes`  
+**Reviewed HEAD:** `209481de76d8a77b24f296617daa53a288b6778c`  
+**Review method:** GitHub source inspection, recursive repository tree, workflow runs and job-step results. No project files or databases were changed during the review.
+
+This section supersedes the older frontend checkpoint in §20.8 where it conflicts with the reviewed HEAD. It does not retroactively change historical results.
+
+### 21.1 Verified CI at reviewed HEAD
+
+The following workflow runs were completed successfully on the reviewed HEAD:
+
+- SQL migrations and business/security/sync regression suite: [run 47637816695](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637816695) — PASS.
+- Flutter owner/offline regression, Flutter analyze/tests, Android debug build and Windows debug build: [run 47637817130](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637817130) — PASS.
+- Local Supabase Auth/PostgREST integration and seller provisioning/sync regression: [run 47637817156](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637817156) — PASS.
+
+These are CI results. They do not establish physical-device acceptance, production-hosted acceptance, printer testing, or full multi-device offline acceptance.
+
+### 21.2 Stage A — backend, SQLite and offline synchronization
+
+**Assessment: substantially implemented; not fully accepted.**
+
+Source and CI evidence at the reviewed HEAD confirm:
+- Explicit sync operation types and RPC routing, including fail-closed handling for unsupported operation types.
+- Owner business Outbox operations for product metadata/base price/units, purchases and receipts, customer/supplier payments, inventory adjustments/transfers/counts, expenses and revenues.
+- Local SQLite owner-module snapshots and persisted Outbox state.
+- Server-side RLS/RBAC, device credential binding, delivery/ACK, tombstone, replay, stock and accounting regression coverage.
+
+Open acceptance gates:
+- Physical Android/Windows offline restart and recovery.
+- Real multi-device concurrency and offline replay on separate devices.
+- Production/staging backup-and-restore proof and isolated Staging acceptance.
+- Domain-specific financial/inventory conflict ingestion and corrective-resolution workflow; no generic overwrite or Last Write Wins is permitted.
+- Full end-to-end verification of every owner operation and its corresponding Pull data.
+
+### 21.3 Stage B — owner dashboard and seller experience
+
+**Assessment: partially implemented; active development stage.**
+
+Verified source:
+- `OwnerDashboardPage` exposes the eight requested owner destinations and adapts its section layout to phone/tablet/desktop widths.
+- Six owner business modules exist: products, inventory, customers, purchases, finance and reports.
+- Owner seller/device management remains a separate integrated destination.
+- Product metadata/base-price/unit operations, inventory adjustment/transfer/count operations, purchase/receipt/payment operations, customer payments, and expense/revenue operations have local Outbox paths.
+- The seller UI remains present with offline sale, return, local catalog/stock use and seller invoice history.
+
+Confirmed functional gaps:
+- The customer module currently lists customers and balances and offers customer payment; it does not yet provide a complete customer-management and statement experience.
+- The purchase module lists suppliers/purchases and offers purchase, receipt and payment operations; it does not yet provide complete supplier management and account-statement workflows.
+- The reports module currently displays local aggregate summaries and explicitly warns that these are not authoritative accounting statements or net profit. Trial balance, income statement and balance sheet are not yet delivered as server-authoritative reports.
+- Owner sales monitoring is routed through the sales destination and needs complete administrative search/filter/detail and seller-level views.
+- The owner modules are not yet a complete set of polished, end-to-end business workflows; visible data and write operations vary by module.
+- Seller page preservation is evidenced by source/tests, but broader usability and device acceptance remain open.
+
+### 21.4 Stage C — printing, barcode and final integration
+
+**Assessment: largely open.**
+
+- Barcode text search is present in the seller product-selection flow. This is not evidence of verified camera/scanner hardware integration.
+- The repository source tree does not currently contain a completed invoice-printing implementation or printer integration.
+- Android and Windows debug builds pass in CI, but physical runtime, barcode scanner/camera, and printer tests have not been demonstrated.
+
+### 21.5 Current overall assessment
+
+The previous review estimated the integrated task at approximately 52%: Stage A 85%, Stage B 50%, Stage C 15%. These are engineering estimates, not automated metrics, and should be revised only when new source changes and test evidence justify it.
+
+| Stage | Review estimate | Status |
+|---|---:|---|
+| A — Backend, SQLite, Offline Sync and security | 85% | Implemented substantially; physical/staging acceptance and conflict-resolution gates remain |
+| B — Owner dashboard and seller application | 50% | Partially implemented; active development |
+| C — Printing, barcode and final acceptance | 15% | Mostly open |
+
+### 21.6 Work boundary and handoff
+
+Phase B work is authorized on a dedicated feature branch based on the reviewed `209481d` checkpoint. Preserve `main` and `repair/verified-fixes`; do not merge or create a Pull Request without separate approval. Do not apply hosted migrations, deploy functions, or change production configuration.
+
+The next implementation work should complete real owner workflows in dependency order, preserve the seller sale/return/offline behavior, and add focused tests for each delivered user flow. A section is not complete merely because its navigation tile exists or its data can be displayed.
