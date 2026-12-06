@@ -12,12 +12,14 @@ class SyncRunResult {
     required this.conflictedOperations,
     required this.pendingOperations,
     required this.pulledEvents,
+    this.failedOperations = 0,
   });
 
   final int syncedOperations;
   final int conflictedOperations;
   final int pendingOperations;
   final int pulledEvents;
+  final int failedOperations;
 }
 
 class _SnapshotTable {
@@ -413,6 +415,10 @@ class SyncEngine {
         'PENDING',
       ),
       pulledEvents: pulled,
+      failedOperations: await _store.countOperations(
+        credential.storeId,
+        'FAILED',
+      ),
     );
   }
 
