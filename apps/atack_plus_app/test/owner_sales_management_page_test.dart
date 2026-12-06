@@ -165,8 +165,8 @@ void main() {
     expect(find.text('120.0000'), findsWidgets);
 
     await tester.tap(find.text('INV-0001'));
-    // The dialog content has a scrollable list; wait for the route transition
-    // without requiring every scroll/overlay animation to become idle.
+    // Wait for the dialog route transition with bounded pumps; do not require
+    // every scrollable or overlay animation to become idle.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
