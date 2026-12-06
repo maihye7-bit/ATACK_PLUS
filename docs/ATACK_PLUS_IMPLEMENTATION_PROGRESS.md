@@ -10,12 +10,12 @@
 
 ## Overall assessment
 
-**Estimated integrated progress: 55% (provisional; new Phase B widget tests are not yet executed).**
+**Estimated integrated progress: 57% (provisional; Phase B widget tests are not yet executed).**
 
 | Stage | Estimate | Current status |
 |---|---:|---|
 | A — Backend, SQLite, Offline Sync and security | 85% | Substantially implemented; physical/staging acceptance and domain conflict handling remain |
-| B — Owner Dashboard and seller experience | 56% | Partially implemented; B1/B2 source changes added, tests pending |
+| B — Owner Dashboard and seller experience | 60% | Partially implemented; B1/B2 plus customer/supplier CRUD source changes added, tests pending |
 | C — Printing, barcode and final integration | 15% | Mostly open |
 
 ## Verified repository checkpoint
@@ -102,12 +102,23 @@ Tests added:
 - The owner snapshot now includes the stored `customer_ledgers.balance` field so account statements can display the server-recorded running balance rather than recomputing it locally.
 - Added widget tests for owner sales list/detail/returns and invoice search.
 
-**Verification status:** B1 and B2 focused tests are authored but not executed. The feature branch currently has no associated Actions run. A local clone/test attempt could not start because this execution environment cannot resolve GitHub and has no Flutter/Dart SDK. Do not mark either slice PASS until the focused tests and full Flutter analyze/test/build workflows pass on the exact feature revision.
+## Stage B implementation update — customer and supplier maintenance
+
+- Added offline customer and supplier creation and metadata editing through the existing generic Outbox contract.
+- Added explicit operation types for customer/supplier INSERT and UPDATE. These use the existing server allowlist and server-side `customers.write` / `suppliers.write` permissions; no new RPC fallback or new database permission was invented.
+- The local records are written alongside the Outbox operation so the owner can continue working offline. Code/name are required, optional contact fields are normalized, and duplicate codes are checked against the current local store before queueing. The server remains authoritative for final uniqueness and acceptance.
+- Added customer/supplier create buttons and edit actions to the owner modules. Existing account statements and payment flows remain available.
+- Added widget tests for offline customer and supplier creation. These tests are authored but not executed.
+
+**Verification status:** B1/B2 and customer/supplier maintenance tests are authored but not executed. The feature branch currently has no associated Actions run. A local clone/test attempt could not start because this execution environment cannot resolve GitHub and has no Flutter/Dart SDK. Do not mark these slices PASS until focused tests and full Flutter analyze/test/build workflows pass on the exact feature revision.
 
 ## Active work sequence
 
 - B1: Customer and supplier account views/statements — implemented; tests added, execution pending.
 - B2: Owner sales administration and seller-level invoice visibility — implemented; tests added, execution pending.
-- B3: Complete remaining owner workflow gaps and improve responsive/empty/error/offline states.
+- B3: Customer and supplier create/edit workflows — implemented; tests added, execution pending.
+- B4: Complete remaining owner workflow gaps and improve responsive/empty/error/offline states.
+- B5: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
+- B6: Regression tests for each owner and seller workflow.
 - B4: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
 - B5: Regression tests for each owner and seller workflow.
