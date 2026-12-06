@@ -482,85 +482,78 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     Map<String, dynamic>? existing,
     required Future<String> Function(Map<String, String>) save,
   }) async {
-    final controllers = <String, TextEditingController>{
+    // Form fields own their editing state for the lifetime of the dialog route.
+    // This avoids disposing controllers while the reverse transition is still
+    // rebuilding the outgoing dialog.
+    final values = <String, String>{
       for (final field in fields)
-        field: TextEditingController(
-          text: existing?[field]?.toString() ?? '',
-        ),
+        field: existing?[field]?.toString() ?? '',
     };
     var saving = false;
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(title),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final field in fields)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
-                          controller: controllers[field],
-                          keyboardType: field == 'phone'
-                              ? TextInputType.phone
-                              : TextInputType.text,
-                          decoration: InputDecoration(
-                            labelText: _partyFieldLabel(field),
-                          ),
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final field in fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: TextFormField(
+                        initialValue: values[field],
+                        keyboardType: field == 'phone'
+                            ? TextInputType.phone
+                            : TextInputType.text,
+                        onChanged: (value) => values[field] = value,
+                        decoration: InputDecoration(
+                          labelText: _partyFieldLabel(field),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setDialogState(() => saving = true);
-                        try {
-                          await save({
-                            for (final field in fields)
-                              field: controllers[field]!.text,
-                          });
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                          _reload();
-                          _showMessage(
-                            'حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.',
-                          );
-                        } on ArgumentError catch (error) {
-                          _showMessage(
-                            error.message?.toString() ?? 'بيانات غير صالحة.',
-                          );
-                          setDialogState(() => saving = false);
-                        } on FormatException catch (error) {
-                          _showMessage(error.message);
-                          setDialogState(() => saving = false);
-                        }
-                      },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() => saving = true);
+                      try {
+                        await save(values);
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        _reload();
+                        _showMessage(
+                          'حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.',
+                        );
+                      } on ArgumentError catch (error) {
+                        _showMessage(
+                          error.message?.toString() ?? 'بيانات غير صالحة.',
+                        );
+                        setDialogState(() => saving = false);
+                      } on FormatException catch (error) {
+                        _showMessage(error.message);
+                        setDialogState(() => saving = false);
+                      }
+                    },
+              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+            ),
+          ],
         ),
-      );
-    } finally {
-      for (final controller in controllers.values) {
-        controller.dispose();
-      }
-    }
+      ),
+    );
   }
 
   Future<void> _createCustomer() => _showPartyEditor(
