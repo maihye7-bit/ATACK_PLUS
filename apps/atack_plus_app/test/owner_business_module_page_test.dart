@@ -809,9 +809,8 @@ void main() {
         records: [
           {
             'id': '123e4567-e89b-42d3-a456-426614174033',
-            'store_id': _storeId,
             'name': 'المستودع الرئيسي',
-            'is_active': true,
+            'is_default': true,
           },
         ],
       );
