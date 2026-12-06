@@ -168,7 +168,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpUntilSalesSnapshotLoads(tester);
 
     expect(find.text('إدارة المبيعات والفواتير'), findsOneWidget);
     expect(find.text('INV-0001'), findsOneWidget);
@@ -232,7 +232,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpUntilSalesSnapshotLoads(tester);
 
     expect(find.text('INV-OFFLINE'), findsOneWidget);
     expect(find.text('بائع محفوظ محلياً'), findsWidgets);
@@ -277,7 +277,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpUntilSalesSnapshotLoads(tester);
 
     await tester.enterText(
       find.byKey(const Key('owner-sales-search')),
