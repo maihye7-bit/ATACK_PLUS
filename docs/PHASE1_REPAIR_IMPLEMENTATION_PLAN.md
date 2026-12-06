@@ -1060,3 +1060,14 @@ Implemented on `feature/phase-b-owner-dashboard`:
 **Verification:** tests have been authored but not run. The GitHub connector did not create Actions runs for the feature branch commits; this environment has no Flutter/Dart SDK and could not clone GitHub because DNS/network access is unavailable. These Phase B slices remain unaccepted until focused tests, Flutter analyze, full tests, and Android/Windows builds run against the exact revision.
 
 **Current safety boundary:** no hosted database changes, no production permission changes, no merge to `main`, and no Pull Request.
+
+
+### 22.2 Phase B — customer and supplier maintenance workflows (2026-12-06)
+
+- Added owner-facing customer and supplier creation and metadata editing forms.
+- Added `CUSTOMER_CREATE`, `CUSTOMER_UPDATE`, `SUPPLIER_CREATE`, and `SUPPLIER_UPDATE` operation types. Each uses the existing generic Push INSERT/UPDATE contract for `customers` and `suppliers`; the server's existing column allowlists and `customers.write` / `suppliers.write` permission checks remain authoritative.
+- The queue stores the local record and Outbox operation together. Required code/name fields are validated; optional contact fields are normalized; local duplicate-code checks provide early feedback while the server remains authoritative for final uniqueness.
+- Customer and supplier list cards now expose edit actions alongside the read-only account statement. Existing payment and purchase flows remain intact.
+- Added widget tests for offline customer and supplier creation.
+
+**Verification:** tests have not yet been run. These operations remain unaccepted until the focused tests and full Flutter analyze/test/build CI pass on the exact feature revision. No new SQL migration or production permission change was made for this slice.
