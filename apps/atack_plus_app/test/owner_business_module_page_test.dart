@@ -75,6 +75,27 @@ void main() {
         'stock_count_sessions',
         'stock_count_items',
       ],
+      OwnerBusinessModule.customers => const [
+        'customers',
+        'invoices',
+        'customer_ledgers',
+        'customer_payments',
+        'payment_allocations',
+        'sales_returns',
+      ],
+      OwnerBusinessModule.purchases => const [
+        'products',
+        'locations',
+        'suppliers',
+        'purchases',
+        'purchase_items',
+        'purchase_returns',
+        'supplier_ledger',
+        'supplier_payments',
+        'purchase_receipts',
+        'purchase_closures',
+        'purchase_amendments',
+      ],
       OwnerBusinessModule.finance => const [
         'expenses',
         'revenues',
@@ -105,6 +126,136 @@ void main() {
       ),
     );
   }
+
+
+  testWidgets('customer module opens a statement from stored ledger rows', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: [
+          {
+            'id': 'customer-a',
+            'store_id': _storeId,
+            'name': 'عميل الجملة',
+            'phone': '0550000000',
+            'current_debt': '125.0000',
+            'credit_balance': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customer_ledgers',
+        records: [
+          {
+            'id': 'customer-ledger-a',
+            'customer_id': 'customer-a',
+            'type': 'SALE',
+            'amount': '150.0000',
+            'balance': '150.0000',
+            'description': 'فاتورة بيع C-001',
+            'reference_id': 'invoice-a',
+            'created_at': '2026-12-05T10:00:00Z',
+          },
+          {
+            'id': 'customer-ledger-b',
+            'customer_id': 'customer-a',
+            'type': 'PAYMENT',
+            'amount': '-25.0000',
+            'balance': '125.0000',
+            'description': 'دفعة نقدية',
+            'reference_id': 'payment-a',
+            'created_at': '2026-12-06T10:00:00Z',
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    expect(find.text('عميل الجملة'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('customer-statement-customer-a')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('كشف حساب العميل — عميل الجملة'), findsOneWidget);
+    expect(find.text('فاتورة بيع C-001'), findsOneWidget);
+    expect(find.text('دفعة نقدية'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 125.0000'), findsOneWidget);
+  });
+
+  testWidgets('supplier module searches suppliers and opens ledger statement', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-a',
+            'store_id': _storeId,
+            'name': 'مورد المنظفات',
+            'phone': '0660000000',
+            'current_debt': '80.0000',
+          },
+          {
+            'id': 'supplier-b',
+            'store_id': _storeId,
+            'name': 'مورد آخر',
+            'phone': '0770000000',
+            'current_debt': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'supplier_ledger',
+        records: [
+          {
+            'id': 'supplier-ledger-a',
+            'supplier_id': 'supplier-a',
+            'type': 'PURCHASE',
+            'amount': '100.0000',
+            'balance': '100.0000',
+            'description': 'شراء P-001',
+            'reference_id': 'purchase-a',
+            'created_at': '2026-12-05T10:00:00Z',
+          },
+          {
+            'id': 'supplier-ledger-b',
+            'supplier_id': 'supplier-a',
+            'type': 'PAYMENT',
+            'amount': '-20.0000',
+            'balance': '80.0000',
+            'description': 'دفعة للمورد',
+            'reference_id': 'payment-b',
+            'created_at': '2026-12-06T10:00:00Z',
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    expect(find.text('مورد المنظفات'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('owner-account-search')),
+      '0660',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('مورد المنظفات'), findsOneWidget);
+    expect(find.text('مورد آخر'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('supplier-statement-supplier-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('كشف حساب المورد — مورد المنظفات'), findsOneWidget);
+    expect(find.text('شراء P-001'), findsOneWidget);
+    expect(find.text('دفعة للمورد'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 80.0000'), findsOneWidget);
+  });
 
   testWidgets('products module reads product and stock data from SQLite', (
     tester,
