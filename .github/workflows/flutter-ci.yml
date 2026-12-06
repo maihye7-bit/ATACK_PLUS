@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/phase-b-owner-dashboard
+      - fix/phase-b-regression-bundle
   pull_request:
     branches:
       - main
