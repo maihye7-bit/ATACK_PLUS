@@ -219,7 +219,27 @@ void main() {
     },
   );
 
-  test('keeps product metadata pushes separate from price changes', () async {
+  test('creates a product and queues its base sale price after the insert', () async {
+    await queue.createProduct(
+      name: 'Detergent',
+      primaryUnitId: 'liter',
+      defaultSalePrice: '125.5000',
+    );
+    final pending = await store.pendingOperations(_storeId);
+    expect(pending, hasLength(2));
+    expect(pending[0].operationType, SyncOperationType.productCreate);
+    expect(pending[0].payload, isNot(contains('default_sale_price')));
+    expect(pending[1].operationType, SyncOperationType.productPriceUpdate);
+    expect(pending[1].payload['expected_default_sale_price'], '0.0000');
+    expect(pending[1].payload['default_sale_price'], '125.5000');
+    final product = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(product['default_sale_price'], '125.5000');
+  });
+
+  test('keeps product metadata pushes separate from price changes', async {
     await queue.createProduct(
       name: 'Coffee',
       primaryUnitId: 'pcs',
