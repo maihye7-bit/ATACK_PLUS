@@ -105,7 +105,7 @@ class SyncEngine {
     ),
     _SnapshotTable(
       'customer_ledgers',
-      'id,customer_id,type,amount,description,reference_id,created_by,'
+      'id,customer_id,type,amount,balance,description,reference_id,created_by,'
           'created_at',
       hasStoreId: false,
     ),
