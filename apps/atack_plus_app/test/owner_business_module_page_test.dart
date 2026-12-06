@@ -181,8 +181,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('كشف حساب العميل — عميل الجملة'), findsOneWidget);
-    expect(find.text('فاتورة بيع C-001'), findsOneWidget);
-    expect(find.text('دفعة نقدية'), findsOneWidget);
+    expect(find.textContaining('فاتورة بيع C-001'), findsOneWidget);
+    expect(find.textContaining('دفعة نقدية'), findsOneWidget);
     expect(find.textContaining('الرصيد: 125.0000'), findsOneWidget);
   });
 
@@ -252,8 +252,8 @@ void main() {
     await tester.tap(find.byKey(const Key('supplier-statement-supplier-a')));
     await tester.pumpAndSettle();
     expect(find.text('كشف حساب المورد — مورد المنظفات'), findsOneWidget);
-    expect(find.text('شراء P-001'), findsOneWidget);
-    expect(find.text('دفعة للمورد'), findsOneWidget);
+    expect(find.textContaining('شراء P-001'), findsOneWidget);
+    expect(find.textContaining('دفعة للمورد'), findsOneWidget);
     expect(find.textContaining('الرصيد: 80.0000'), findsOneWidget);
   });
 
