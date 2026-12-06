@@ -357,7 +357,7 @@ void main() {
     await tester.tap(find.text('كيلو (kg)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -397,7 +397,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '12.5000');
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -443,7 +443,7 @@ void main() {
     await tester.enterText(fields.at(1), '115.5000');
     await tester.enterText(fields.at(2), '80.2500');
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -631,7 +631,7 @@ void main() {
       'المورد الجديد',
     );
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -708,7 +708,7 @@ void main() {
     await tester.enterText(fields.at(0), 'Utilities');
     await tester.enterText(fields.at(2), '4.5000');
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -763,7 +763,7 @@ void main() {
     await tester.enterText(fields.at(0), 'Other income');
     await tester.enterText(fields.at(2), '8.2500');
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
