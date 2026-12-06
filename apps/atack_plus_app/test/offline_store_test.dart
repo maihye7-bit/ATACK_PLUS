@@ -354,6 +354,52 @@ void main() {
     },
   );
 
+  test('queues an owner edit and upserts the existing local record atomically', () async {
+    await store.applySnapshotRecords(
+      storeId: 'store-a',
+      tableName: 'customers',
+      records: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'customer-a',
+          'store_id': 'store-a',
+          'code': 'C-001',
+          'name': 'Old name',
+        },
+      ],
+    );
+
+    await store.enqueueOperation(
+      operationId: 'operation-customer-edit',
+      storeId: 'store-a',
+      userId: 'owner-a',
+      operationType: SyncOperationType.customerUpdate,
+      entityId: 'customer-a',
+      payload: <String, Object?>{
+        'id': 'customer-a',
+        'store_id': 'store-a',
+        'name': 'New name',
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'customers': [
+          <String, Object?>{
+            'id': 'customer-a',
+            'store_id': 'store-a',
+            'code': 'C-001',
+            'name': 'New name',
+          },
+        ],
+      },
+    );
+
+    final customers = await store.records(
+      storeId: 'store-a',
+      tableName: 'customers',
+    );
+    expect(customers, hasLength(1));
+    expect(customers.single['name'], 'New name');
+    expect(await store.pendingOperations('store-a'), hasLength(1));
+  });
+
   test('counts an operation attempt once when it becomes a conflict', () async {
     await store.enqueueOperation(
       operationId: 'operation-b',
