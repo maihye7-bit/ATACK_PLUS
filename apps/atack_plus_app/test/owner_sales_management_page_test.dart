@@ -39,6 +39,17 @@ void main() {
     }
   });
 
+  Future<void> pumpUntilSalesSnapshotLoads(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 200; attempt++) {
+      await tester.pump();
+      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    throw TestFailure('Owner sales snapshot did not finish loading');
+  }
+
   testWidgets('owner sales page lists seller invoices and opens details', (
     tester,
   ) async {
