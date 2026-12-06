@@ -293,10 +293,21 @@ class OwnerOperationQueue {
     String? description,
     String? categoryId,
     String? brandId,
+    String? defaultSalePrice,
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty || primaryUnitId.trim().isEmpty) {
       throw ArgumentError('Product name and primary unit are required');
+    }
+    final parsedSalePrice = defaultSalePrice == null
+        ? null
+        : _nonNegative(defaultSalePrice, 'defaultSalePrice');
+    if (parsedSalePrice != null && parsedSalePrice.scaledValue <= 0) {
+      throw ArgumentError.value(
+        defaultSalePrice,
+        'defaultSalePrice',
+        'Sale price must be greater than zero',
+      );
     }
     final productId = _uuid.v4();
     final operationId = _uuid.v4();
@@ -330,6 +341,16 @@ class OwnerOperationQueue {
         ],
       },
     );
+    if (parsedSalePrice != null) {
+      await updateProductBasePrice(
+        existing: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'default_sale_price': '0.0000',
+        },
+        newPrice: parsedSalePrice.toString(),
+      );
+    }
     return operationId;
   }
 
