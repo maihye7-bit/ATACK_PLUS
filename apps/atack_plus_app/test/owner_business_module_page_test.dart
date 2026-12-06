@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:material_ui/material_ui.dart'
     show
+        AlertDialog,
         CircularProgressIndicator,
         DropdownButtonFormField,
         MaterialApp,
@@ -490,9 +491,9 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),
     );
-    await tester.enterText(fields.at(1), 'C-100');
-    await tester.enterText(fields.at(2), 'عميل جديد');
-    await tester.enterText(fields.at(3), '0551234567');
+    await tester.enterText(fields.at(0), 'C-100');
+    await tester.enterText(fields.at(1), 'عميل جديد');
+    await tester.enterText(fields.at(2), '0551234567');
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
@@ -520,9 +521,9 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),
     );
-    await tester.enterText(fields.at(1), 'S-100');
-    await tester.enterText(fields.at(2), 'مورد جديد');
-    await tester.enterText(fields.at(3), '0661234567');
+    await tester.enterText(fields.at(0), 'S-100');
+    await tester.enterText(fields.at(1), 'مورد جديد');
+    await tester.enterText(fields.at(2), '0661234567');
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
