@@ -126,6 +126,12 @@ class SyncEngine {
   ];
 
   static const _ownerSnapshotTables = <_SnapshotTable>[
+    // The owner may read seller display identities under users.manage.
+    // Only non-secret profile fields are synchronized to the owner's device.
+    _SnapshotTable(
+      'users',
+      'id,store_id,full_name,phone,is_active',
+    ),
     _SnapshotTable(
       'categories',
       'id,store_id,parent_id,name,code,sort_order,is_active',
@@ -282,6 +288,7 @@ class SyncEngine {
   ];
 
   static const _ownerPullTables = <String>[
+    'users',
     'categories',
     'brands',
     'suppliers',
