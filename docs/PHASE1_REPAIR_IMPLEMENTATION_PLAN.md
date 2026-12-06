@@ -1053,7 +1053,7 @@ Implemented on `feature/phase-b-owner-dashboard`:
 - Added `OwnerSalesManagementPage` and routed the owner sales destination to it.
 - The page reads local invoice, invoice-item, product, customer, return and return-item records.
 - Added invoice/customer search, seller filtering, seller-level invoice counts and gross invoice totals, invoice detail display, and related return visibility.
-- Seller display names are requested through the existing owner-scoped `AccountAuthService.listSellers`. If unavailable, the invoice list remains accessible and displays seller IDs. No user-profile table was added to generic synchronization and no sync/RLS permission was widened.
+- Seller display names are requested through the existing owner-scoped `AccountAuthService.listSellers` and cached locally for offline review. If neither online data nor a cache is available, the invoice list remains accessible and displays seller IDs. No user-profile table was added to generic synchronization and no sync/RLS permission was widened.
 - Added widget tests for the owner sales list, invoice details/returns and search.
 - Added the server-recorded `customer_ledgers.balance` to the initial SQLite snapshot selection for the customer account statement.
 
@@ -1068,6 +1068,6 @@ Implemented on `feature/phase-b-owner-dashboard`:
 - Added `CUSTOMER_CREATE`, `CUSTOMER_UPDATE`, `SUPPLIER_CREATE`, and `SUPPLIER_UPDATE` operation types. Each uses the existing generic Push INSERT/UPDATE contract for `customers` and `suppliers`; the server's existing column allowlists and `customers.write` / `suppliers.write` permission checks remain authoritative.
 - The queue stores the local record and Outbox operation together. Required code/name fields are validated; optional contact fields are normalized; local duplicate-code checks provide early feedback while the server remains authoritative for final uniqueness.
 - Customer and supplier list cards now expose edit actions alongside the read-only account statement. Existing payment and purchase flows remain intact.
-- Added widget tests for offline customer and supplier creation.
+- Added widget tests for offline customer and supplier creation and metadata editing.
 
 **Verification:** tests have not yet been run. These operations remain unaccepted until the focused tests and full Flutter analyze/test/build CI pass on the exact feature revision. No new SQL migration or production permission change was made for this slice.
