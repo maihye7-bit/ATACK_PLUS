@@ -91,10 +91,13 @@ void main() {
         'purchases',
         'purchase_items',
         'purchase_returns',
+        'purchase_return_items',
         'supplier_ledger',
         'supplier_payments',
         'purchase_receipts',
+        'purchase_receipt_items',
         'purchase_closures',
+        'purchase_closure_items',
         'purchase_amendments',
       ],
       OwnerBusinessModule.finance => const [
@@ -847,6 +850,157 @@ void main() {
         '123e4567-e89b-42d3-a456-426614174032',
       },
     );
+  });
+
+  testWidgets('purchase details show accepted rejected closed and returned quantities', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': 'product-a',
+            'store_id': _storeId,
+            'name': 'منظف متعدد الاستعمالات',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-a',
+            'store_id': _storeId,
+            'name': 'المورد الرئيسي',
+            'current_debt': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchases',
+        records: [
+          {
+            'id': 'purchase-a',
+            'store_id': _storeId,
+            'purchase_number': 'PO-TEST-01',
+            'supplier_id': 'supplier-a',
+            'total_amount': '100.0000',
+            'remaining_amount': '20.0000',
+            'status': 'PARTIALLY_RECEIVED',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_items',
+        records: [
+          {
+            'id': 'purchase-item-a',
+            'purchase_id': 'purchase-a',
+            'product_id': 'product-a',
+            'quantity': '10.0000',
+            'unit_price': '10.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_receipts',
+        records: [
+          {
+            'id': 'receipt-a',
+            'store_id': _storeId,
+            'purchase_id': 'purchase-a',
+            'receipt_number': 'RC-01',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_receipt_items',
+        records: [
+          {
+            'id': 'receipt-item-a',
+            'store_id': _storeId,
+            'receipt_id': 'receipt-a',
+            'purchase_item_id': 'purchase-item-a',
+            'accepted_quantity': '6.0000',
+            'rejected_quantity': '2.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_closures',
+        records: [
+          {
+            'id': 'closure-a',
+            'store_id': _storeId,
+            'purchase_id': 'purchase-a',
+            'reason': 'المتبقي غير متاح',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_closure_items',
+        records: [
+          {
+            'id': 'closure-item-a',
+            'store_id': _storeId,
+            'closure_id': 'closure-a',
+            'purchase_item_id': 'purchase-item-a',
+            'quantity': '2.0000',
+            'reason': 'نفد لدى المورد',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_returns',
+        records: [
+          {
+            'id': 'return-a',
+            'store_id': _storeId,
+            'return_number': 'RET-01',
+            'original_purchase_id': 'purchase-a',
+            'total_amount': '10.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_return_items',
+        records: [
+          {
+            'id': 'return-item-a',
+            'return_id': 'return-a',
+            'product_id': 'product-a',
+            'quantity': '1.0000',
+            'line_total': '10.0000',
+          },
+        ],
+      );
+    });
+
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+    expect(find.text('PO-TEST-01'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('owner-purchase-details-purchase-a')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('منظف متعدد الاستعمالات'), findsOneWidget);
+    expect(find.textContaining('المقبول: 6.0000'), findsOneWidget);
+    expect(find.textContaining('المرفوض: 2.0000'), findsOneWidget);
+    expect(find.textContaining('المغلق: 2.0000'), findsOneWidget);
+    expect(find.textContaining('إغلاقات المتبقي: 1'), findsOneWidget);
+    expect(find.textContaining('مرتجعات المشتريات: 1'), findsOneWidget);
+    expect(find.textContaining('10.0000'), findsWidgets);
   });
 
 }
