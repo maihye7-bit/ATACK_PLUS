@@ -269,7 +269,7 @@ void main() {
   });
 
   test('pushes each Outbox type to its explicit RPC contract', () async {
-    final calls = <String, Map<String, Object?>>{};
+    final calls = <String, List<Map<String, Object?>>>{};
     var index = 0;
     for (final operationType in SyncOperationType.values) {
       final operationId = 'outbox-operation-${index++}';
@@ -285,16 +285,16 @@ void main() {
 
     final gateway = _FakeSyncRpcGateway((function, parameters) async {
       if (function == 'create_outbox_entry') {
-        calls[function] = parameters;
+        calls.putIfAbsent(function, () => <Map<String, Object?>>[]).add(parameters);
         return 'server-outbox-id';
       }
       if (function == 'apply_outbox_operation') {
-        calls[function] = parameters;
+        calls.putIfAbsent(function, () => <Map<String, Object?>>[]).add(parameters);
         return {'success': true, 'replayed': false};
       }
       if (function != 'get_unsynced_records_page' &&
           function != 'acknowledge_sync_cursor') {
-        calls[function] = parameters;
+        calls.putIfAbsent(function, () => <Map<String, Object?>>[]).add(parameters);
         return {'success': true, 'replayed': false};
       }
       return _emptySyncPage(function, parameters);
@@ -315,17 +315,29 @@ void main() {
     });
     expect(result.syncedOperations, SyncOperationType.values.length);
     expect(result.pendingOperations, 0);
-    expect(calls['process_sale_invoice']!['p_device_token'], deviceToken);
-    expect(calls['create_stock_transfer']!['p_device_token'], isNull);
+    expect(calls['process_sale_invoice']!.single['p_device_token'], deviceToken);
+    expect(calls['create_stock_transfer']!.single['p_device_token'], isNull);
     expect(
-      (calls['create_stock_transfer']!['p_payload']
+      (calls['create_stock_transfer']!.single['p_payload']
           as Map<String, Object?>)['device_token'],
       deviceToken,
     );
-    expect(calls['process_purchase']!['p_device_token'], isNull);
-    expect(calls['create_outbox_entry']!['p_table_name'], 'products');
-    expect(calls['create_outbox_entry']!['p_device_token'], deviceToken);
-    expect(calls['apply_outbox_operation']!['p_outbox_id'], 'server-outbox-id');
+    expect(calls['process_purchase']!.single['p_device_token'], isNull);
+    final genericOutboxCalls = calls['create_outbox_entry']!;
+    expect(
+      genericOutboxCalls.map((call) => call['p_table_name']).toSet(),
+      {'products', 'customers', 'suppliers'},
+    );
+    expect(
+      genericOutboxCalls.every((call) => call['p_device_token'] == deviceToken),
+      isTrue,
+    );
+    final applyOutboxCalls = calls['apply_outbox_operation']!;
+    expect(applyOutboxCalls, hasLength(6));
+    expect(
+      applyOutboxCalls.every((call) => call['p_outbox_id'] == 'server-outbox-id'),
+      isTrue,
+    );
   });
 
   test('does not push an outbox operation owned by another seller', () async {
