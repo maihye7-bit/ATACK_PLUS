@@ -474,6 +474,60 @@ void main() {
     expect(find.textContaining('المحجوز: 0.5000'), findsOneWidget);
   });
 
+  testWidgets('owner creates a customer through the offline Outbox', (
+    tester,
+  ) async {
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('إضافة عميل دون اتصال'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), 'C-100');
+    await tester.enterText(fields.at(2), 'عميل جديد');
+    await tester.enterText(fields.at(3), '0551234567');
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.customerCreate);
+    expect(operation.payload['code'], 'C-100');
+    expect(operation.payload['name'], 'عميل جديد');
+    final customers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'customers'),
+    ))!;
+    expect(customers.single['name'], 'عميل جديد');
+  });
+
+  testWidgets('owner creates a supplier through the offline Outbox', (
+    tester,
+  ) async {
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('إضافة مورد دون اتصال'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), 'S-100');
+    await tester.enterText(fields.at(2), 'مورد جديد');
+    await tester.enterText(fields.at(3), '0661234567');
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.supplierCreate);
+    expect(operation.payload['code'], 'S-100');
+    expect(operation.payload['name'], 'مورد جديد');
+    final suppliers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'suppliers'),
+    ))!;
+    expect(suppliers.single['name'], 'مورد جديد');
+  });
+
   testWidgets('finance module offers chart accounts for expense and payment', (
     tester,
   ) async {
