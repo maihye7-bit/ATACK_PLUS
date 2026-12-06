@@ -167,10 +167,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       'purchases',
       'purchase_items',
       'purchase_returns',
+      'purchase_return_items',
       'supplier_ledger',
       'supplier_payments',
       'purchase_receipts',
+      'purchase_receipt_items',
       'purchase_closures',
+      'purchase_closure_items',
       'purchase_amendments',
     ],
     OwnerBusinessModule.finance => const [
@@ -2879,6 +2882,20 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final purchases = records['purchases']!;
     final supplierPayments = records['supplier_payments']!;
     final supplierLedger = records['supplier_ledger']!;
+    final purchaseItems = records['purchase_items']!;
+    final receipts = records['purchase_receipts']!;
+    final receiptItems = records['purchase_receipt_items']!;
+    final closures = records['purchase_closures']!;
+    final closureItems = records['purchase_closure_items']!;
+    final amendments = records['purchase_amendments']!;
+    final returns = records['purchase_returns']!;
+    final returnItems = records['purchase_return_items']!;
+    final products = records['products']!;
+    String productName(Object? id) {
+      final product = _findById(products, id);
+      return product == null ? (id?.toString() ?? '—') : _text(product, 'name');
+    }
+
     return [
       _summary('الموردون', allSuppliers.length.toString()),
       _summary('المشتريات', purchases.length.toString()),
@@ -2886,16 +2903,105 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       _accountSearchField(),
       if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
       ...purchases.map((purchase) {
-        final supplier = _findById(suppliers, purchase['supplier_id']);
+        final purchaseId = purchase['id']?.toString();
+        final lines = purchaseItems
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final purchaseReceipts = receipts
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final receiptIds = purchaseReceipts.map((row) => row['id']?.toString()).toSet();
+        final relatedReceiptItems = receiptItems
+            .where((row) => receiptIds.contains(row['receipt_id']?.toString()))
+            .toList();
+        final purchaseClosures = closures
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final closureIds = purchaseClosures.map((row) => row['id']?.toString()).toSet();
+        final relatedClosureItems = closureItems
+            .where((row) => closureIds.contains(row['closure_id']?.toString()))
+            .toList();
+        final purchaseAmendments = amendments
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final purchaseReturns = returns
+            .where((row) => row['original_purchase_id']?.toString() == purchaseId)
+            .toList();
+        final returnIds = purchaseReturns.map((row) => row['id']?.toString()).toSet();
+        final relatedReturnItems = returnItems
+            .where((row) => returnIds.contains(row['return_id']?.toString()))
+            .toList();
+        final supplier = _findById(allSuppliers, purchase['supplier_id']);
         return Card(
-          child: ListTile(
+          child: ExpansionTile(
+            key: Key('owner-purchase-details-' + (purchaseId ?? '')),
             title: Text(_text(purchase, 'purchase_number')),
             subtitle: Text(
-              'المورد: ${supplier == null ? '—' : _text(supplier, 'name')} · '
-              'الإجمالي: ${_amount(purchase['total_amount'])} · '
-              'المتبقي: ${_amount(purchase['remaining_amount'])} · '
-              'الحالة: ${_text(purchase, 'status')}',
+              'المورد: ' + (supplier == null ? '—' : _text(supplier, 'name')) +
+              ' · الإجمالي: ' + _amount(purchase['total_amount']) +
+              ' · المتبقي: ' + _amount(purchase['remaining_amount']) +
+              ' · الحالة: ' + _text(purchase, 'status'),
             ),
+            children: [
+              if (lines.isEmpty)
+                const ListTile(title: Text('لا توجد تفاصيل أصناف محلية لهذا الشراء.')),
+              ...lines.map((line) {
+                final lineId = line['id']?.toString();
+                final relatedLineReceipts = relatedReceiptItems
+                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .toList();
+                final relatedLineClosures = relatedClosureItems
+                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .toList();
+                return ListTile(
+                  dense: true,
+                  title: Text(productName(line['product_id'])),
+                  subtitle: Text(
+                    'المطلوب: ' + _amount(line['quantity']) +
+                    ' · المقبول: ' + _sum(relatedLineReceipts.map((row) => row['accepted_quantity'])) +
+                    ' · المرفوض: ' + _sum(relatedLineReceipts.map((row) => row['rejected_quantity'])) +
+                    ' · المغلق: ' + _sum(relatedLineClosures.map((row) => row['quantity'])),
+                  ),
+                );
+              }),
+              if (purchaseReceipts.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: Text('سجلات الاستلام: ' + purchaseReceipts.length.toString()),
+                  subtitle: Text(
+                    'الكمية المقبولة: ' + _sum(relatedReceiptItems.map((row) => row['accepted_quantity'])) +
+                    ' · المرفوضة: ' + _sum(relatedReceiptItems.map((row) => row['rejected_quantity'])),
+                  ),
+                ),
+              if (purchaseClosures.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text('إغلاقات المتبقي: ' + purchaseClosures.length.toString()),
+                  subtitle: Text(
+                    purchaseClosures.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                  ),
+                ),
+              if (purchaseAmendments.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.edit_note),
+                  title: Text('تعديلات موثقة: ' + purchaseAmendments.length.toString()),
+                  subtitle: Text(
+                    purchaseAmendments.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                  ),
+                ),
+              if (purchaseReturns.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.assignment_return_outlined),
+                  title: Text('مرتجعات المشتريات: ' + purchaseReturns.length.toString()),
+                  subtitle: Text(
+                    'إجمالي قيمة المرتجعات المسجلة: ' + _sum(relatedReturnItems.map((row) => row['line_total'])),
+                  ),
+                ),
+            ],
           ),
         );
       }),
@@ -2913,13 +3019,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
-              'الهاتف: ${_text(supplier, 'phone')} · '
-              'الدين: ${_amount(supplier['current_debt'])}',
+              'الهاتف: ' + _text(supplier, 'phone') +
+              ' · الدين: ' + _amount(supplier['current_debt']),
             ),
             trailing: Wrap(
               children: [
                 IconButton(
-                  key: Key('supplier-statement-$supplierId'),
+                  key: Key('supplier-statement-' + (supplierId ?? '')),
                   tooltip: 'كشف حساب المورد',
                   onPressed: () => _showAccountStatement(
                     accountName: _text(supplier, 'name'),
@@ -2929,7 +3035,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   icon: const Icon(Icons.receipt_long_outlined),
                 ),
                 IconButton(
-                  key: Key('supplier-edit-$supplierId'),
+                  key: Key('supplier-edit-' + (supplierId ?? '')),
                   tooltip: 'تعديل بيانات المورد',
                   onPressed: () => _editSupplier(supplier),
                   icon: const Icon(Icons.edit_outlined),
