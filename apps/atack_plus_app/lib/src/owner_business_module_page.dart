@@ -2089,14 +2089,20 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .toList();
     final products = records['products']!
         .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .where((row) => row['id'] is String && (row['id'] as String).isNotEmpty)
         .toList();
     if (locations.isEmpty) {
       _showMessage('زامن مستودعاً نشطاً أولاً.');
       return;
     }
+    if (products.isEmpty) {
+      _showMessage('زامن منتجاً نشطاً واحداً على الأقل لبدء الجرد.');
+      return;
+    }
     final reason = TextEditingController();
     String? locationId = locations.first['id']?.toString();
     var countMode = 'FULL';
+    final selectedProductIds = <String>{};
     var saving = false;
     try {
       await showDialog<void>(
@@ -2104,41 +2110,69 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: const Text('بدء جرد مخزون'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: locationId,
-                  decoration: const InputDecoration(labelText: 'المستودع'),
-                  items: locations
-                      .map(
-                        (row) => DropdownMenuItem(
-                          value: row['id']?.toString(),
-                          child: Text(_text(row, 'name')),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) =>
-                      setDialogState(() => locationId = value),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: countMode,
-                  decoration: const InputDecoration(labelText: 'نطاق الجرد'),
-                  items: const [
-                    DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
-                    DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: locationId,
+                    decoration: const InputDecoration(labelText: 'المستودع'),
+                    items: locations
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => locationId = value),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: countMode,
+                    decoration: const InputDecoration(labelText: 'نطاق الجرد'),
+                    items: const [
+                      DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
+                      DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => countMode = value);
+                      }
+                    },
+                  ),
+                  if (countMode == 'PARTIAL') ...[
+                    const SizedBox(height: 8),
+                    const Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('اختر المنتجات المشمولة في الجرد الجزئي'),
+                    ),
+                    ...products.map((product) {
+                      final productId = product['id'] as String;
+                      return CheckboxListTile(
+                        key: Key('inventory-count-product-$productId'),
+                        contentPadding: EdgeInsets.zero,
+                        value: selectedProductIds.contains(productId),
+                        title: Text(_text(product, 'name')),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: saving
+                            ? null
+                            : (selected) => setDialogState(() {
+                                if (selected == true) {
+                                  selectedProductIds.add(productId);
+                                } else {
+                                  selectedProductIds.remove(productId);
+                                }
+                              }),
+                      );
+                    }),
                   ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => countMode = value);
-                    }
-                  },
-                ),
-                TextField(
-                  controller: reason,
-                  decoration: const InputDecoration(labelText: 'سبب الجرد'),
-                ),
-              ],
+                  TextField(
+                    controller: reason,
+                    decoration: const InputDecoration(labelText: 'سبب الجرد'),
+                  ),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -2150,15 +2184,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     ? null
                     : () async {
                         if (locationId == null) return;
+                        if (countMode == 'PARTIAL' &&
+                            selectedProductIds.isEmpty) {
+                          _showMessage('اختر منتجاً واحداً على الأقل للجرد الجزئي.');
+                          return;
+                        }
                         setDialogState(() => saving = true);
                         try {
                           await _operationQueue().createInventoryCount(
                             locationId: locationId!,
                             countMode: countMode,
                             reason: reason.text,
-                            productIds:
-                                countMode == 'PARTIAL' && products.isNotEmpty
-                                ? [products.first['id'].toString()]
+                            productIds: countMode == 'PARTIAL'
+                                ? selectedProductIds.toList()
                                 : const [],
                           );
                           if (dialogContext.mounted) {
