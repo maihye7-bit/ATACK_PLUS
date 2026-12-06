@@ -1024,3 +1024,22 @@ The previous review estimated the integrated task at approximately 52%: Stage A 
 Phase B work is authorized on a dedicated feature branch based on the reviewed `209481d` checkpoint. Preserve `main` and `repair/verified-fixes`; do not merge or create a Pull Request without separate approval. Do not apply hosted migrations, deploy functions, or change production configuration.
 
 The next implementation work should complete real owner workflows in dependency order, preserve the seller sale/return/offline behavior, and add focused tests for each delivered user flow. A section is not complete merely because its navigation tile exists or its data can be displayed.
+
+
+## 22. Phase B implementation update — customer and supplier statements (2026-12-06)
+
+**Implementation branch:** `feature/phase-b-owner-dashboard`  
+**Base:** reviewed `repair/verified-fixes` HEAD `209481de76d8a77b24f296617daa53a288b6778c`  
+**Implementation HEAD at this update:** `13b5474c71a5e608746c6ab896f887731cfea4eb`
+
+The first Phase B slice adds owner-facing account visibility without inventing a new accounting or write contract:
+
+- Customer module: local search by name, phone, code or city; per-customer read-only statement from the matching `customer_ledgers` rows.
+- Supplier module: local search by name, phone, code or city; per-supplier read-only statement from matching `supplier_ledger` rows.
+- Statement rows show stored ledger type, amount, balance, description, reference and timestamp, newest first.
+- The UI does not recalculate balances from partial local records. It displays the ledger balance recorded by the business operation.
+- Existing payment Outbox operations and server RPCs are unchanged.
+
+Focused widget tests were added for customer statement rendering, supplier search and supplier statement rendering. **Those tests have not yet been run on this revision**; no CI run is currently associated with this feature-branch HEAD. Therefore this implementation is recorded as code-complete for this slice but not test-accepted. Do not mark B1 closed until the focused tests and full Flutter CI pass on the exact commit.
+
+No changes were made to `main`, `repair/verified-fixes`, hosted Supabase, production migrations, or production secrets. No Pull Request was created.
