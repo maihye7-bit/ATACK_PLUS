@@ -289,14 +289,26 @@ class OfflineStore {
               'Local business record belongs to another store',
             );
           }
-          await transaction.insert('sync_records', <String, Object?>{
-            'store_id': storeId,
-            'table_name': entry.key,
-            'record_uuid': recordId,
-            'record_json': jsonEncode(record),
-            'sync_cursor': 0,
-            'updated_at': now,
-          });
+          final updatedRows = await transaction.update(
+            'sync_records',
+            <String, Object?>{
+              'record_json': jsonEncode(record),
+              'sync_cursor': 0,
+              'updated_at': now,
+            },
+            where: 'store_id = ? AND table_name = ? AND record_uuid = ?',
+            whereArgs: <Object?>[storeId, entry.key, recordId],
+          );
+          if (updatedRows == 0) {
+            await transaction.insert('sync_records', <String, Object?>{
+              'store_id': storeId,
+              'table_name': entry.key,
+              'record_uuid': recordId,
+              'record_json': jsonEncode(record),
+              'sync_cursor': 0,
+              'updated_at': now,
+            });
+          }
         }
       }
     });
