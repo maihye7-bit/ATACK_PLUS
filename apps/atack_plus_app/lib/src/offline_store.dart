@@ -293,7 +293,6 @@ class OfflineStore {
             'sync_records',
             <String, Object?>{
               'record_json': jsonEncode(record),
-              'sync_cursor': 0,
               'updated_at': now,
             },
             where: 'store_id = ? AND table_name = ? AND record_uuid = ?',
