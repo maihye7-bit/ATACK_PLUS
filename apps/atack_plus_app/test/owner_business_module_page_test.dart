@@ -611,7 +611,13 @@ void main() {
 
     await tester.tap(find.byKey(const Key('supplier-edit-supplier-edit-a')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(2), 'المورد الجديد');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ).at(1),
+      'المورد الجديد',
+    );
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
