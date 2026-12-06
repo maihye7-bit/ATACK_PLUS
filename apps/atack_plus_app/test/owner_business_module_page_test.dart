@@ -872,6 +872,14 @@ void main() {
         const Key('inventory-count-product-123e4567-e89b-42d3-a456-426614174032'),
       ),
     );
+    // The count workflow requires a reason before it can be queued.
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'جرد دوري',
+    );
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 

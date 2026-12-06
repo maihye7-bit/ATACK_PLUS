@@ -182,7 +182,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('الفاتورة INV-0001'), findsOneWidget);
-    expect(find.textContaining('عميل الاختبار'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('عميل الاختبار'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('منظف أرضيات'), findsOneWidget);
     expect(find.text('RET-0001'), findsOneWidget);
     expect(find.text('متبقي: 100.0000'), findsOneWidget);
