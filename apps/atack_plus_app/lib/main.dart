@@ -160,6 +160,7 @@ class _AuthGateState extends State<_AuthGate> {
                 storeId: account.storeId,
                 ownerUserId: account.userId,
                 database: widget.database,
+                loadSellers: () => widget.service.listSellers(account.storeId),
               ),
             ),
           ),
