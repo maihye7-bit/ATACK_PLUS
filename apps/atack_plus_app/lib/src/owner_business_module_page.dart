@@ -54,8 +54,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
     var price = _amount(product['default_sale_price']);
     var saving = false;
-    try {
-      await showDialog<void>(
+    await showDialog<void>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
@@ -121,8 +120,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             ],
           ),
         ),
-      );
-    }
+    );
   }
 
   @override
@@ -2537,15 +2535,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final stock = records['stock']!;
     final alerts = records['stock_alerts']!;
     final movements = records['stock_movements']!;
+    final activeProductIds = products
+        .where((product) =>
+            product['is_active'] != false && product['deleted_at'] == null)
+        .map((product) => product['id'])
+        .whereType<String>()
+        .toSet();
+    final productsWithBalance = stock
+        .where((row) =>
+            activeProductIds.contains(row['product_id']) &&
+            _decimal(row['quantity']).scaledValue != 0)
+        .map((row) => row['product_id'])
+        .whereType<String>()
+        .toSet();
+    final unacknowledgedAlerts = alerts
+        .where((alert) => alert['is_acknowledged'] != true)
+        .length;
     return [
-      _summary(
-        'أصناف لها رصيد',
-        stock
-            .where((row) => _decimal(row['quantity']).scaledValue != 0)
-            .length
-            .toString(),
-      ),
-      _summary('تنبيهات المخزون', alerts.length.toString()),
+      _summary('أصناف لها رصيد', productsWithBalance.length.toString()),
+      _summary('تنبيهات المخزون', unacknowledgedAlerts.toString()),
       _summary('حركات المخزون', movements.length.toString()),
       if (stock.isEmpty) _emptyState(),
       ...stock.map((row) {
@@ -2840,7 +2848,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final payments = records['customer_payments']!;
     final ledgers = records['customer_ledgers']!;
     return [
-      _summary('العملاء', allCustomers.length.toString()),
+      _summary('العملاء النشطون', _activeCount(allCustomers).toString()),
       _summary('دفعات مسجلة', payments.length.toString()),
       _accountSearchField(),
       if (customers.isEmpty)
@@ -2907,8 +2915,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     }
 
     return [
-      _summary('الموردون', allSuppliers.length.toString()),
-      _summary('المشتريات', purchases.length.toString()),
+      _summary('الموردون النشطون', _activeCount(allSuppliers).toString()),
+      _summary(
+        'المشتريات غير المحذوفة',
+        purchases.where((row) => row['deleted_at'] == null).length.toString(),
+      ),
       _summary('دفعات الموردين', supplierPayments.length.toString()),
       _accountSearchField(),
       if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
@@ -3134,7 +3145,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   int _activeCount(List<Map<String, dynamic>> rows) =>
-      rows.where((row) => row['is_active'] != false).length;
+      rows
+          .where((row) =>
+              row['is_active'] != false && row['deleted_at'] == null)
+          .length;
 
   String? _cashOrBankMethod(
     List<Map<String, dynamic>> accounts,
