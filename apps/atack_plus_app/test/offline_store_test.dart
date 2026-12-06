@@ -368,6 +368,28 @@ void main() {
       ],
     );
 
+    await store.applyPullPage(
+      storeId: 'store-a',
+      tableName: 'customers',
+      page: <String, dynamic>{
+        'delivery_id': 'customer-before-edit',
+        'events': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'table_name': 'customers',
+            'record_uuid': 'customer-a',
+            'event_type': 'UPDATE',
+            'sync_cursor': 5,
+            'record_json': <String, dynamic>{
+              'id': 'customer-a',
+              'store_id': 'store-a',
+              'code': 'C-001',
+              'name': 'Synced name',
+            },
+          },
+        ],
+      },
+    );
+
     await store.enqueueOperation(
       operationId: 'operation-customer-edit',
       storeId: 'store-a',
@@ -386,6 +408,28 @@ void main() {
             'store_id': 'store-a',
             'code': 'C-001',
             'name': 'New name',
+          },
+        ],
+      },
+    );
+
+    await store.applyPullPage(
+      storeId: 'store-a',
+      tableName: 'customers',
+      page: <String, dynamic>{
+        'delivery_id': 'stale-customer-after-edit',
+        'events': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'table_name': 'customers',
+            'record_uuid': 'customer-a',
+            'event_type': 'UPDATE',
+            'sync_cursor': 4,
+            'record_json': <String, dynamic>{
+              'id': 'customer-a',
+              'store_id': 'store-a',
+              'code': 'C-001',
+              'name': 'Stale name',
+            },
           },
         ],
       },
