@@ -41,8 +41,10 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   @override
   void initState() {
     super.initState();
-    _snapshot = _loadSnapshot();
     _sellers = _loadSellers();
+    // Serialize local SQLite access: seller refresh/cache writes must finish
+    // before the dashboard snapshot reads the same database connection.
+    _snapshot = _sellers.then((_) => _loadSnapshot());
   }
 
   Future<List<SellerProfile>> _loadSellers() async {
@@ -97,8 +99,10 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
 
   void _reload() {
     setState(() {
-      _snapshot = _loadSnapshot();
       _sellers = _loadSellers();
+      // Keep reload ordering identical to initial load to avoid overlapping
+      // SQLite reads and seller-cache writes.
+      _snapshot = _sellers.then((_) => _loadSnapshot());
     });
   }
 
