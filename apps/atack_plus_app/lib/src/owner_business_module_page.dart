@@ -49,6 +49,7 @@ class OwnerBusinessModulePage extends StatefulWidget {
 
 class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   late Future<OwnerModuleSnapshot> _snapshot;
+  String _accountSearchQuery = '';
 
   Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
     final controller = TextEditingController(
@@ -2499,17 +2500,109 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     }
   }
 
+  Widget _accountSearchField() => TextField(
+    key: const Key('owner-account-search'),
+    decoration: const InputDecoration(
+      prefixIcon: Icon(Icons.search),
+      labelText: 'بحث بالاسم أو الهاتف أو الرمز',
+      border: OutlineInputBorder(),
+    ),
+    onChanged: (value) => setState(
+      () => _accountSearchQuery = value.trim().toLowerCase(),
+    ),
+  );
+
+  bool _matchesAccountSearch(Map<String, dynamic> row) {
+    if (_accountSearchQuery.isEmpty) return true;
+    return ['name', 'phone', 'code', 'city']
+        .map((key) => row[key]?.toString().toLowerCase() ?? '')
+        .any((value) => value.contains(_accountSearchQuery));
+  }
+
+  Future<void> _showAccountStatement({
+    required String accountName,
+    required String accountType,
+    required List<Map<String, dynamic>> entries,
+  }) async {
+    final orderedEntries = [...entries]
+      ..sort((left, right) {
+        final leftDate = DateTime.tryParse(
+          left['created_at']?.toString() ?? '',
+        );
+        final rightDate = DateTime.tryParse(
+          right['created_at']?.toString() ?? '',
+        );
+        return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0))
+            .compareTo(leftDate ?? DateTime.fromMillisecondsSinceEpoch(0));
+      });
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('كشف حساب $accountType — $accountName'),
+        content: SizedBox(
+          width: 640,
+          height: 420,
+          child: orderedEntries.isEmpty
+              ? const Center(child: Text('لا توجد حركات حساب محلية لهذا الطرف.'))
+              : ListView.separated(
+                  itemCount: orderedEntries.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final entry = orderedEntries[index];
+                    final balance = entry['balance'];
+                    return ListTile(
+                      title: Text(_text(entry, 'type')),
+                      subtitle: Text(
+                        '${_text(entry, 'description')}\n'
+                        '${_text(entry, 'created_at')} · '
+                        'مرجع: ${_text(entry, 'reference_id')}',
+                      ),
+                      isThreeLine: true,
+                      trailing: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(_amount(entry['amount'])),
+                          Text(
+                            balance == null
+                                ? 'الرصيد: —'
+                                : 'الرصيد: ${_amount(balance)}',
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _buildCustomers(
     Map<String, List<Map<String, dynamic>>> records,
   ) {
-    final customers = records['customers']!;
+    final allCustomers = records['customers']!;
+    final customers = allCustomers.where(_matchesAccountSearch).toList();
     final payments = records['customer_payments']!;
+    final ledgers = records['customer_ledgers']!;
     return [
-      _summary('العملاء', customers.length.toString()),
+      _summary('العملاء', allCustomers.length.toString()),
       _summary('دفعات مسجلة', payments.length.toString()),
-      if (customers.isEmpty) _emptyState(),
-      ...customers.map(
-        (customer) => Card(
+      _accountSearchField(),
+      if (customers.isEmpty)
+        _emptyState(),
+      ...customers.map((customer) {
+        final customerId = customer['id']?.toString();
+        final statement = ledgers
+            .where((row) => row['customer_id']?.toString() == customerId)
+            .toList();
+        return Card(
           child: ListTile(
             title: Text(_text(customer, 'name')),
             subtitle: Text(
@@ -2517,22 +2610,35 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               'الدين: ${_amount(customer['current_debt'])} · '
               'الرصيد الدائن: ${_amount(customer['credit_balance'])}',
             ),
+            trailing: IconButton(
+              key: Key('customer-statement-$customerId'),
+              tooltip: 'كشف حساب العميل',
+              onPressed: () => _showAccountStatement(
+                accountName: _text(customer, 'name'),
+                accountType: 'العميل',
+                entries: statement,
+              ),
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     ];
   }
 
   List<Widget> _buildPurchases(
     Map<String, List<Map<String, dynamic>>> records,
   ) {
-    final suppliers = records['suppliers']!;
+    final allSuppliers = records['suppliers']!;
+    final suppliers = allSuppliers.where(_matchesAccountSearch).toList();
     final purchases = records['purchases']!;
     final supplierPayments = records['supplier_payments']!;
+    final supplierLedger = records['supplier_ledger']!;
     return [
-      _summary('الموردون', suppliers.length.toString()),
+      _summary('الموردون', allSuppliers.length.toString()),
       _summary('المشتريات', purchases.length.toString()),
       _summary('دفعات الموردين', supplierPayments.length.toString()),
+      _accountSearchField(),
       if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
       ...purchases.map((purchase) {
         final supplier = _findById(suppliers, purchase['supplier_id']);
@@ -2553,18 +2659,31 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           padding: EdgeInsets.only(top: 12),
           child: Text('أرصدة الموردين'),
         ),
-      ...suppliers.map(
-        (supplier) => Card(
+      ...suppliers.map((supplier) {
+        final supplierId = supplier['id']?.toString();
+        final statement = supplierLedger
+            .where((row) => row['supplier_id']?.toString() == supplierId)
+            .toList();
+        return Card(
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
               'الهاتف: ${_text(supplier, 'phone')} · '
-              'الدين: ${_amount(supplier['current_debt'])} · '
-              'الرصيد الدائن: ${_amount(supplier['credit_balance'])}',
+              'الدين: ${_amount(supplier['current_debt'])}',
+            ),
+            trailing: IconButton(
+              key: Key('supplier-statement-$supplierId'),
+              tooltip: 'كشف حساب المورد',
+              onPressed: () => _showAccountStatement(
+                accountName: _text(supplier, 'name'),
+                accountType: 'المورد',
+                entries: statement,
+              ),
+              icon: const Icon(Icons.receipt_long_outlined),
             ),
           ),
-        ),
-      ),
+        );
+      }),
     ];
   }
 
