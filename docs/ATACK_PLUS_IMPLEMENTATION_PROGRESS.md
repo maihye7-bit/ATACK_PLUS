@@ -10,12 +10,12 @@
 
 ## Overall assessment
 
-**Estimated integrated progress: 57% (provisional; Phase B widget tests are not yet executed).**
+**Estimated integrated progress: 57% (provisional; automated Flutter verification now passes, while functional scope and physical/staging acceptance remain incomplete).**
 
 | Stage | Estimate | Current status |
 |---|---:|---|
 | A — Backend, SQLite, Offline Sync and security | 85% | Substantially implemented; physical/staging acceptance and domain conflict handling remain |
-| B — Owner Dashboard and seller experience | 60% | Partially implemented; B1/B2 plus customer/supplier CRUD source changes added, tests pending |
+| B — Owner Dashboard and seller experience | 60% | Partially implemented; B1/B2 and customer/supplier CRUD source changes added; automated Flutter suite passes on the current fix branch |
 | C — Printing, barcode and final integration | 15% | Mostly open |
 
 ## Verified repository checkpoint
@@ -108,15 +108,15 @@ Tests added:
 - Added explicit operation types for customer/supplier INSERT and UPDATE. These use the existing server allowlist and server-side `customers.write` / `suppliers.write` permissions; no new RPC fallback or new database permission was invented.
 - The local records are written alongside the Outbox operation so the owner can continue working offline. Code/name are required, optional contact fields are normalized, and duplicate codes are checked against the current local store before queueing. The server remains authoritative for final uniqueness and acceptance. The local record write now upserts existing records transactionally and preserves their last applied Pull cursor, preventing an older Pull event from replacing a queued local edit.
 - Added customer/supplier create buttons and edit actions to the owner modules. Existing account statements and payment flows remain available.
-- Added widget tests for offline customer and supplier creation and metadata editing, plus an OfflineStore regression for atomic upsert and stale-cursor preservation. These tests are authored but not executed.
+- Added widget tests for offline customer and supplier creation and metadata editing, plus an OfflineStore regression for atomic upsert and stale-cursor preservation. These tests passed in the full Flutter test suite on commit `d1e85c51c2aa110df0aafa4c69ab763e09848b86`.
 
 **Verification status (superseded by the CI checkpoint below):** The regression tests for B1/B2 and customer/supplier maintenance were executed as part of the full Flutter test suite on `fix/phase-b-regression-bundle`. See the exact run and commit in the CI checkpoint below.
 
 ## Active work sequence
 
-- B1: Customer and supplier account views/statements — implemented; tests added, execution pending.
-- B2: Owner sales administration and seller-level invoice visibility — implemented; tests added, execution pending.
-- B3: Customer and supplier create/edit workflows — implemented; tests added, execution pending.
+- B1: Customer and supplier account views/statements — implemented; tests pass in CI on the current fix branch.
+- B2: Owner sales administration and seller-level invoice visibility — implemented; tests pass in CI on the current fix branch.
+- B3: Customer and supplier create/edit workflows — implemented; tests pass in CI on the current fix branch.
 - B4: Complete remaining owner workflow gaps and improve responsive/empty/error/offline states.
 - B5: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
 - B6: Regression tests for each owner and seller workflow.
@@ -130,7 +130,7 @@ Tests added:
 - Updated `OwnerOperationQueue.updateProduct` to normalize editable text values and write the merged product projection alongside its Outbox operation.
 - Updated `updateProductBasePrice` to write the pending base price into the local projection alongside the specialized price-change operation. The server-side expected-old-price check remains authoritative; this local projection is pending and is not proof of server acceptance.
 - Extended the owner operation queue regression test to assert both local projections and their pending status.
-- These changes are committed on `feature/phase-b-owner-dashboard`. The tests remain authored but unexecuted; no Flutter analyze/test/build result is claimed.
+- These changes are committed on `feature/phase-b-owner-dashboard`. The regression tests passed in CI on commit `d1e85c51c2aa110df0aafa4c69ab763e09848b86`; see the CI verification checkpoint below.
 
 ### Stage B follow-up — multi-product partial inventory counts
 
