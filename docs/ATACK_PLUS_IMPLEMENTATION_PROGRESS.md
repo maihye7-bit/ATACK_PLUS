@@ -10,12 +10,12 @@
 
 ## Overall assessment
 
-**Estimated integrated progress: 52%.**
+**Estimated integrated progress: 55% (provisional; new Phase B widget tests are not yet executed).**
 
 | Stage | Estimate | Current status |
 |---|---:|---|
 | A — Backend, SQLite, Offline Sync and security | 85% | Substantially implemented; physical/staging acceptance and domain conflict handling remain |
-| B — Owner Dashboard and seller experience | 50% | Partially implemented; active work |
+| B — Owner Dashboard and seller experience | 56% | Partially implemented; B1/B2 source changes added, tests pending |
 | C — Printing, barcode and final integration | 15% | Mostly open |
 
 ## Verified repository checkpoint
@@ -78,7 +78,7 @@
 
 **Implementation branch:** `feature/phase-b-owner-dashboard`  
 **Base checkpoint:** `209481de76d8a77b24f296617daa53a288b6778c`  
-**Current implementation HEAD:** `3ec0fd352ac80659bdbee844693795fb3e03d531`
+**Customer/supplier source commit:** `3ec0fd352ac80659bdbee844693795fb3e03d531`
 
 Implemented in Flutter source:
 - Customer list now has local search by name, phone, code or city.
@@ -93,12 +93,21 @@ Tests added:
 - Customer statement displays the recorded sale and payment ledger entries and stored balance.
 - Supplier search filters the supplier list and the statement displays recorded purchase/payment entries and stored balance.
 
-**Verification status:** the test cases are authored but have not yet been executed in this environment. No CI run was created for the feature branch at this checkpoint, so this change must not be marked PASS until the focused Flutter test and full Flutter CI run against this exact HEAD complete.
+## Stage B implementation update — B2 owner sales administration
+
+- The owner dashboard's sales destination previously opened `SellerBusinessPage`, which is the seller's create-sale/return workflow. This was not a valid owner sales administration screen.
+- Added `OwnerSalesManagementPage` and routed the owner's sales destination to it.
+- The page reads locally stored sale invoices, invoice items, products, customers and sales returns; it supports invoice/customer search, seller filtering, seller-level invoice counts and gross invoice totals, invoice details, and related return visibility.
+- Seller display names are loaded through the existing owner-scoped `listSellers` service. If that request is unavailable, invoice records remain viewable and seller IDs are shown; no generic sync permission was broadened and no full user profiles are added to the Outbox/change-log pull.
+- The owner snapshot now includes the stored `customer_ledgers.balance` field so account statements can display the server-recorded running balance rather than recomputing it locally.
+- Added widget tests for owner sales list/detail/returns and invoice search.
+
+**Verification status:** B1 and B2 focused tests are authored but not executed. The feature branch currently has no associated Actions run. A local clone/test attempt could not start because this execution environment cannot resolve GitHub and has no Flutter/Dart SDK. Do not mark either slice PASS until the focused tests and full Flutter analyze/test/build workflows pass on the exact feature revision.
 
 ## Active work sequence
 
 - B1: Customer and supplier account views/statements — implemented; tests added, execution pending.
-- B2: Owner sales administration and seller-level invoice visibility.
+- B2: Owner sales administration and seller-level invoice visibility — implemented; tests added, execution pending.
 - B3: Complete remaining owner workflow gaps and improve responsive/empty/error/offline states.
 - B4: Implement only authoritative accounting reports once their server-side contracts and source datasets are verified.
 - B5: Regression tests for each owner and seller workflow.
