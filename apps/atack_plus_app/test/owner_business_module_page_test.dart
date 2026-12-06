@@ -353,8 +353,8 @@ void main() {
     await tester.tap(find.text('إضافة منتج دون اتصال'));
     await tester.pumpAndSettle();
 
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Coffee');
+    await tester.enterText(find.byKey(const Key('product-name-field')), 'Coffee');
+    await tester.enterText(find.byKey(const Key('product-sale-price-field')), '45.6700');
     final unitDropdown = find.byType(DropdownButtonFormField<String>);
     await tester.tap(unitDropdown);
     await tester.pumpAndSettle();
@@ -363,17 +363,21 @@ void main() {
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
-    final operation = (await tester.runAsync(
+    final operations = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
-    ))!.single;
-    expect(operation.operationType.storageValue, 'PRODUCT_CREATE');
-    expect(operation.payload['name'], 'Coffee');
-    expect(operation.payload['primary_unit_id'], 'kg');
-    expect(operation.payload, isNot(contains('default_sale_price')));
+    ))!;
+    expect(operations, hasLength(2));
+    expect(operations.first.operationType.storageValue, 'PRODUCT_CREATE');
+    expect(operations.first.payload['name'], 'Coffee');
+    expect(operations.first.payload['primary_unit_id'], 'kg');
+    expect(operations.first.payload, isNot(contains('default_sale_price')));
+    expect(operations.last.operationType, SyncOperationType.productPriceUpdate);
+    expect(operations.last.payload['expected_default_sale_price'], '0.0000');
+    expect(operations.last.payload['default_sale_price'], '45.6700');
     final localProduct = (await tester.runAsync(
       () => store.records(storeId: _storeId, tableName: 'products'),
     ))!.single;
-    expect(localProduct['default_sale_price'], '0.0000');
+    expect(localProduct['default_sale_price'], '45.6700');
   });
 
   testWidgets('product base price changes are queued as a separate RPC', (
