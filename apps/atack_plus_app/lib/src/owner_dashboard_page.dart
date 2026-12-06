@@ -296,7 +296,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   const SizedBox(height: 8),
                   Text(
                     'عمليات أُرسلت: ${result.syncedOperations} · '
-                    'تعارضات محفوظة: ${result.conflictedOperations} · '
+                    'تعارضات: ${result.conflictedOperations} · '
+                    'مرفوضة: ${result.failedOperations} · '
                     'قيد الانتظار: ${result.pendingOperations} · '
                     'أحداث مستلمة: ${result.pulledEvents}',
                   ),
