@@ -14,7 +14,8 @@ import 'package:material_ui/material_ui.dart'
         CircularProgressIndicator,
         DropdownButtonFormField,
         MaterialApp,
-        TextField;
+        TextField,
+        TextFormField;
 
 const _storeId = '123e4567-e89b-42d3-a456-426614174012';
 
@@ -500,7 +501,7 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.descendant(
       of: find.byType(AlertDialog),
-      matching: find.byType(TextField),
+      matching: find.byType(TextFormField),
     );
     await tester.enterText(fields.at(0), 'C-100');
     await tester.enterText(fields.at(1), 'عميل جديد');
@@ -530,7 +531,7 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.descendant(
       of: find.byType(AlertDialog),
-      matching: find.byType(TextField),
+      matching: find.byType(TextFormField),
     );
     await tester.enterText(fields.at(0), 'S-100');
     await tester.enterText(fields.at(1), 'مورد جديد');
@@ -579,7 +580,7 @@ void main() {
     await tester.enterText(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
+        matching: find.byType(TextFormField),
       ).at(1),
       'الاسم الجديد',
     );
@@ -626,7 +627,7 @@ void main() {
     await tester.enterText(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
+        matching: find.byType(TextFormField),
       ).at(1),
       'المورد الجديد',
     );
