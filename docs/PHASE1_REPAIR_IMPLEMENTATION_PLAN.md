@@ -1043,3 +1043,20 @@ The first Phase B slice adds owner-facing account visibility without inventing a
 Focused widget tests were added for customer statement rendering, supplier search and supplier statement rendering. **Those tests have not yet been run on this revision**; no CI run is currently associated with this feature-branch HEAD. Therefore this implementation is recorded as code-complete for this slice but not test-accepted. Do not mark B1 closed until the focused tests and full Flutter CI pass on the exact commit.
 
 No changes were made to `main`, `repair/verified-fixes`, hosted Supabase, production migrations, or production secrets. No Pull Request was created.
+
+
+### 22.1 Phase B — owner sales administration (2026-12-06)
+
+A further gap was confirmed in the owner route: the dashboard's `onOpenSales` callback opened `SellerBusinessPage`, which is the seller's sale/return workflow, not an owner-wide sales administration view.
+
+Implemented on `feature/phase-b-owner-dashboard`:
+- Added `OwnerSalesManagementPage` and routed the owner sales destination to it.
+- The page reads local invoice, invoice-item, product, customer, return and return-item records.
+- Added invoice/customer search, seller filtering, seller-level invoice counts and gross invoice totals, invoice detail display, and related return visibility.
+- Seller display names are requested through the existing owner-scoped `AccountAuthService.listSellers`. If unavailable, the invoice list remains accessible and displays seller IDs. No user-profile table was added to generic synchronization and no sync/RLS permission was widened.
+- Added widget tests for the owner sales list, invoice details/returns and search.
+- Added the server-recorded `customer_ledgers.balance` to the initial SQLite snapshot selection for the customer account statement.
+
+**Verification:** tests have been authored but not run. The GitHub connector did not create Actions runs for the feature branch commits; this environment has no Flutter/Dart SDK and could not clone GitHub because DNS/network access is unavailable. These Phase B slices remain unaccepted until focused tests, Flutter analyze, full tests, and Android/Windows builds run against the exact revision.
+
+**Current safety boundary:** no hosted database changes, no production permission changes, no merge to `main`, and no Pull Request.
