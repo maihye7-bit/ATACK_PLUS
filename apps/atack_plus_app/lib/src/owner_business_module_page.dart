@@ -442,8 +442,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'يمكن تعديل السعر الأساسي بعملية مستقلة؛ أسعار الوحدات المخصصة لا تتغير. '
-          'المنتج الجديد يبقى بسعر 0 حتى ترحيل سعره للخادم.',
+          'يُحفظ سعر البيع الأساسي كعملية مستقلة بعد إنشاء المنتج؛ '
+          'ولا تتغير أسعار وحدات البيع المخصصة.',
         ),
       ],
       OwnerBusinessModule.reports => const [
@@ -744,7 +744,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           _showMessage(
                             error.message?.toString() ?? 'قيمة غير صالحة.',
                           );
-                          setDialogState(() => saving = false);
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
+                        } catch (error) {
+                          _showMessage('تعذر حفظ المنتج محلياً: $error');
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
                         }
                       },
                 child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
