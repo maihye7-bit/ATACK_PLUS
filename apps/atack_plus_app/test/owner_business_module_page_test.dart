@@ -631,7 +631,7 @@ void main() {
       'المورد الجديد',
     );
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilPartyEditorCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -866,7 +866,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('حفظ محلي'));
-    await pumpUntilPartyEditorCloses(tester);
+    await tester.pumpAndSettle();
 
     final operations = await tester.runAsync(
       () => store.pendingOperations(_storeId),
