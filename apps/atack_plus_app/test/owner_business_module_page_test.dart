@@ -779,4 +779,75 @@ void main() {
 
     expect(find.text('0.3000'), findsOneWidget);
   });
+  testWidgets('partial inventory count allows selecting multiple products', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174031',
+            'store_id': _storeId,
+            'name': 'منظف أرضيات',
+            'primary_unit_id': 'liter',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174032',
+            'store_id': _storeId,
+            'name': 'سائل جلي',
+            'primary_unit_id': 'liter',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'locations',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174033',
+            'store_id': _storeId,
+            'name': 'المستودع الرئيسي',
+            'is_active': true,
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.inventory);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('بدء جرد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جرد جزئي'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const Key('inventory-count-product-123e4567-e89b-42d3-a456-426614174031'),
+      ),
+    );
+    await tester.tap(
+      find.byKey(
+        const Key('inventory-count-product-123e4567-e89b-42d3-a456-426614174032'),
+      ),
+    );
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operations = await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    );
+    final countOperation = operations!.single;
+    expect(countOperation.operationType, SyncOperationType.inventoryCountCreate);
+    expect(
+      (countOperation.payload['product_ids'] as List).toSet(),
+      {
+        '123e4567-e89b-42d3-a456-426614174031',
+        '123e4567-e89b-42d3-a456-426614174032',
+      },
+    );
+  });
+
 }
