@@ -239,7 +239,7 @@ void main() {
     expect(product['default_sale_price'], '125.5000');
   });
 
-  test('keeps product metadata pushes separate from price changes', async {
+  test('keeps product metadata pushes separate from price changes', () async {
     await queue.createProduct(
       name: 'Coffee',
       primaryUnitId: 'pcs',
