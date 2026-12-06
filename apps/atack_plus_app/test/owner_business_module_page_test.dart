@@ -486,7 +486,10 @@ void main() {
 
     await tester.tap(find.text('إضافة عميل دون اتصال'));
     await tester.pumpAndSettle();
-    final fields = find.byType(TextField);
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await tester.enterText(fields.at(1), 'C-100');
     await tester.enterText(fields.at(2), 'عميل جديد');
     await tester.enterText(fields.at(3), '0551234567');
@@ -513,7 +516,10 @@ void main() {
 
     await tester.tap(find.text('إضافة مورد دون اتصال'));
     await tester.pumpAndSettle();
-    final fields = find.byType(TextField);
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await tester.enterText(fields.at(1), 'S-100');
     await tester.enterText(fields.at(2), 'مورد جديد');
     await tester.enterText(fields.at(3), '0661234567');
@@ -558,7 +564,13 @@ void main() {
 
     await tester.tap(find.byKey(const Key('customer-edit-customer-edit-a')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(2), 'الاسم الجديد');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ).at(1),
+      'الاسم الجديد',
+    );
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
