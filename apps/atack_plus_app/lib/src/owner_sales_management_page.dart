@@ -42,7 +42,51 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   void initState() {
     super.initState();
     _snapshot = _loadSnapshot();
-    _sellers = widget.loadSellers();
+    _sellers = _loadSellers();
+  }
+
+  Future<List<SellerProfile>> _loadSellers() async {
+    final store = OfflineStore(widget.database);
+    try {
+      final sellers = await widget.loadSellers();
+      await store.applySnapshotRecords(
+        storeId: widget.storeId,
+        tableName: 'owner_seller_profiles',
+        records: sellers
+            .map(
+              (seller) => <String, dynamic>{
+                'id': seller.userId,
+                'store_id': widget.storeId,
+                'full_name': seller.fullName,
+                'phone': seller.phone,
+                'is_active': seller.isActive,
+              },
+            )
+            .toList(),
+      );
+      return sellers;
+    } catch (_) {
+      final cached = await store.records(
+        storeId: widget.storeId,
+        tableName: 'owner_seller_profiles',
+      );
+      return cached
+          .where(
+            (row) =>
+                row['id'] is String &&
+                row['full_name'] is String &&
+                row['is_active'] is bool,
+          )
+          .map(
+            (row) => SellerProfile(
+              userId: row['id']! as String,
+              fullName: row['full_name']! as String,
+              phone: row['phone'] as String?,
+              isActive: row['is_active']! as bool,
+            ),
+          )
+          .toList();
+    }
   }
 
   Future<OwnerModuleSnapshot> _loadSnapshot() =>
@@ -54,7 +98,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   void _reload() {
     setState(() {
       _snapshot = _loadSnapshot();
-      _sellers = widget.loadSellers();
+      _sellers = _loadSellers();
     });
   }
 
