@@ -15,6 +15,30 @@ enum SyncOperationType {
   ),
   productPriceUpdate('PRODUCT_PRICE_UPDATE', 'process_product_price_update'),
   productUnitUpsert('PRODUCT_UNIT_UPSERT', 'process_product_unit_upsert'),
+  customerCreate(
+    'CUSTOMER_CREATE',
+    'apply_outbox_operation',
+    genericPushTable: 'customers',
+    genericPushOperation: 'INSERT',
+  ),
+  customerUpdate(
+    'CUSTOMER_UPDATE',
+    'apply_outbox_operation',
+    genericPushTable: 'customers',
+    genericPushOperation: 'UPDATE',
+  ),
+  supplierCreate(
+    'SUPPLIER_CREATE',
+    'apply_outbox_operation',
+    genericPushTable: 'suppliers',
+    genericPushOperation: 'INSERT',
+  ),
+  supplierUpdate(
+    'SUPPLIER_UPDATE',
+    'apply_outbox_operation',
+    genericPushTable: 'suppliers',
+    genericPushOperation: 'UPDATE',
+  ),
   expenseCreate('EXPENSE_CREATE', 'process_expense'),
   revenueCreate('REVENUE_CREATE', 'process_revenue'),
   saleInvoice(
