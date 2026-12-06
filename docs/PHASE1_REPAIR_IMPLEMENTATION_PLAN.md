@@ -1066,8 +1066,8 @@ Implemented on `feature/phase-b-owner-dashboard`:
 
 - Added owner-facing customer and supplier creation and metadata editing forms.
 - Added `CUSTOMER_CREATE`, `CUSTOMER_UPDATE`, `SUPPLIER_CREATE`, and `SUPPLIER_UPDATE` operation types. Each uses the existing generic Push INSERT/UPDATE contract for `customers` and `suppliers`; the server's existing column allowlists and `customers.write` / `suppliers.write` permission checks remain authoritative.
-- The queue stores the local record and Outbox operation together. Required code/name fields are validated; optional contact fields are normalized; local duplicate-code checks provide early feedback while the server remains authoritative for final uniqueness.
+- The queue stores the local record and Outbox operation together. Required code/name fields are validated; optional contact fields are normalized; local duplicate-code checks provide early feedback while the server remains authoritative for final uniqueness. Local record updates now upsert transactionally while preserving the last applied Pull cursor, so an older event cannot overwrite the local edit.
 - Customer and supplier list cards now expose edit actions alongside the read-only account statement. Existing payment and purchase flows remain intact.
-- Added widget tests for offline customer and supplier creation and metadata editing.
+- Added widget tests for offline customer and supplier creation and metadata editing, plus an OfflineStore regression for atomic upsert and stale-cursor preservation.
 
 **Verification:** tests have not yet been run. These operations remain unaccepted until the focused tests and full Flutter analyze/test/build CI pass on the exact feature revision. No new SQL migration or production permission change was made for this slice.
