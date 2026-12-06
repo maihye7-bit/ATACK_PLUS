@@ -76,10 +76,10 @@ class OwnerOperationQueue {
       'store_id': storeId,
       'code': normalizedCode,
       'name': normalizedName,
-      if (_optionalPartyText(phone) case final value?) 'phone': value,
-      if (_optionalPartyText(address) case final value?) 'address': value,
-      if (_optionalPartyText(city) case final value?) 'city': value,
-      if (_optionalPartyText(taxNumber) case final value?) 'tax_number': value,
+      'phone': _optionalPartyText(phone),
+      'address': _optionalPartyText(address),
+      'city': _optionalPartyText(city),
+      'tax_number': _optionalPartyText(taxNumber),
     };
     await store.enqueueOperation(
       operationId: operationId,
@@ -190,14 +190,12 @@ class OwnerOperationQueue {
       'store_id': storeId,
       'code': normalizedCode,
       'name': normalizedName,
-      if (_optionalPartyText(phone) case final value?) 'phone': value,
-      if (_optionalPartyText(address) case final value?) 'address': value,
-      if (_optionalPartyText(city) case final value?) 'city': value,
-      if (_optionalPartyText(taxNumber) case final value?) 'tax_number': value,
-      if (_optionalPartyText(contactPerson) case final value?)
-        'contact_person': value,
-      if (_optionalPartyText(paymentTerms) case final value?)
-        'payment_terms': value,
+      'phone': _optionalPartyText(phone),
+      'address': _optionalPartyText(address),
+      'city': _optionalPartyText(city),
+      'tax_number': _optionalPartyText(taxNumber),
+      'contact_person': _optionalPartyText(contactPerson),
+      'payment_terms': _optionalPartyText(paymentTerms),
     };
     await store.enqueueOperation(
       operationId: operationId,
