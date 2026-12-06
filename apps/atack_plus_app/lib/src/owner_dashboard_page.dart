@@ -64,7 +64,13 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (!mounted) return;
       setState(() {
         _syncResult = result;
-        _syncMessage = 'اكتملت المزامنة.';
+        _syncMessage = result.conflictedOperations > 0
+            ? 'انتهت المزامنة مع ${result.conflictedOperations} تعارضات تحتاج إلى مراجعة.'
+            : result.pendingOperations > 0
+            ? 'انتهت دورة المزامنة وبقيت ${result.pendingOperations} عمليات قيد الانتظار.'
+            : result.failedOperations > 0
+            ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
+            : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
       });
     } on PostgrestException catch (error) {
       if (!mounted) return;
