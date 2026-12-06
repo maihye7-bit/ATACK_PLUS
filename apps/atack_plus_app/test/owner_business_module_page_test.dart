@@ -528,6 +528,88 @@ void main() {
     expect(suppliers.single['name'], 'مورد جديد');
   });
 
+  testWidgets('owner edits customer metadata through the offline Outbox', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: [
+          {
+            'id': 'customer-edit-a',
+            'store_id': _storeId,
+            'code': 'C-OLD',
+            'name': 'الاسم القديم',
+            'phone': '0550000000',
+            'current_debt': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+          },
+        ],
+      ),
+    );
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.byKey(const Key('customer-edit-customer-edit-a')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), 'الاسم الجديد');
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.customerUpdate);
+    expect(operation.payload['name'], 'الاسم الجديد');
+    final customers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'customers'),
+    ))!;
+    expect(customers.single['name'], 'الاسم الجديد');
+  });
+
+  testWidgets('owner edits supplier metadata through the offline Outbox', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-edit-a',
+            'store_id': _storeId,
+            'code': 'S-OLD',
+            'name': 'المورد القديم',
+            'phone': '0660000000',
+            'current_debt': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+          },
+        ],
+      ),
+    );
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.byKey(const Key('supplier-edit-supplier-edit-a')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), 'المورد الجديد');
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.supplierUpdate);
+    expect(operation.payload['name'], 'المورد الجديد');
+    final suppliers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'suppliers'),
+    ))!;
+    expect(suppliers.single['name'], 'المورد الجديد');
+  });
+
   testWidgets('finance module offers chart accounts for expense and payment', (
     tester,
   ) async {
