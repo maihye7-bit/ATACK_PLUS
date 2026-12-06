@@ -185,6 +185,12 @@ void main() {
     pending = (await store.pendingOperations(_storeId)).last;
     expect(pending.operationType, SyncOperationType.productUpdate);
     expect(pending.operationType.genericPushOperation, 'UPDATE');
+    var localProduct = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(localProduct['name'], 'Coffee beans');
+    expect(localProduct['local_sync_status'], 'PENDING');
 
     await expectLater(
       queue.updateProduct(
@@ -203,6 +209,12 @@ void main() {
     expect(pending.payload['expected_default_sale_price'], '0.0000');
     expect(pending.payload['default_sale_price'], '45.6700');
     expect(pending.payload, isNot(contains('device_token')));
+    localProduct = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(localProduct['default_sale_price'], '45.6700');
+    expect(localProduct['local_sync_status'], 'PENDING');
     await expectLater(
       queue.updateProductBasePrice(
         existing: product.cast<String, Object?>(),
