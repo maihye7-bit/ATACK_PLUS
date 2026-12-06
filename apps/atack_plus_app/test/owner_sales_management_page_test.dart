@@ -168,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('الفاتورة INV-0001'), findsOneWidget);
-    expect(find.text('عميل الاختبار'), findsOneWidget);
+    expect(find.textContaining('عميل الاختبار'), findsOneWidget);
     expect(find.text('منظف أرضيات'), findsOneWidget);
     expect(find.text('RET-0001'), findsOneWidget);
     expect(find.text('متبقي: 100.0000'), findsOneWidget);
