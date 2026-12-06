@@ -278,7 +278,13 @@ class _SellerHomePageState extends State<_SellerHomePage> {
       if (mounted) {
         setState(() {
           _syncResult = result;
-          _syncMessage = 'اكتملت المزامنة.';
+          _syncMessage = result.failedOperations > 0
+              ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
+              : result.conflictedOperations > 0
+              ? 'انتهت المزامنة مع ${result.conflictedOperations} تعارضات تحتاج إلى مراجعة.'
+              : result.pendingOperations > 0
+              ? 'انتهت دورة المزامنة وبقيت ${result.pendingOperations} عمليات قيد الانتظار.'
+              : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
         });
       }
     } on PostgrestException catch (error) {
@@ -412,7 +418,8 @@ class _SellerHomePageState extends State<_SellerHomePage> {
                         const SizedBox(height: 8),
                         Text(
                           'عمليات أُرسلت: ${result.syncedOperations} · '
-                          'تعارضات محفوظة: ${result.conflictedOperations} · '
+                          'تعارضات: ${result.conflictedOperations} · '
+                          'مرفوضة: ${result.failedOperations} · '
                           'قيد الانتظار: ${result.pendingOperations} · '
                           'أحداث مستلمة: ${result.pulledEvents}',
                           textAlign: TextAlign.center,
