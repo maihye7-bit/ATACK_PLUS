@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set +x
 
 : "${API_URL:?API_URL is required}"
 : "${DB_URL:?DB_URL is required}"

@@ -14,6 +14,18 @@ enum OwnerBusinessModule {
   reports,
 }
 
+const _productUnitLabels = <String, String>{
+  'pcs': 'قطعة',
+  'g': 'جرام',
+  'kg': 'كيلو',
+  'liter': 'لتر',
+  'box': 'صندوق',
+  'carton': 'كرتونة',
+};
+
+String _productUnitLabel(String unitId) =>
+    '${_productUnitLabels[unitId] ?? unitId} ($unitId)';
+
 class OwnerBusinessModulePage extends StatefulWidget {
   const OwnerBusinessModulePage({
     required this.module,
@@ -121,6 +133,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   List<String> get _tableNames => switch (widget.module) {
     OwnerBusinessModule.products => const [
       'products',
+      'product_units',
       'categories',
       'brands',
       'stock',
@@ -260,6 +273,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         SyncOperationType.productCreate,
         SyncOperationType.productUpdate,
         SyncOperationType.productPriceUpdate,
+        SyncOperationType.productUnitUpsert,
       },
       OwnerBusinessModule.purchases => {
         SyncOperationType.purchaseCreate,
@@ -427,7 +441,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final name = TextEditingController();
     final barcode = TextEditingController();
     final description = TextEditingController();
-    String? primaryUnitId = 'pcs';
+    var primaryUnitId = 'pcs';
     var saving = false;
     try {
       await showDialog<void>(
@@ -457,15 +471,27 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       labelText: 'الوحدة الأساسية',
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'pcs', child: Text('قطعة')),
-                      DropdownMenuItem(value: 'g', child: Text('غرام')),
-                      DropdownMenuItem(value: 'kg', child: Text('كيلوغرام')),
-                      DropdownMenuItem(value: 'liter', child: Text('لتر')),
-                      DropdownMenuItem(value: 'box', child: Text('علبة')),
-                      DropdownMenuItem(value: 'carton', child: Text('كرتون')),
+                      DropdownMenuItem(value: 'pcs', child: Text('قطعة (pcs)')),
+                      DropdownMenuItem(value: 'g', child: Text('جرام (g)')),
+                      DropdownMenuItem(value: 'kg', child: Text('كيلو (kg)')),
+                      DropdownMenuItem(
+                        value: 'liter',
+                        child: Text('لتر (liter)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'box',
+                        child: Text('صندوق (box)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'carton',
+                        child: Text('كرتونة (carton)'),
+                      ),
                     ],
-                    onChanged: (value) =>
-                        setDialogState(() => primaryUnitId = value),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => primaryUnitId = value);
+                      }
+                    },
                   ),
                   const Text(
                     'السعر غير قابل للتعيين حالياً؛ سيبقى 0، وسيمنع الخادم البيع حتى إضافة مسار سعر معتمد.',
@@ -486,7 +512,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         try {
                           await _operationQueue().createProduct(
                             name: name.text,
-                            primaryUnitId: primaryUnitId ?? '',
+                            primaryUnitId: primaryUnitId,
                             barcode: barcode.text,
                             description: description.text,
                           );
@@ -517,6 +543,214 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       name.dispose();
       barcode.dispose();
       description.dispose();
+    }
+  }
+
+  Future<void> _manageProductUnits(
+    Map<String, dynamic> product,
+    List<Map<String, dynamic>> configuredUnits,
+  ) async {
+    final productId = product['id'];
+    if (productId is! String) return;
+    final primaryUnitId = product['primary_unit_id']?.toString();
+    final availableUnits = _productUnitLabels.keys
+        .where(
+          (unitId) =>
+              unitId != primaryUnitId &&
+              !configuredUnits.any((unit) => unit['unit_id'] == unitId),
+        )
+        .toList();
+    await showDialog<void>(
+      context: context,
+      builder: (managerContext) => AlertDialog(
+        title: Text('وحدات ${_text(product, 'name')}'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (configuredUnits.isEmpty)
+                  const Text('لا توجد وحدات إضافية لهذا المنتج.'),
+                ...configuredUnits.map(
+                  (unit) => ListTile(
+                    title: Text(
+                      _productUnitLabel(unit['unit_id']?.toString() ?? ''),
+                    ),
+                    subtitle: Text(
+                      'التحويل: ${_unitFactorAmount(unit['conversion_factor'])} · '
+                      'سعر البيع: ${_amount(unit['sale_price'] ?? product['default_sale_price'])} · '
+                      'سعر الشراء: ${unit['purchase_price'] == null ? '—' : _amount(unit['purchase_price'])}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'تعديل الوحدة',
+                      onPressed: () =>
+                          _editProductUnit(product, unit, managerContext),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ),
+                ),
+                if (availableUnits.isNotEmpty)
+                  FilledButton.icon(
+                    onPressed: () => _editProductUnit(
+                      product,
+                      null,
+                      managerContext,
+                      availableUnitIds: availableUnits,
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('إضافة وحدة'),
+                  ),
+                const Text(
+                  'تغييرات الوحدات والأسعار تبقى معلّقة محلياً حتى يقبلها '
+                  'الخادم؛ لا تطبق تلقائياً على عمليات البيع أو المخزون.',
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(managerContext),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editProductUnit(
+    Map<String, dynamic> product,
+    Map<String, dynamic>? existing,
+    BuildContext managerContext, {
+    List<String> availableUnitIds = const [],
+  }) async {
+    final factor = TextEditingController(
+      text: existing?['conversion_factor']?.toString() ?? '1',
+    );
+    final salePrice = TextEditingController(
+      text: existing?['sale_price']?.toString() ?? '',
+    );
+    final purchasePrice = TextEditingController(
+      text: existing?['purchase_price']?.toString() ?? '',
+    );
+    var selectedUnitId =
+        existing?['unit_id']?.toString() ??
+        (availableUnitIds.isEmpty ? null : availableUnitIds.first);
+    var saving = false;
+    try {
+      await showDialog<void>(
+        context: managerContext,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(existing == null ? 'إضافة وحدة' : 'تعديل الوحدة'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (existing == null)
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedUnitId,
+                      decoration: const InputDecoration(labelText: 'الوحدة'),
+                      items: availableUnitIds
+                          .map(
+                            (unitId) => DropdownMenuItem(
+                              value: unitId,
+                              child: Text(_productUnitLabel(unitId)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => selectedUnitId = value);
+                        }
+                      },
+                    ),
+                  TextField(
+                    controller: factor,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'كم وحدة أساسية في هذه الوحدة؟',
+                    ),
+                  ),
+                  TextField(
+                    controller: salePrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText:
+                          'سعر البيع (اتركه فارغاً للحساب من السعر الأساسي)',
+                    ),
+                  ),
+                  TextField(
+                    controller: purchasePrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'سعر الشراء الاختياري',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final unitId = selectedUnitId;
+                        if (unitId == null) {
+                          _showMessage('اختر وحدة صالحة.');
+                          return;
+                        }
+                        setDialogState(() => saving = true);
+                        try {
+                          await _operationQueue().upsertProductUnit(
+                            product: product.cast<String, Object?>(),
+                            existing: existing?.cast<String, Object?>(),
+                            unitId: unitId,
+                            conversionFactor: factor.text,
+                            salePrice: salePrice.text,
+                            purchasePrice: purchasePrice.text,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                          if (managerContext.mounted) {
+                            Navigator.pop(managerContext);
+                          }
+                          _reload();
+                          _showMessage(
+                            'حُفظ تغيير الوحدة محلياً وبانتظار تأكيد الخادم.',
+                          );
+                        } on FormatException catch (error) {
+                          _showMessage(error.message);
+                          setDialogState(() => saving = false);
+                        } on ArgumentError catch (error) {
+                          _showMessage(
+                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                          );
+                          setDialogState(() => saving = false);
+                        }
+                      },
+                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      factor.dispose();
+      salePrice.dispose();
+      purchasePrice.dispose();
     }
   }
 
@@ -1990,6 +2224,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
 
   List<Widget> _buildProducts(Map<String, List<Map<String, dynamic>>> records) {
     final products = records['products']!;
+    final productUnits = records['product_units']!;
     final categories = records['categories']!;
     final stock = records['stock']!;
     return [
@@ -2003,6 +2238,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               .where((row) => row['product_id'] == productId)
               .map((row) => row['quantity']),
         );
+        final configuredUnits = productUnits
+            .where((unit) => unit['product_id'] == productId)
+            .toList();
         return Card(
           child: ListTile(
             title: Text(_text(product, 'name')),
@@ -2019,6 +2257,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   tooltip: 'تعديل السعر الأساسي',
                   onPressed: () => _updateProductBasePrice(product),
                   icon: const Icon(Icons.sell_outlined),
+                ),
+                IconButton(
+                  tooltip: 'إدارة وحدات البيع والشراء',
+                  onPressed: () =>
+                      _manageProductUnits(product, configuredUnits),
+                  icon: const Icon(Icons.straighten),
                 ),
                 IconButton(
                   tooltip: 'تعديل البيانات الوصفية',
@@ -2444,6 +2688,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   }
 
   String _amount(Object? value) => _decimal(value).toString();
+
+  String _unitFactorAmount(Object? value) {
+    final text = switch (value) {
+      null => '0',
+      final num number => number.toString(),
+      _ => value.toString(),
+    };
+    return FixedDecimal.parse(text, scale: 6, precision: 18).toString();
+  }
 
   FixedDecimal _decimal(Object? value) {
     final text = switch (value) {

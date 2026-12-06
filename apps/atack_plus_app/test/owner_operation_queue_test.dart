@@ -212,6 +212,60 @@ void main() {
     );
   });
 
+  test(
+    'queues product unit changes without optimistic catalog mutation',
+    () async {
+      final product = <String, Object?>{
+        'id': _productId,
+        'store_id': _storeId,
+        'primary_unit_id': 'pcs',
+      };
+      final operationId = await queue.upsertProductUnit(
+        product: product,
+        unitId: 'box',
+        conversionFactor: '12',
+        salePrice: '99.5000',
+      );
+      final operation = (await store.pendingOperations(_storeId)).single;
+      expect(operation.operationId, operationId);
+      expect(operation.operationType, SyncOperationType.productUnitUpsert);
+      expect(operation.payload['expected_exists'], isFalse);
+      expect(operation.payload['conversion_factor'], '12.000000');
+      expect(operation.payload['sale_price'], '99.5000');
+      expect(operation.payload['purchase_price'], isNull);
+      expect(
+        await store.records(storeId: _storeId, tableName: 'product_units'),
+        isEmpty,
+      );
+
+      await expectLater(
+        queue.upsertProductUnit(
+          product: product,
+          unitId: 'pcs',
+          conversionFactor: '1',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        queue.upsertProductUnit(
+          product: product,
+          unitId: 'kg',
+          conversionFactor: '0',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        queue.upsertProductUnit(
+          product: product,
+          unitId: 'kg',
+          conversionFactor: '1',
+          salePrice: '-1',
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+
   test('does not alter authoritative stock before adjustment sync', () async {
     await queue.adjustStock(
       productId: _productId,

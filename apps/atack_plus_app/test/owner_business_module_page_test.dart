@@ -57,6 +57,7 @@ void main() {
     final tableNames = switch (module) {
       OwnerBusinessModule.products => const [
         'products',
+        'product_units',
         'categories',
         'brands',
         'stock',
@@ -152,7 +153,13 @@ void main() {
     final initialSnapshot = await tester.runAsync(
       () => store.ownerModuleSnapshot(
         storeId: _storeId,
-        tableNames: const ['products', 'categories', 'brands', 'stock'],
+        tableNames: const [
+          'products',
+          'product_units',
+          'categories',
+          'brands',
+          'stock',
+        ],
       ),
     );
     await mountOwnerModule(
@@ -177,7 +184,11 @@ void main() {
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Coffee');
-    await tester.enterText(fields.at(3), 'pcs');
+    final unitDropdown = find.byType(DropdownButtonFormField<String>);
+    await tester.tap(unitDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كيلو (kg)'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلي'));
     await tester.pumpAndSettle();
 
@@ -186,6 +197,7 @@ void main() {
     ))!.single;
     expect(operation.operationType.storageValue, 'PRODUCT_CREATE');
     expect(operation.payload['name'], 'Coffee');
+    expect(operation.payload['primary_unit_id'], 'kg');
     expect(operation.payload, isNot(contains('default_sale_price')));
     final localProduct = (await tester.runAsync(
       () => store.records(storeId: _storeId, tableName: 'products'),
@@ -226,6 +238,63 @@ void main() {
     expect(operation.operationType.rpcName, 'process_product_price_update');
     expect(operation.payload['expected_default_sale_price'], '10.0000');
     expect(operation.payload['default_sale_price'], '12.5000');
+  });
+
+  testWidgets('owner queues a secondary product unit with expected values', (
+    tester,
+  ) async {
+    const productId = '123e4567-e89b-42d3-a456-426614174032';
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': productId,
+            'store_id': _storeId,
+            'name': 'Coffee',
+            'primary_unit_id': 'pcs',
+            'default_sale_price': '10.0000',
+            'is_active': true,
+          },
+        ],
+      ),
+    );
+    await mountOwnerModule(tester, OwnerBusinessModule.products);
+    await pumpOwnerPage(tester);
+    await tester.tap(find.byTooltip('إدارة وحدات البيع والشراء'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إضافة وحدة'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كيلو (kg)'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), '12');
+    await tester.enterText(fields.at(1), '115.5000');
+    await tester.enterText(fields.at(2), '80.2500');
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.productUnitUpsert);
+    expect(operation.operationType.rpcName, 'process_product_unit_upsert');
+    expect(operation.payload['product_id'], productId);
+    expect(operation.payload['unit_id'], 'kg');
+    expect(operation.payload['expected_exists'], isFalse);
+    expect(operation.payload['conversion_factor'], '12.000000');
+    expect(operation.payload['sale_price'], '115.5000');
+    expect(operation.payload['purchase_price'], '80.2500');
+    expect(
+      await tester.runAsync(
+        () => store.records(storeId: _storeId, tableName: 'product_units'),
+      ),
+      isEmpty,
+    );
   });
 
   testWidgets('inventory availability subtracts reserved stock exactly', (

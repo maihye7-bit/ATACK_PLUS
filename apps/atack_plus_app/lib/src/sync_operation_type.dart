@@ -14,6 +14,7 @@ enum SyncOperationType {
     genericPushOperation: 'UPDATE',
   ),
   productPriceUpdate('PRODUCT_PRICE_UPDATE', 'process_product_price_update'),
+  productUnitUpsert('PRODUCT_UNIT_UPSERT', 'process_product_unit_upsert'),
   expenseCreate('EXPENSE_CREATE', 'process_expense'),
   revenueCreate('REVENUE_CREATE', 'process_revenue'),
   saleInvoice(

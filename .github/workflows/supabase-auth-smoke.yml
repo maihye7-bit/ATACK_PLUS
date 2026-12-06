@@ -30,6 +30,9 @@ jobs:
           set -a
           eval "$(supabase status -o env)"
           set +a
+          printf '::add-mask::%s\n' "$ANON_KEY"
+          printf '::add-mask::%s\n' "$SERVICE_ROLE_KEY"
+          printf '::add-mask::%s\n' "$DB_URL"
           {
             echo "API_URL=$API_URL"
             echo "DB_URL=$DB_URL"
@@ -69,7 +72,7 @@ jobs:
             sleep 1
           done
           if [[ "$ready" != true ]]; then
-            cat /tmp/create-seller-account-edge.log >&2
+            echo "Seller provisioning Edge Function did not become ready."
             exit 1
           fi
 
@@ -88,15 +91,19 @@ jobs:
       - name: Remove temporary seller Edge Function secrets
         if: always()
         shell: bash
-        run: rm -f /tmp/atack-seller-function.env
-
-      - name: Show seller provisioning Edge Function diagnostics
-        if: always()
-        shell: bash
         run: |
-          if [[ -f /tmp/create-seller-account-edge.log ]]; then
-            echo '--- create-seller-account Edge Function log (last 250 lines) ---'
-            tail -n 250 /tmp/create-seller-account-edge.log
-          else
-            echo 'Edge Function log file was not created.'
+          if [[ -f /tmp/create-seller-account-edge.pid ]]; then
+            edge_pid="$(cat /tmp/create-seller-account-edge.pid)"
+            if [[ "$edge_pid" =~ ^[0-9]+$ ]]; then
+              kill "$edge_pid" 2>/dev/null || true
+            fi
           fi
+          rm -f /tmp/atack-seller-function.env \
+            /tmp/create-seller-account-edge.log \
+            /tmp/create-seller-account-edge.pid \
+            /tmp/atack-rpc-error.json \
+            /tmp/atack-rpc-response.json \
+            /tmp/atack-direct-write.json \
+            /tmp/journal-write-response.json \
+            /tmp/atack-d32-rpc-response.json \
+            /tmp/atack-d32-rpc-error.json

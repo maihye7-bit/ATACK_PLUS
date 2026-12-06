@@ -7,6 +7,7 @@ void main() {
       SyncOperationType.productCreate: 'apply_outbox_operation',
       SyncOperationType.productUpdate: 'apply_outbox_operation',
       SyncOperationType.productPriceUpdate: 'process_product_price_update',
+      SyncOperationType.productUnitUpsert: 'process_product_unit_upsert',
       SyncOperationType.expenseCreate: 'process_expense',
       SyncOperationType.revenueCreate: 'process_revenue',
       SyncOperationType.saleInvoice: 'process_sale_invoice',

@@ -14,6 +14,20 @@ if [[ ${#migrations[@]} -eq 0 ]]; then
   exit 1
 fi
 
+declare -A migration_versions=()
+for migration in "${migrations[@]}"; do
+  version="$(basename "$migration" | cut -d_ -f1)"
+  if [[ ! "$version" =~ ^[0-9]{14}$ ]]; then
+    echo "Migration filename has an invalid version: $migration" >&2
+    exit 1
+  fi
+  if [[ -n "${migration_versions[$version]:-}" ]]; then
+    echo "Duplicate migration version $version: ${migration_versions[$version]} and $migration" >&2
+    exit 1
+  fi
+  migration_versions["$version"]="$migration"
+done
+
 warehouse_fixture_applied=false
 fk_preflight_applied=false
 for migration in "${migrations[@]}"; do
