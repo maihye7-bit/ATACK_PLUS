@@ -22,6 +22,37 @@ class SyncRunResult {
   final int failedOperations;
 }
 
+class SyncStageFailure implements Exception {
+  const SyncStageFailure({
+    required this.stage,
+    required this.causeType,
+    this.errorCode,
+  });
+
+  final String stage;
+  final String causeType;
+  final String? errorCode;
+
+  String get userMessage {
+    final label = switch (stage) {
+      'session' => 'التحقق من جلسة الدخول',
+      _ when stage.startsWith('snapshot:') => 'تحميل البيانات الأولية (${stage.substring(9)})',
+      _ when stage.startsWith('snapshot-write:') => 'حفظ البيانات الأولية (${stage.substring(15)})',
+      'snapshot-complete' => 'تأكيد اكتمال البيانات الأولية',
+      _ when stage.startsWith('push:') => 'إرسال عملية محلية (${stage.substring(5)})',
+      _ when stage.startsWith('pull:') => 'استقبال التغييرات (${stage.substring(5)})',
+      _ when stage.startsWith('pull-commit:') => 'حفظ التغييرات المستلمة (${stage.substring(12)})',
+      _ when stage.startsWith('ack:') => 'تأكيد استلام التغييرات (${stage.substring(4)})',
+      _ => 'تنفيذ المزامنة',
+    };
+    final code = errorCode == null ? '' : ' رمز الخطأ: $errorCode.';
+    return 'تعذرت المزامنة أثناء $label.$code احتفظ بالتطبيق مفتوحاً وأعد المحاولة؛ لم تُحذف البيانات المحلية.';
+  }
+
+  @override
+  String toString() => 'SyncStageFailure(stage=$stage, causeType=$causeType, errorCode=$errorCode)';
+}
+
 class _SnapshotTable {
   const _SnapshotTable(this.name, this.columns, {this.hasStoreId = true});
 
@@ -322,8 +353,28 @@ class SyncEngine {
   final SyncDeviceCredential credential;
   final SyncRpcGateway _rpcGateway;
   final bool includeOwnerModuleData;
+  String _activeStage = 'session';
 
   Future<SyncRunResult> synchronize() async {
+    try {
+      return await _synchronize();
+    } catch (error, stackTrace) {
+      if (error is AccountAuthFailure || error is SyncStageFailure) {
+        rethrow;
+      }
+      Error.throwWithStackTrace(
+        SyncStageFailure(
+          stage: _activeStage,
+          causeType: error.runtimeType.toString(),
+          errorCode: error is PostgrestException ? error.code : null,
+        ),
+        stackTrace,
+      );
+    }
+  }
+
+  Future<SyncRunResult> _synchronize() async {
+    _activeStage = 'session';
     if (!_rpcGateway.isAuthenticated) {
       throw const AccountAuthFailure('سجّل الدخول قبل بدء المزامنة.');
     }
@@ -337,6 +388,7 @@ class SyncEngine {
       credential.storeId,
     )) {
       if (operation.userId != credential.userId) continue;
+      _activeStage = 'push:${operation.operationType.name}';
       await _store.recordOperationAttempt(operation.operationId);
       try {
         final response = operation.operationType.usesGenericPush
@@ -401,6 +453,7 @@ class SyncEngine {
         ? <String>[..._pullTables, ..._ownerPullTables]
         : _pullTables;
     for (final tableName in pullTables) {
+      _activeStage = 'pull:$tableName';
       pulled += await _pullTable(tableName);
     }
 
@@ -454,6 +507,7 @@ class SyncEngine {
         ? <_SnapshotTable>[..._snapshotTables, ..._ownerSnapshotTables]
         : _snapshotTables;
     for (final table in snapshotTables) {
+      _activeStage = 'snapshot:${table.name}';
       var offset = 0;
       while (true) {
         final List<dynamic> rows;
@@ -474,6 +528,7 @@ class SyncEngine {
         final records = rows.whereType<Map<String, dynamic>>().toList(
           growable: false,
         );
+        _activeStage = 'snapshot-write:${table.name}';
         await _store.applySnapshotRecords(
           storeId: credential.storeId,
           tableName: table.name,
@@ -483,12 +538,14 @@ class SyncEngine {
         offset += rows.length;
       }
     }
+    _activeStage = 'snapshot-complete';
     await _store.markSnapshotComplete(credential.storeId);
   }
 
   Future<int> _pullTable(String tableName) async {
     var eventCount = 0;
     while (true) {
+      _activeStage = 'pull:$tableName';
       final response = await _rpcGateway.rpc('get_unsynced_records_page', {
         'p_store_id': credential.storeId,
         'p_device_id': credential.deviceId,
@@ -502,12 +559,14 @@ class SyncEngine {
       if (events is! List) {
         throw const FormatException('Sync pull response has no event list');
       }
+      _activeStage = 'pull-commit:$tableName';
       final deliveryId = await _store.applyPullPage(
         storeId: credential.storeId,
         tableName: tableName,
         page: response,
       );
       if (deliveryId != null) {
+        _activeStage = 'ack:$tableName';
         final acknowledged = await _rpcGateway.rpc('acknowledge_sync_cursor', {
           'p_store_id': credential.storeId,
           'p_device_id': credential.deviceId,
