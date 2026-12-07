@@ -81,6 +81,14 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
             ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
             : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
       });
+    } on SyncStageFailure catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed at stage=${error.stage} (cause=${error.causeType}, code=${error.errorCode}).',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) setState(() => _syncMessage = error.userMessage);
     } on PostgrestException catch (error, stackTrace) {
       developer.log(
         'Owner sync failed with PostgrestException (code=${error.code}, message=${error.message}, details=${error.details}, hint=${error.hint}).',
