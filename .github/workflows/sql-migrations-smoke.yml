@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - repair/verified-fixes
+      - fix/sync-reliability
   pull_request:
     branches:
       - main
