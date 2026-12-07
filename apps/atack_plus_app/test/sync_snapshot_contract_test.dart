@@ -114,6 +114,54 @@ void main() {
       }
     },
   );
+
+  test('reports the exact initial-snapshot table when PostgREST rejects it', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode({
+          'code': '42703',
+          'details': null,
+          'hint': null,
+          'message': 'column products.invalid_column does not exist',
+        }),
+      );
+      await request.response.close();
+    });
+    final client = SupabaseClient(
+      'http://${server.address.address}:${server.port}',
+      'test-key',
+    );
+
+    try {
+      final engine = SyncEngine(
+        client: client,
+        database: database,
+        credential: SyncDeviceCredential(
+          storeId: storeId,
+          userId: userId,
+          deviceId: deviceId,
+          deviceToken: List<String>.filled(64, 'a').join(),
+        ),
+        rpcGateway: _AuthenticatedEmptySyncGateway(),
+      );
+
+      await expectLater(
+        engine.synchronize(),
+        throwsA(
+          isA<SyncStageFailure>()
+              .having((error) => error.stage, 'stage', 'snapshot:products')
+              .having((error) => error.errorCode, 'errorCode', '42703'),
+        ),
+      );
+    } finally {
+      await client.dispose();
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
 }
 
 class _AuthenticatedEmptySyncGateway implements SyncRpcGateway {
