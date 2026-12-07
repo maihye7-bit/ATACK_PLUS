@@ -73,7 +73,7 @@ void main() {
       });
       final engine = _engine(database, credential, client, gateway);
 
-      await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+      await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
       var pending = await store.pendingOperations(storeId);
       expect(pending.single.attemptCount, 1);
 
@@ -115,7 +115,7 @@ void main() {
 
       await expectLater(
         engine.synchronize(),
-        throwsA(isA<PostgrestException>()),
+        throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'PostgrestException').having((e) => e.errorCode, 'errorCode', '40P01')),
       );
       expect(await store.countOperations(storeId, 'PENDING'), 1);
       expect(await store.countOperations(storeId, 'CONFLICT'), 0);
@@ -154,7 +154,7 @@ void main() {
       });
       final engine = _engine(database, credential, client, gateway);
 
-      await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+      await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
       expect(await store.countOperations(storeId, 'PENDING'), 1);
       expect((await store.pendingOperations(storeId)).single.attemptCount, 1);
 
@@ -391,7 +391,7 @@ void main() {
 
     await expectLater(
       _engine(database, credential, client, gateway).synchronize(),
-      throwsA(isA<FormatException>()),
+      throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'FormatException').having((e) => e.stage, 'stage', 'pull-commit:products')),
     );
 
     expect(acknowledgements, 0);
@@ -469,7 +469,7 @@ void main() {
     });
 
     final engine = _engine(database, credential, client, gateway);
-    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
     expect(await store.countOperations(storeId, 'PENDING'), 1);
     final result = await engine.synchronize();
 
@@ -508,7 +508,7 @@ void main() {
     });
 
     final engine = _engine(database, credential, client, gateway);
-    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
     expect(await store.countOperations(storeId, 'PENDING'), 1);
     final result = await engine.synchronize();
 
@@ -554,7 +554,7 @@ void main() {
       });
 
       final engine = _engine(database, credential, client, gateway);
-      await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+      await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
       expect(await store.countOperations(storeId, 'PENDING'), 1);
       final result = await engine.synchronize();
 
@@ -594,7 +594,7 @@ void main() {
     });
 
     final engine = _engine(database, credential, client, gateway);
-    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
     expect(await store.countOperations(storeId, 'PENDING'), 1);
     final result = await engine.synchronize();
 
@@ -679,7 +679,7 @@ void main() {
     });
     final engine = _engine(database, credential, client, gateway);
 
-    await expectLater(engine.synchronize(), throwsA(isA<SocketException>()));
+    await expectLater(engine.synchronize(), throwsA(isA<SyncStageFailure>().having((e) => e.causeType, 'causeType', 'SocketException')));
     final result = await engine.synchronize();
 
     expect(operationIds, [operationId, operationId]);
