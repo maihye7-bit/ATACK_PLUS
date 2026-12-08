@@ -313,7 +313,7 @@ jobs:
           : > "$LOG"
           for regression in \
             tests/phase3-authenticated-sync-push-regression.sql \
-            tests/phase3-sync-push-regression.sql \\
+            tests/phase3-sync-push-regression.sql \
             tests/phase2-outbox-transient-error-classification-regression.sql; do
             echo "Running $regression" | tee -a "$LOG"
             psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 \
