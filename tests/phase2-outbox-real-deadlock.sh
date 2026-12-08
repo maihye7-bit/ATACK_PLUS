@@ -28,15 +28,42 @@ VALUES ('$lock_a','$store_id','Outbox deadlock lock A',TRUE),
 ON CONFLICT (id) DO NOTHING;
 CREATE OR REPLACE FUNCTION public.atack_plus_test_outbox_real_deadlock()
 RETURNS trigger LANGUAGE plpgsql AS \$test\$
-DECLARE v_order TEXT := current_setting('atack_plus.deadlock_order', TRUE);
+DECLARE
+  v_order TEXT := current_setting('atack_plus.deadlock_order', TRUE);
+  v_arrived INTEGER;
+  v_wait INTEGER := 0;
 BEGIN
   IF v_order = 'A' THEN
     UPDATE public.categories SET name=name WHERE id='$lock_a';
-    PERFORM pg_sleep(2);
-    UPDATE public.categories SET name=name WHERE id='$lock_b';
   ELSIF v_order = 'B' THEN
     UPDATE public.categories SET name=name WHERE id='$lock_b';
-    PERFORM pg_sleep(2);
+  ELSE
+    RAISE EXCEPTION 'Missing deadlock order marker';
+  END IF;
+
+  -- Both transactions must hold their first, opposite row lock before either
+  -- attempts the second. Shared transaction advisory locks form a real barrier.
+  PERFORM pg_advisory_xact_lock_shared(987654321::bigint);
+  LOOP
+    SELECT count(*) INTO v_arrived
+    FROM pg_locks
+    WHERE locktype='advisory'
+      AND classid=0
+      AND objid=987654321
+      AND objsubid=1
+      AND mode='ShareLock'
+      AND granted;
+    EXIT WHEN v_arrived >= 2;
+    v_wait := v_wait + 1;
+    IF v_wait >= 200 THEN
+      RAISE EXCEPTION 'Timed out waiting for both deadlock sessions at barrier';
+    END IF;
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+
+  IF v_order = 'A' THEN
+    UPDATE public.categories SET name=name WHERE id='$lock_b';
+  ELSE
     UPDATE public.categories SET name=name WHERE id='$lock_a';
   END IF;
   RETURN NEW;
