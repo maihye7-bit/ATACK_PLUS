@@ -75,7 +75,7 @@ BEGIN
       SELECT string_agg(
         format('pid=%s state=%s wait=%s/%s query=%s',
           pid, state, wait_event_type, wait_event, left(query, 100)),
-        E'\\n'
+        chr(10)
       )
       INTO v_diag
       FROM pg_stat_activity
@@ -83,7 +83,7 @@ BEGIN
         AND pid <> pg_backend_pid();
 
       RAISE EXCEPTION 'Barrier timeout (30s). Other sessions:%',
-        E'\\n' || coalesce(v_diag, 'none');
+        chr(10));
     END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
@@ -186,7 +186,7 @@ SQL
   fi
 
   "${PSQL[@]}" <<SQL
-DO \\$assert\\$
+DO \$assert\$
 DECLARE
   v_synced integer;
   v_pending integer;
@@ -211,7 +211,7 @@ BEGIN
       v_synced, v_pending, v_created;
   END IF;
 END;
-\\$assert\\$;
+\$assert\$;
 SQL
 
   # Retry the victim on a fresh connection with no deadlock marker.
@@ -232,7 +232,7 @@ SELECT public.apply_outbox_operation('$victim', '$device_id', '$device_token');
 SQL
 
   "${PSQL[@]}" <<SQL
-DO \\$final\\$
+DO \$final\$
 DECLARE
   v_synced integer;
   v_created integer;
@@ -257,7 +257,7 @@ BEGIN
       v_synced, v_created, v_pending;
   END IF;
 END;
-\\$final\\$;
+\$final\$;
 SQL
   echo "PASS: real two-session deadlock + recovery (iteration $iteration)"
 done
