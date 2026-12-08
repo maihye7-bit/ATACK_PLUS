@@ -120,10 +120,10 @@ fi
 
 run_apply() {
   local order="$1" outbox="$2" output="$3"
-  "${PSQL[@]}" -At >"$output" 2>"$output.err" <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false);
-SELECT set_config('request.jwt.claim.role', 'authenticated', false);
-SELECT set_config('atack_plus.deadlock_order', '$order', false);
+  "${PSQL[@]}" -X -qAt >"$output" 2>"$output.err" <<SQL
+SELECT set_config('request.jwt.claim.sub', '$auth_user', false) \\g /dev/null
+SELECT set_config('request.jwt.claim.role', 'authenticated', false) \\g /dev/null
+SELECT set_config('atack_plus.deadlock_order', '$order', false) \\g /dev/null
 SET lock_timeout = '0';
 SET statement_timeout = '0';
 SET ROLE authenticated;
