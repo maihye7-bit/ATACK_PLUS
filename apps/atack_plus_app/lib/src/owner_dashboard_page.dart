@@ -234,6 +234,20 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     );
   }
 
+  String _stageTitle(String stage) => switch (stage) {
+    'snapshot' => 'تهيئة البيانات المحلية',
+    'push' => 'إرسال العمليات',
+    'pull' => 'استقبال تحديثات الخادم',
+    _ => stage,
+  };
+
+  String _stageStatus(String status) => switch (status) {
+    'completed' => 'مكتملة',
+    'skipped' => 'تم تجاوزها',
+    'completed_with_attention' => 'مكتملة مع عناصر تحتاج متابعة',
+    _ => status,
+  };
+
   Widget _buildSyncCard() {
     return Card(
       child: Padding(
@@ -289,11 +303,30 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 if (_syncResult case final result?) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'عمليات أُرسلت: ${result.syncedOperations} · '
-                    'تعارضات محفوظة: ${result.conflictedOperations} · '
-                    'قيد الانتظار: ${result.pendingOperations} · '
-                    'أحداث مستلمة: ${result.pulledEvents}',
+                    'عمليات أُرسلت: \${result.syncedOperations} · '
+                    'فاشلة: \${result.failedOperations} · '
+                    'تعارضات محفوظة: \${result.conflictedOperations} · '
+                    'قيد الانتظار: \${result.pendingOperations} · '
+                    'أحداث مستلمة: \${result.pulledEvents}',
                   ),
+                  if (result.stageDiagnostics.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'تشخيص مراحل المزامنة',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final diagnostic in result.stageDiagnostics)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          '\${_stageTitle(diagnostic.stage)}: '
+                          '\${_stageStatus(diagnostic.status)} '
+                          '(\${diagnostic.processedItems}) — '
+                          '\${diagnostic.detail}',
+                        ),
+                      ),
+                  ],
                 ],
               ],
             );
