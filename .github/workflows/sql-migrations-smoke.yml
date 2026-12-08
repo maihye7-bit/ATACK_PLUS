@@ -304,6 +304,11 @@ jobs:
 
       # Run the existing Push/Outbox regressions against the fully migrated,
       # disposable database and the final device-credential RPC signatures.
+      - name: Run real two-session Outbox deadlock regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase2-outbox-real-deadlock.sh
+
       - name: Run authenticated Push and Outbox regression
         env:
           PGPASSWORD: postgres
