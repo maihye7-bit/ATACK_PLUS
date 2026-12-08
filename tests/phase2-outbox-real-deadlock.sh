@@ -103,15 +103,14 @@ BEFORE INSERT ON public.categories
 FOR EACH ROW EXECUTE FUNCTION public.atack_plus_test_outbox_real_deadlock();
 SQL
 
-device_json="$("${PSQL[@]}" -At <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false);
-SELECT set_config('request.jwt.claim.role', 'authenticated', false);
+device_json="$("${PSQL[@]}" -X -qAt <<SQL
+SELECT set_config('request.jwt.claim.sub', '$auth_user', false) \\g /dev/null
+SELECT set_config('request.jwt.claim.role', 'authenticated', false) \\g /dev/null
 SELECT public.register_sync_device(
   '$app_user', 'Batch 2A real deadlock regression', 'DESKTOP'
-);
+)::text;
 SQL
 )"
-device_json="$(printf '%s\\n' "$device_json" | tail -n1)"
 device_id="$(printf '%s' "$device_json" | jq -r '.device_id')"
 device_token="$(printf '%s' "$device_json" | jq -r '.device_token')"
 if [[ -z "$device_id" || "$device_id" == "null" || -z "$device_token" || "$device_token" == "null" ]]; then
