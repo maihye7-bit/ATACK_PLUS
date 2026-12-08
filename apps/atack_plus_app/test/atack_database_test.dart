@@ -263,6 +263,10 @@ void main() {
                 resolved_at TEXT
               )
             ''');
+            await database.execute('''
+              CREATE INDEX idx_sync_outbox_pending
+              ON sync_outbox(store_id, status, created_at)
+            ''');
             await database.insert('sync_outbox', <String, Object?>{
               'operation_id': 'preserve-me',
               'store_id': 'store',
