@@ -45,14 +45,30 @@ class OwnerOperationQueue {
     String? description,
     String? categoryId,
     String? brandId,
+    String? defaultSalePrice,
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty || primaryUnitId.trim().isEmpty) {
       throw ArgumentError('Product name and primary unit are required');
     }
+
+    FixedDecimal? parsedSalePrice;
+    if (defaultSalePrice != null && defaultSalePrice.trim().isNotEmpty) {
+      parsedSalePrice = _nonNegative(defaultSalePrice, 'defaultSalePrice');
+      if (parsedSalePrice.scaledValue <= 0) {
+        throw ArgumentError.value(
+          defaultSalePrice,
+          'defaultSalePrice',
+          'Sale price must be greater than zero',
+        );
+      }
+    }
+
     final productId = _uuid.v4();
     final operationId = _uuid.v4();
     final now = DateTime.now().toUtc().toIso8601String();
+    final initialPrice = parsedSalePrice?.toString() ?? '0.0000';
+
     final payload = <String, Object?>{
       'id': productId,
       'store_id': storeId,
@@ -63,7 +79,9 @@ class OwnerOperationQueue {
       'description': description?.trim(),
       'category_id': categoryId,
       'brand_id': brandId,
+      'default_sale_price': initialPrice,
     };
+
     await store.enqueueOperation(
       operationId: operationId,
       storeId: storeId,
@@ -71,17 +89,17 @@ class OwnerOperationQueue {
       operationType: SyncOperationType.productCreate,
       entityId: productId,
       payload: payload,
-      localRecords: <String, List<Map<String, Object?>>>{
+      localRecords: <String, List<Map<String, Object?>>>{ 
         'products': [
           <String, Object?>{
             ...payload,
-            'default_sale_price': '0.0000',
             'status': 'PENDING_SYNC',
             'created_at': now,
           },
         ],
       },
     );
+
     return operationId;
   }
 
