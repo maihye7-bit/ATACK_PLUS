@@ -249,10 +249,13 @@ void main() {
         entityId: 'count-a',
         payload: <String, Object?>{'session_id': 'count-a'},
       );
+      var attempts = 0;
+      final observedDelays = <Duration>[];
       final gateway = _FakeSyncRpcGateway((function, parameters) async {
         if (function == 'approve_inventory_count_session') {
+          attempts++;
           throw const PostgrestException(
-            message: 'Inventory count is stale',
+            message: 'Serialization failure',
             code: '40001',
           );
         }
@@ -264,12 +267,20 @@ void main() {
         credential,
         client,
         gateway,
+        delay: (duration) async => observedDelays.add(duration),
       ).synchronize();
 
+      expect(attempts, 4);
+      expect(observedDelays, [
+        const Duration(milliseconds: 500),
+        const Duration(seconds: 2),
+        const Duration(seconds: 8),
+      ]);
       expect(result.conflictedOperations, 1);
       expect(result.pendingOperations, 0);
       final rows = await (await database.open()).query('sync_outbox');
       expect(rows.single['status'], 'CONFLICT');
+      expect(rows.single['attempt_count'], 4);
     },
   );
 
