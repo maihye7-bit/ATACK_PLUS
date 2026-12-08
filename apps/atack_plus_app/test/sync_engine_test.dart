@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:atack_plus/src/atack_database.dart';
@@ -89,6 +90,128 @@ void main() {
       final outbox = await connection.query('sync_outbox');
       expect(outbox.single['status'], 'SYNCED');
       expect(outbox.single['attempt_count'], 2);
+    },
+  );
+
+  test(
+    'recovers from a real HTTP disconnect after server commit without duplicate mutation',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174060';
+      const productId = '123e4567-e89b-42d3-a456-426614174061';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.productCreate,
+        entityId: productId,
+        payload: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'name': 'Transport recovery product',
+          'primary_unit_id': 'pcs',
+          'is_active': true,
+        },
+      );
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final outboxIdsByKey = <String, String>{};
+      final receivedIdempotencyKeys = <String>[];
+      final appliedOutboxIds = <String>{};
+      final serverErrors = <Object>[];
+      var businessMutationCount = 0;
+      var applyRequestCount = 0;
+
+      server.listen((request) async {
+        try {
+          final function = request.uri.pathSegments.last;
+          final decoded = jsonDecode(await utf8.decoder.bind(request).join());
+          if (decoded is! Map<String, dynamic>) {
+            throw const FormatException('RPC request body must be a JSON object');
+          }
+          final parameters = decoded;
+          Object? response;
+
+          if (function == 'create_outbox_entry') {
+            final key = parameters['p_idempotency_key']! as String;
+            receivedIdempotencyKeys.add(key);
+            response = outboxIdsByKey.putIfAbsent(key, () => 'outbox-$key');
+          } else if (function == 'apply_outbox_operation') {
+            applyRequestCount++;
+            final outboxId = parameters['p_outbox_id']! as String;
+            if (appliedOutboxIds.add(outboxId)) {
+              // Commit the simulated business mutation, then sever the TCP
+              // connection before the client can receive its ACK.
+              businessMutationCount++;
+              final socket = await request.response.detachSocket(
+                writeHeaders: false,
+              );
+              socket.destroy();
+              return;
+            }
+            response = <String, Object?>{
+              'success': true,
+              'duplicate': true,
+            };
+          } else if (function == 'get_unsynced_records_page') {
+            response = <String, Object?>{
+              'events': <Object>[],
+              'delivery_id': null,
+              'has_more': false,
+            };
+          } else if (function == 'acknowledge_sync_cursor') {
+            response = true;
+          } else {
+            throw StateError('Unexpected local RPC: $function');
+          }
+
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode(response));
+          await request.response.close();
+        } catch (error) {
+          serverErrors.add(error);
+          request.response.statusCode = HttpStatus.internalServerError;
+          await request.response.close();
+        }
+      });
+
+      final gateway = _HttpSyncRpcGateway(
+        'http://${server.address.address}:${server.port}',
+      );
+      final engine = _engine(database, credential, client, gateway);
+
+      try {
+        await expectLater(
+          engine.synchronize(),
+          throwsA(anyOf(isA<SocketException>(), isA<HttpException>())),
+        );
+
+        expect(businessMutationCount, 1);
+        expect(applyRequestCount, 1);
+        expect(receivedIdempotencyKeys, [operationId]);
+        expect(await store.countOperations(storeId, 'PENDING'), 1);
+        expect(await store.countOperations(storeId, 'FAILED'), 0);
+        expect((await store.pendingOperations(storeId)).single.attemptCount, 1);
+
+        // The server remains available: the next sync is the reconnect.
+        final result = await engine.synchronize();
+
+        expect(receivedIdempotencyKeys, [operationId, operationId]);
+        expect(outboxIdsByKey, {operationId: 'outbox-$operationId'});
+        expect(applyRequestCount, 2);
+        expect(businessMutationCount, 1);
+        expect(appliedOutboxIds, {'outbox-$operationId'});
+        expect(serverErrors, isEmpty);
+        expect(result.syncedOperations, 1);
+        expect(result.pendingOperations, 0);
+        expect(result.conflictedOperations, 0);
+
+        final rows = await (await database.open()).query('sync_outbox');
+        expect(rows.single['status'], 'SYNCED');
+        expect(rows.single['attempt_count'], 2);
+      } finally {
+        gateway.close();
+        await server.close(force: true);
+      }
     },
   );
 
@@ -1066,6 +1189,35 @@ Object? _emptySyncPage(String function, Map<String, Object?> _) {
   }
   if (function == 'acknowledge_sync_cursor') return true;
   throw StateError('Unexpected RPC: $function');
+}
+
+class _HttpSyncRpcGateway implements SyncRpcGateway {
+  _HttpSyncRpcGateway(this.baseUrl);
+
+  final String baseUrl;
+  final HttpClient _httpClient = HttpClient();
+
+  @override
+  bool get isAuthenticated => true;
+
+  @override
+  Future<Object?> rpc(String function, Map<String, Object?> parameters) async {
+    final request = await _httpClient.postUrl(
+      Uri.parse('$baseUrl/rpc/$function'),
+    );
+    request.headers.contentType = ContentType.json;
+    request.write(jsonEncode(parameters));
+    final response = await request.close();
+    final body = await utf8.decoder.bind(response).join();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(
+        'Local RPC $function returned HTTP ${response.statusCode}: $body',
+      );
+    }
+    return jsonDecode(body);
+  }
+
+  void close() => _httpClient.close(force: true);
 }
 
 class _FakeSyncRpcGateway implements SyncRpcGateway {
