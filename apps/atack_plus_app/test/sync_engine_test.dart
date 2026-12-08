@@ -863,127 +863,11 @@ void main() {
       await databaseB.close();
     },
   );
-    test(
-      'retries a retryable generic Push rejection with the same idempotency key',
-      () async {
-        const operationId = '123e4567-e89b-42d3-a456-426614174050';
-        const productId = '123e4567-e89b-42d3-a456-426614174051';
-        await store.enqueueOperation(
-          operationId: operationId,
-          storeId: storeId,
-          userId: userId,
-          operationType: SyncOperationType.productCreate,
-          entityId: productId,
-          payload: <String, Object?>{
-            'id': productId,
-            'store_id': storeId,
-            'name': 'Tea',
-            'primary_unit_id': 'pcs',
-            'is_active': true,
-          },
-        );
-        final idempotencyKeys = <String>[];
-        var applyAttempts = 0;
-        final observedDelays = <Duration>[];
-        final gateway = _FakeSyncRpcGateway((function, parameters) async {
-          if (function == 'create_outbox_entry') {
-            idempotencyKeys.add(parameters['p_idempotency_key']! as String);
-            return 'transient-outbox-id';
-          }
-          if (function == 'apply_outbox_operation') {
-            applyAttempts++;
-            if (applyAttempts == 1) {
-              return {
-                'success': false,
-                'retryable': true,
-                'error_code': '40001',
-                'error': 'serialization failure inside apply',
-              };
-            }
-            return {'success': true, 'duplicate': true};
-          }
-          return _emptySyncPage(function, parameters);
-        });
-        final result = await _engine(
-          database,
-          credential,
-          client,
-          gateway,
-          delay: (duration) async => observedDelays.add(duration),
-        ).synchronize();
-        expect(applyAttempts, 2);
-        expect(idempotencyKeys, [operationId, operationId]);
-        expect(observedDelays, [const Duration(milliseconds: 500)]);
-        expect(result.syncedOperations, 1);
-        expect(result.conflictedOperations, 0);
-        final row = (await (await database.open()).query('sync_outbox')).single;
-        expect(row['status'], 'SYNCED');
-        expect(row['attempt_count'], 2);
-      },
-    );
-
-    test(
-      'keeps a retryable generic Push failure pending after the retry budget',
-      () async {
-        const operationId = '123e4567-e89b-42d3-a456-426614174052';
-        const productId = '123e4567-e89b-42d3-a456-426614174053';
-        await store.enqueueOperation(
-          operationId: operationId,
-          storeId: storeId,
-          userId: userId,
-          operationType: SyncOperationType.productCreate,
-          entityId: productId,
-          payload: <String, Object?>{
-            'id': productId,
-            'store_id': storeId,
-            'name': 'Coffee',
-            'primary_unit_id': 'pcs',
-            'is_active': true,
-          },
-        );
-        var applyAttempts = 0;
-        final observedDelays = <Duration>[];
-        final gateway = _FakeSyncRpcGateway((function, parameters) async {
-          if (function == 'create_outbox_entry') {
-            return 'busy-outbox-id';
-          }
-          if (function == 'apply_outbox_operation') {
-            applyAttempts++;
-            return {
-              'success': false,
-              'retryable': true,
-              'error_code': '40P01',
-              'error': 'deadlock detected inside apply',
-            };
-          }
-          return _emptySyncPage(function, parameters);
-        });
-        final result = await _engine(
-          database,
-          credential,
-          client,
-          gateway,
-          delay: (duration) async => observedDelays.add(duration),
-        ).synchronize();
-        expect(applyAttempts, 4);
-        expect(observedDelays, [
-          const Duration(milliseconds: 500),
-          const Duration(seconds: 2),
-          const Duration(seconds: 8),
-        ]);
-        expect(result.syncedOperations, 0);
-        expect(result.conflictedOperations, 0);
-        expect(result.pendingOperations, 1);
-        expect(await store.countOperations(storeId, 'FAILED'), 0);
-        final row = (await (await database.open()).query('sync_outbox')).single;
-        expect(row['status'], 'PENDING');
-        expect(row['attempt_count'], 4);
-      },
-    );
-
-    test('records a server idempotency conflict as a local conflict', () async {
-      const operationId = '123e4567-e89b-42d3-a456-426614174054';
-      const productId = '123e4567-e89b-42d3-a456-426614174055';
+  test(
+    'retries a retryable generic Push rejection with the same idempotency key',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174050';
+      const productId = '123e4567-e89b-42d3-a456-426614174051';
       await store.enqueueOperation(
         operationId: operationId,
         storeId: storeId,
@@ -993,21 +877,83 @@ void main() {
         payload: <String, Object?>{
           'id': productId,
           'store_id': storeId,
-          'name': 'Sugar',
+          'name': 'Tea',
           'primary_unit_id': 'pcs',
           'is_active': true,
         },
       );
+      final idempotencyKeys = <String>[];
+      var applyAttempts = 0;
+      final observedDelays = <Duration>[];
       final gateway = _FakeSyncRpcGateway((function, parameters) async {
         if (function == 'create_outbox_entry') {
-          return 'conflict-outbox-id';
+          idempotencyKeys.add(parameters['p_idempotency_key']! as String);
+          return 'transient-outbox-id';
         }
         if (function == 'apply_outbox_operation') {
+          applyAttempts++;
+          if (applyAttempts == 1) {
+            return {
+              'success': false,
+              'retryable': true,
+              'error_code': '40001',
+              'error': 'serialization failure inside apply',
+            };
+          }
+          return {'success': true, 'duplicate': true};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+        delay: (duration) async => observedDelays.add(duration),
+      ).synchronize();
+      expect(applyAttempts, 2);
+      expect(idempotencyKeys, [operationId, operationId]);
+      expect(observedDelays, [const Duration(milliseconds: 500)]);
+      expect(result.syncedOperations, 1);
+      expect(result.conflictedOperations, 0);
+      final row = (await (await database.open()).query('sync_outbox')).single;
+      expect(row['status'], 'SYNCED');
+      expect(row['attempt_count'], 2);
+    },
+  );
+
+  test(
+    'keeps a retryable generic Push failure pending after the retry budget',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174052';
+      const productId = '123e4567-e89b-42d3-a456-426614174053';
+      await store.enqueueOperation(
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.productCreate,
+        entityId: productId,
+        payload: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'name': 'Coffee',
+          'primary_unit_id': 'pcs',
+          'is_active': true,
+        },
+      );
+      var applyAttempts = 0;
+      final observedDelays = <Duration>[];
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'create_outbox_entry') {
+          return 'busy-outbox-id';
+        }
+        if (function == 'apply_outbox_operation') {
+          applyAttempts++;
           return {
             'success': false,
-            'conflict': true,
-            'error_code': 'IDEMPOTENCY_CONFLICT',
-            'error': 'Idempotency key reused with different payload',
+            'retryable': true,
+            'error_code': '40P01',
+            'error': 'deadlock detected inside apply',
           };
         }
         return _emptySyncPage(function, parameters);
@@ -1017,15 +963,68 @@ void main() {
         credential,
         client,
         gateway,
+        delay: (duration) async => observedDelays.add(duration),
       ).synchronize();
+      expect(applyAttempts, 4);
+      expect(observedDelays, [
+        const Duration(milliseconds: 500),
+        const Duration(seconds: 2),
+        const Duration(seconds: 8),
+      ]);
       expect(result.syncedOperations, 0);
-      expect(result.conflictedOperations, 1);
-      expect(result.pendingOperations, 0);
+      expect(result.conflictedOperations, 0);
+      expect(result.pendingOperations, 1);
+      expect(await store.countOperations(storeId, 'FAILED'), 0);
       final row = (await (await database.open()).query('sync_outbox')).single;
-      expect(row['status'], 'CONFLICT');
-      expect(row['last_error_code'], 'IDEMPOTENCY_CONFLICT');
-    });
+      expect(row['status'], 'PENDING');
+      expect(row['attempt_count'], 4);
+    },
+  );
 
+  test('records a server idempotency conflict as a local conflict', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174054';
+    const productId = '123e4567-e89b-42d3-a456-426614174055';
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.productCreate,
+      entityId: productId,
+      payload: <String, Object?>{
+        'id': productId,
+        'store_id': storeId,
+        'name': 'Sugar',
+        'primary_unit_id': 'pcs',
+        'is_active': true,
+      },
+    );
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'create_outbox_entry') {
+        return 'conflict-outbox-id';
+      }
+      if (function == 'apply_outbox_operation') {
+        return {
+          'success': false,
+          'conflict': true,
+          'error_code': 'IDEMPOTENCY_CONFLICT',
+          'error': 'Idempotency key reused with different payload',
+        };
+      }
+      return _emptySyncPage(function, parameters);
+    });
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+    expect(result.syncedOperations, 0);
+    expect(result.conflictedOperations, 1);
+    expect(result.pendingOperations, 0);
+    final row = (await (await database.open()).query('sync_outbox')).single;
+    expect(row['status'], 'CONFLICT');
+    expect(row['last_error_code'], 'IDEMPOTENCY_CONFLICT');
+  });
 }
 
 AtackDatabase _databaseAt(Directory directory, String fileName) =>
