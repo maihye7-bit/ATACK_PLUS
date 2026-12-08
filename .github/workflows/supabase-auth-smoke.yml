@@ -88,6 +88,9 @@ jobs:
       - name: Run D3.2 real Auth and PostgREST synchronization regression
         run: bash tests/supabase-d32-sync-auth-smoke.sh
 
+      - name: Run seller sale replay and financial idempotency smoke
+        run: bash tests/supabase-sale-replay-smoke.sh
+
 
       - name: Remove temporary seller Edge Function secrets
         if: always()
