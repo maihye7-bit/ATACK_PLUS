@@ -36,7 +36,7 @@ DECLARE
   v_outbox UUID;
   v_result JSONB;
   v_code TEXT;
-  v_codes TEXT[] := ARRAY['40001','40P01','55P03','57P01','53000'];
+  v_codes TEXT[] := ARRAY['40001','40P01','55P03','57P01','53000','08006'];
   v_index INTEGER := 0;
 BEGIN
   IF public.current_user_store_id() IS DISTINCT FROM v_store THEN
