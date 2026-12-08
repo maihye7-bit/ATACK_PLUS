@@ -10,8 +10,8 @@ lock_a="97000000-0000-4000-8000-000000000101"
 lock_b="97000000-0000-4000-8000-000000000102"
 record_a="97000000-0000-4000-8000-000000000111"
 record_b="97000000-0000-4000-8000-000000000112"
-outbox_a="98000000-0000-4000-8000-000000000111"
-outbox_b="98000000-0000-4000-8000-000000000112"
+idem_a="98000000-0000-4000-8000-000000000111"
+idem_b="98000000-0000-4000-8000-000000000112"
 op_a="99000000-0000-4000-8000-000000000111"
 op_b="99000000-0000-4000-8000-000000000112"
 tmpdir="$(mktemp -d)"
@@ -75,17 +75,21 @@ SELECT set_config('request.jwt.claim.sub','$auth_user',false);
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SET ROLE authenticated;
 SELECT public.create_outbox_entry(
- '$store_id','$device_id','categories','INSERT','$record_a','$op_a',
+ '$store_id','$device_id','categories','INSERT','$record_a','$idem_a',
  jsonb_build_object('id','$record_a','store_id','$store_id','name','Real deadlock operation A','is_active',TRUE),
  '$device_token'
 );
 SELECT public.create_outbox_entry(
- '$store_id','$device_id','categories','INSERT','$record_b','$op_b',
+ '$store_id','$device_id','categories','INSERT','$record_b','$idem_b',
  jsonb_build_object('id','$record_b','store_id','$store_id','name','Real deadlock operation B','is_active',TRUE),
  '$device_token'
 );
 RESET ROLE;
 SQL
+)
+ outbox_a="$(printf '%s\\n' "$outbox_ids" | tail -n2 | head -n1)"
+outbox_b="$(printf '%s\\n' "$outbox_ids" | tail -n1)"
+if [[ -z "$outbox_a" || -z "$outbox_b" ]]; then echo "Could not create Outbox fixtures"; exit 1; fi
 
 run_apply() {
   local order="$1"
