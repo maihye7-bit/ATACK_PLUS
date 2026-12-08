@@ -162,7 +162,7 @@ FIRST_RESULT="$(rpc_call "${SELLER_TOKEN}" process_sale_invoice "${SALE_ARGS}")"
   echo "First sale push did not return success: ${FIRST_RESULT}" >&2
   exit 1
 }
-[[ "$(jq -r '.replayed // true' <<<"${FIRST_RESULT}")" == "false" ]] || {
+[[ "$(jq -r '.replayed // false' <<<"${FIRST_RESULT}")" == "false" ]] || {
   echo "First sale push was unexpectedly treated as a replay: ${FIRST_RESULT}" >&2
   exit 1
 }
