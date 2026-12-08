@@ -221,55 +221,107 @@ class AtackDatabase {
     final operationTypes = SyncOperationType.values
         .map((operationType) => "'${operationType.storageValue}'")
         .join(', ');
+
     await database.execute('''
-      CREATE TABLE sync_outbox_v3 (
-        operation_id TEXT PRIMARY KEY NOT NULL,
-        store_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        operation_type TEXT NOT NULL
-          CHECK (operation_type IN ($operationTypes)),
-        entity_id TEXT NOT NULL,
-        payload_json TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'PENDING'
-          CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT', 'FAILED')),
-        attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
-        last_error_code TEXT,
-        server_result_json TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      )
-    ''');
+CREATE TABLE sync_outbox_new (
+operation_id TEXT PRIMARY KEY NOT NULL,
+store_id TEXT NOT NULL,
+user_id TEXT NOT NULL,
+operation_type TEXT NOT NULL
+CHECK (operation_type IN ($operationTypes)),
+entity_id TEXT NOT NULL,
+payload_json TEXT NOT NULL,
+status TEXT NOT NULL DEFAULT 'PENDING'
+CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT', 'FAILED')),
+attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+last_error_code TEXT,
+server_result_json TEXT,
+created_at TEXT NOT NULL,
+updated_at TEXT NOT NULL
+)
+''');
+
     await database.execute('''
-      INSERT INTO sync_outbox_v3
-      SELECT operation_id, store_id, user_id, operation_type, entity_id,
-             payload_json, status, attempt_count, last_error_code,
-             server_result_json, created_at, updated_at
-        FROM sync_outbox
-    ''');
-    await database.execute('''
-      CREATE TABLE sync_conflicts_v3 (
-        operation_id TEXT PRIMARY KEY NOT NULL
-          REFERENCES sync_outbox_v3(operation_id) ON DELETE RESTRICT,
-        error_code TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        resolved_at TEXT
-      )
-    ''');
-    await database.execute('''
-      INSERT INTO sync_conflicts_v3
-      SELECT operation_id, error_code, created_at, resolved_at
-        FROM sync_conflicts
-    ''');
-    await database.execute('DROP TABLE sync_conflicts');
-    await database.execute('DROP TABLE sync_outbox');
-    await database.execute('ALTER TABLE sync_outbox_v3 RENAME TO sync_outbox');
-    await database.execute(
-      'ALTER TABLE sync_conflicts_v3 RENAME TO sync_conflicts',
+CREATE TABLE sync_conflicts_new (
+operation_id TEXT PRIMARY KEY NOT NULL
+REFERENCES sync_outbox_new(operation_id) ON DELETE RESTRICT,
+error_code TEXT NOT NULL,
+created_at TEXT NOT NULL,
+resolved_at TEXT
+)
+''');
+
+    final outboxCountResult = await database.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM sync_outbox',
     );
+    final originalOutboxCount = (outboxCountResult.first['cnt'] as int?) ?? 0;
+
+    final conflictsCountResult = await database.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM sync_conflicts',
+    );
+    final originalConflictsCount =
+        (conflictsCountResult.first['cnt'] as int?) ?? 0;
+
     await database.execute('''
-      CREATE INDEX idx_sync_outbox_pending
-      ON sync_outbox(store_id, status, created_at)
-    ''');
+INSERT INTO sync_outbox_new
+SELECT operation_id, store_id, user_id, operation_type, entity_id,
+payload_json, status, attempt_count, last_error_code,
+server_result_json, created_at, updated_at
+FROM sync_outbox
+''');
+
+    await database.execute('''
+INSERT INTO sync_conflicts_new
+SELECT operation_id, error_code, created_at, resolved_at
+FROM sync_conflicts
+''');
+
+    final newOutboxCountResult = await database.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM sync_outbox_new',
+    );
+    final newOutboxCount = (newOutboxCountResult.first['cnt'] as int?) ?? 0;
+
+    final newConflictsCountResult = await database.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM sync_conflicts_new',
+    );
+    final newConflictsCount =
+        (newConflictsCountResult.first['cnt'] as int?) ?? 0;
+
+    if (newOutboxCount != originalOutboxCount ||
+        newConflictsCount != originalConflictsCount) {
+      throw StateError(
+        'Migration data integrity check failed: '
+        'outbox ($newOutboxCount != $originalOutboxCount), '
+        'conflicts ($newConflictsCount != $originalConflictsCount).',
+      );
+    }
+
+    await database.execute('DROP TABLE IF EXISTS sync_conflicts_backup');
+    await database.execute('DROP TABLE IF EXISTS sync_outbox_backup');
+    await database.execute(
+      'ALTER TABLE sync_conflicts RENAME TO sync_conflicts_backup',
+    );
+    await database.execute(
+      'ALTER TABLE sync_outbox RENAME TO sync_outbox_backup',
+    );
+
+    await database.execute(
+      'ALTER TABLE sync_outbox_new RENAME TO sync_outbox',
+    );
+    await database.execute(
+      'ALTER TABLE sync_conflicts_new RENAME TO sync_conflicts',
+    );
+
+    // The old index name remains attached to the renamed backup table.
+    // Drop it before recreating the index on the replacement table.
+    await database.execute('DROP INDEX IF EXISTS idx_sync_outbox_pending');
+    await database.execute('''
+CREATE INDEX idx_sync_outbox_pending
+ON sync_outbox(store_id, status, created_at)
+''');
+
+    await database.execute('DROP TABLE sync_conflicts_backup');
+    await database.execute('DROP TABLE sync_outbox_backup');
   }
 
   /// Runs a transaction on the owned connection.
