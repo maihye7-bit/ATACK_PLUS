@@ -6,18 +6,36 @@ import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+class SyncStageDiagnostic {
+  const SyncStageDiagnostic({
+    required this.stage,
+    required this.status,
+    required this.processedItems,
+    required this.detail,
+  });
+
+  final String stage;
+  final String status;
+  final int processedItems;
+  final String detail;
+}
+
 class SyncRunResult {
   const SyncRunResult({
     required this.syncedOperations,
     required this.conflictedOperations,
     required this.pendingOperations,
     required this.pulledEvents,
+    this.failedOperations = 0,
+    this.stageDiagnostics = const <SyncStageDiagnostic>[],
   });
 
   final int syncedOperations;
   final int conflictedOperations;
   final int pendingOperations;
   final int pulledEvents;
+  final int failedOperations;
+  final List<SyncStageDiagnostic> stageDiagnostics;
 }
 
 class _SnapshotTable {
@@ -329,14 +347,36 @@ class SyncEngine {
       throw const AccountAuthFailure('سجّل الدخول قبل بدء المزامنة.');
     }
 
-    if (!await _store.hasCompletedSnapshot(credential.storeId)) {
+    final stageDiagnostics = <SyncStageDiagnostic>[];
+    final hasCompletedSnapshot = await _store.hasCompletedSnapshot(
+      credential.storeId,
+    );
+    if (!hasCompletedSnapshot) {
       await _createInitialSnapshot();
+      stageDiagnostics.add(
+        const SyncStageDiagnostic(
+          stage: 'snapshot',
+          status: 'completed',
+          processedItems: 1,
+          detail: 'Initial local snapshot created.',
+        ),
+      );
+    } else {
+      stageDiagnostics.add(
+        const SyncStageDiagnostic(
+          stage: 'snapshot',
+          status: 'skipped',
+          processedItems: 0,
+          detail: 'Initial snapshot was already complete.',
+        ),
+      );
     }
 
-    var synced = 0;
-    for (final operation in await _store.pendingOperations(
+    final operationsToPush = await _store.pendingOperations(
       credential.storeId,
-    )) {
+    );
+    var synced = 0;
+    for (final operation in operationsToPush) {
       if (operation.userId != credential.userId) continue;
       const retryDelays = <Duration>[
         Duration(milliseconds: 500),
@@ -435,6 +475,29 @@ class SyncEngine {
       synced++;
     }
 
+    final failed = await _store.countOperations(
+      credential.storeId,
+      'FAILED',
+    );
+    final conflicted = await _store.countOperations(
+      credential.storeId,
+      'CONFLICT',
+    );
+    final pending = await _store.countOperations(
+      credential.storeId,
+      'PENDING',
+    );
+    stageDiagnostics.add(
+      SyncStageDiagnostic(
+        stage: 'push',
+        status: failed + conflicted + pending == 0
+            ? 'completed'
+            : 'completed_with_attention',
+        processedItems: operationsToPush.length,
+        detail: 'synced=$synced; failed=$failed; conflicts=$conflicted; pending=$pending',
+      ),
+    );
+
     var pulled = 0;
     final pullTables = includeOwnerModuleData
         ? <String>[..._pullTables, ..._ownerPullTables]
@@ -442,18 +505,24 @@ class SyncEngine {
     for (final tableName in pullTables) {
       pulled += await _pullTable(tableName);
     }
+    stageDiagnostics.add(
+      SyncStageDiagnostic(
+        stage: 'pull',
+        status: 'completed',
+        processedItems: pulled,
+        detail: 'Completed pull across ${pullTables.length} tables.',
+      ),
+    );
 
     return SyncRunResult(
       syncedOperations: synced,
-      conflictedOperations: await _store.countOperations(
-        credential.storeId,
-        'CONFLICT',
-      ),
-      pendingOperations: await _store.countOperations(
-        credential.storeId,
-        'PENDING',
-      ),
+      conflictedOperations: conflicted,
+      pendingOperations: pending,
       pulledEvents: pulled,
+      failedOperations: failed,
+      stageDiagnostics: List<SyncStageDiagnostic>.unmodifiable(
+        stageDiagnostics,
+      ),
     );
   }
 
