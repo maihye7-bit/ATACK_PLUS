@@ -174,7 +174,7 @@ SQL
     exit 1
   fi
 
-  if ! printf '%s\\n%s\\n' "$(tail -n1 "$tmpdir/a")" "$(tail -n1 "$tmpdir/b")" | jq -s -e '
+  if ! printf '%s\n%s\n' "$(tail -n1 "$tmpdir/a")" "$(tail -n1 "$tmpdir/b")" | jq -s -e '
     length == 2
     and ([.[] | select(.success == true)] | length) == 1
     and ([.[] | select(.success == false and .retryable == true and .error_code == "40P01")] | length) == 1
