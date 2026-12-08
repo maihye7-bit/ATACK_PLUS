@@ -161,19 +161,37 @@ void main() {
     },
   );
 
-  test('keeps product metadata pushes separate from price changes', () async {
-    await queue.createProduct(
+  test('creates a product with its initial sale price atomically offline', () async {
+    final operationId = await queue.createProduct(
       name: 'Coffee',
       primaryUnitId: 'pcs',
       barcode: '12345',
+      defaultSalePrice: '15.50',
     );
-    var pending = (await store.pendingOperations(_storeId)).single;
+
+    final pending = (await store.pendingOperations(_storeId)).single;
+    expect(pending.operationId, operationId);
     expect(pending.operationType, SyncOperationType.productCreate);
     expect(pending.operationType.usesGenericPush, isTrue);
     expect(pending.operationType.genericPushTable, 'products');
     expect(pending.operationType.genericPushOperation, 'INSERT');
-    expect(pending.payload, isNot(contains('default_sale_price')));
+    expect(pending.payload['default_sale_price'], '15.5000');
 
+    final product = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(product['default_sale_price'], '15.5000');
+    expect(product['status'], 'PENDING_SYNC');
+    expect(await store.countOperations(_storeId, 'PENDING'), 1);
+  });
+
+  test('keeps product metadata updates separate from price changes', () async {
+    await queue.createProduct(
+      name: 'Coffee',
+      primaryUnitId: 'pcs',
+      defaultSalePrice: '15.50',
+    );
     final product = (await store.records(
       storeId: _storeId,
       tableName: 'products',
@@ -182,7 +200,7 @@ void main() {
       existing: product.cast<String, Object?>(),
       changes: const {'name': 'Coffee beans'},
     );
-    pending = (await store.pendingOperations(_storeId)).last;
+    var pending = (await store.pendingOperations(_storeId)).last;
     expect(pending.operationType, SyncOperationType.productUpdate);
     expect(pending.operationType.genericPushOperation, 'UPDATE');
 
@@ -200,7 +218,7 @@ void main() {
     pending = (await store.pendingOperations(_storeId)).last;
     expect(pending.operationId, operationId);
     expect(pending.operationType, SyncOperationType.productPriceUpdate);
-    expect(pending.payload['expected_default_sale_price'], '0.0000');
+    expect(pending.payload['expected_default_sale_price'], '15.5000');
     expect(pending.payload['default_sale_price'], '45.6700');
     expect(pending.payload, isNot(contains('device_token')));
     await expectLater(
