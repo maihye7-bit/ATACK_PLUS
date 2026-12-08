@@ -83,7 +83,7 @@ BEGIN
         AND pid <> pg_backend_pid();
 
       RAISE EXCEPTION 'Barrier timeout (30s). Other sessions:%',
-        chr(10));
+        chr(10) || coalesce(v_diag, 'none');
     END IF;
     PERFORM pg_sleep(0.05);
   END LOOP;
