@@ -372,9 +372,7 @@ class SyncEngine {
       );
     }
 
-    final operationsToPush = await _store.pendingOperations(
-      credential.storeId,
-    );
+    final operationsToPush = await _store.pendingOperations(credential.storeId);
     var synced = 0;
     for (final operation in operationsToPush) {
       if (operation.userId != credential.userId) continue;
@@ -475,18 +473,12 @@ class SyncEngine {
       synced++;
     }
 
-    final failed = await _store.countOperations(
-      credential.storeId,
-      'FAILED',
-    );
+    final failed = await _store.countOperations(credential.storeId, 'FAILED');
     final conflicted = await _store.countOperations(
       credential.storeId,
       'CONFLICT',
     );
-    final pending = await _store.countOperations(
-      credential.storeId,
-      'PENDING',
-    );
+    final pending = await _store.countOperations(credential.storeId, 'PENDING');
     stageDiagnostics.add(
       SyncStageDiagnostic(
         stage: 'push',
@@ -494,7 +486,8 @@ class SyncEngine {
             ? 'completed'
             : 'completed_with_attention',
         processedItems: operationsToPush.length,
-        detail: 'synced=$synced; failed=$failed; conflicts=$conflicted; pending=$pending',
+        detail:
+            'synced=$synced; failed=$failed; conflicts=$conflicted; pending=$pending',
       ),
     );
 

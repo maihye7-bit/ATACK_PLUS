@@ -264,7 +264,13 @@ void main() {
     expect(find.textContaining('عمليات أُرسلت: 2'), findsOneWidget);
     expect(find.textContaining('فاشلة: 1'), findsOneWidget);
     expect(find.text('تشخيص مراحل المزامنة'), findsOneWidget);
-    expect(find.textContaining('إرسال العمليات: مكتملة مع عناصر تحتاج متابعة'), findsOneWidget);
-    expect(find.textContaining('استقبال تحديثات الخادم: مكتملة'), findsOneWidget);
+    expect(
+      find.textContaining('إرسال العمليات: مكتملة مع عناصر تحتاج متابعة'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('استقبال تحديثات الخادم: مكتملة'),
+      findsOneWidget,
+    );
   });
 }

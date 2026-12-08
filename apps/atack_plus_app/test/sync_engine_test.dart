@@ -1103,10 +1103,7 @@ void main() {
     await _enqueueSale(store, operationId, userId);
     final gateway = _FakeSyncRpcGateway((function, parameters) async {
       if (function == 'process_sale_invoice') {
-        return {
-          'success': false,
-          'error_code': 'BUSINESS_REJECTED',
-        };
+        return {'success': false, 'error_code': 'BUSINESS_REJECTED'};
       }
       return _emptySyncPage(function, parameters);
     });
@@ -1122,10 +1119,11 @@ void main() {
     expect(result.failedOperations, 1);
     expect(result.conflictedOperations, 0);
     expect(result.pendingOperations, 0);
-    expect(
-      result.stageDiagnostics.map((diagnostic) => diagnostic.stage),
-      ['snapshot', 'push', 'pull'],
-    );
+    expect(result.stageDiagnostics.map((diagnostic) => diagnostic.stage), [
+      'snapshot',
+      'push',
+      'pull',
+    ]);
     expect(result.stageDiagnostics[0].status, 'skipped');
     expect(result.stageDiagnostics[1].status, 'completed_with_attention');
     expect(result.stageDiagnostics[1].detail, contains('failed=1'));
