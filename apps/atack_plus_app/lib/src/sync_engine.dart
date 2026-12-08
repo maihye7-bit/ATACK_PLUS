@@ -396,12 +396,10 @@ class SyncEngine {
       if (terminalFailure) continue;
       if (response is! Map<String, dynamic> || response['success'] != true) {
         final errorCode =
-            response is Map<String, dynamic> &&
-                response['error_code'] is String
+            response is Map<String, dynamic> && response['error_code'] is String
             ? response['error_code']! as String
             : 'RPC_REJECTED';
-        if (response is Map<String, dynamic> &&
-            response['conflict'] == true) {
+        if (response is Map<String, dynamic> && response['conflict'] == true) {
           await _store.markOperationConflict(
             operationId: operation.operationId,
             errorCode: errorCode,
@@ -566,12 +564,7 @@ bool _isRetryablePostgrestCode(String? code) {
   }
 
   if (code.length == 5) {
-    const nonRetryableSqlStateClasses = {
-      '22',
-      '23',
-      '28',
-      '42',
-    };
+    const nonRetryableSqlStateClasses = {'22', '23', '28', '42'};
     if (nonRetryableSqlStateClasses.contains(code.substring(0, 2))) {
       return false;
     }
@@ -589,7 +582,6 @@ Map<String, Object?> decodeRecordJson(String encoded) {
   }
   return decoded.cast<String, Object?>();
 }
-
 
 Future<void> _defaultSyncDelay(Duration duration) =>
     Future<void>.delayed(duration);

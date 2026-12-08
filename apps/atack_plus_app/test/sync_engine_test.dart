@@ -201,42 +201,45 @@ void main() {
     expect(rows.single['last_error_code'], '23514');
   });
 
-  test('retries SQLSTATE 40001 and succeeds without creating a conflict', () async {
-    const operationId = '123e4567-e89b-42d3-a456-426614174099';
-    await _enqueueSale(store, operationId, userId);
-    var attempts = 0;
-    final observedDelays = <Duration>[];
-    final gateway = _FakeSyncRpcGateway((function, parameters) async {
-      if (function == 'process_sale_invoice') {
-        attempts++;
-        if (attempts == 1) {
-          throw const PostgrestException(
-            message: 'serialization failure',
-            code: '40001',
-          );
+  test(
+    'retries SQLSTATE 40001 and succeeds without creating a conflict',
+    () async {
+      const operationId = '123e4567-e89b-42d3-a456-426614174099';
+      await _enqueueSale(store, operationId, userId);
+      var attempts = 0;
+      final observedDelays = <Duration>[];
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_sale_invoice') {
+          attempts++;
+          if (attempts == 1) {
+            throw const PostgrestException(
+              message: 'serialization failure',
+              code: '40001',
+            );
+          }
+          return {'success': true, 'replayed': false};
         }
-        return {'success': true, 'replayed': false};
-      }
-      return _emptySyncPage(function, parameters);
-    });
+        return _emptySyncPage(function, parameters);
+      });
 
-    final result = await _engine(
-      database,
-      credential,
-      client,
-      gateway,
-      delay: (duration) async => observedDelays.add(duration),
-    ).synchronize();
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+        delay: (duration) async => observedDelays.add(duration),
+      ).synchronize();
 
-    expect(attempts, 2);
-    expect(observedDelays, [const Duration(milliseconds: 500)]);
-    expect(result.syncedOperations, 1);
-    expect(result.conflictedOperations, 0);
-    expect(result.pendingOperations, 0);
-    final row = (await (await database.open()).query('sync_outbox')).single;
-    expect(row['status'], 'SYNCED');
-    expect(row['attempt_count'], 2);
-  });
+      expect(attempts, 2);
+      expect(observedDelays, [const Duration(milliseconds: 500)]);
+      expect(result.syncedOperations, 1);
+      expect(result.conflictedOperations, 0);
+      expect(result.pendingOperations, 0);
+      final row = (await (await database.open()).query('sync_outbox')).single;
+      expect(row['status'], 'SYNCED');
+      expect(row['attempt_count'], 2);
+    },
+  );
 
   test(
     'marks serialization conflicts separately from permanent failures',

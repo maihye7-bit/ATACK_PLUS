@@ -161,30 +161,33 @@ void main() {
     },
   );
 
-  test('creates a product with its initial sale price atomically offline', () async {
-    final operationId = await queue.createProduct(
-      name: 'Coffee',
-      primaryUnitId: 'pcs',
-      barcode: '12345',
-      defaultSalePrice: '15.50',
-    );
+  test(
+    'creates a product with its initial sale price atomically offline',
+    () async {
+      final operationId = await queue.createProduct(
+        name: 'Coffee',
+        primaryUnitId: 'pcs',
+        barcode: '12345',
+        defaultSalePrice: '15.50',
+      );
 
-    final pending = (await store.pendingOperations(_storeId)).single;
-    expect(pending.operationId, operationId);
-    expect(pending.operationType, SyncOperationType.productCreate);
-    expect(pending.operationType.usesGenericPush, isTrue);
-    expect(pending.operationType.genericPushTable, 'products');
-    expect(pending.operationType.genericPushOperation, 'INSERT');
-    expect(pending.payload['default_sale_price'], '15.5000');
+      final pending = (await store.pendingOperations(_storeId)).single;
+      expect(pending.operationId, operationId);
+      expect(pending.operationType, SyncOperationType.productCreate);
+      expect(pending.operationType.usesGenericPush, isTrue);
+      expect(pending.operationType.genericPushTable, 'products');
+      expect(pending.operationType.genericPushOperation, 'INSERT');
+      expect(pending.payload['default_sale_price'], '15.5000');
 
-    final product = (await store.records(
-      storeId: _storeId,
-      tableName: 'products',
-    )).single;
-    expect(product['default_sale_price'], '15.5000');
-    expect(product['status'], 'PENDING_SYNC');
-    expect(await store.countOperations(_storeId, 'PENDING'), 1);
-  });
+      final product = (await store.records(
+        storeId: _storeId,
+        tableName: 'products',
+      )).single;
+      expect(product['default_sale_price'], '15.5000');
+      expect(product['status'], 'PENDING_SYNC');
+      expect(await store.countOperations(_storeId, 'PENDING'), 1);
+    },
+  );
 
   test('keeps product metadata updates separate from price changes', () async {
     await queue.createProduct(
