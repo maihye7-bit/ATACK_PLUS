@@ -378,7 +378,7 @@ class SyncEngine {
             if (code == '40001') {
               await _store.markOperationConflict(
                 operationId: operation.operationId,
-                errorCode: code,
+                errorCode: '40001',
               );
               terminalFailure = true;
               break;
