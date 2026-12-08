@@ -218,6 +218,112 @@ void main() {
     },
   );
 
+  test(
+    'rolls back v2 migration when copying an orphan conflict fails',
+    () async {
+      final fixture = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (database, version) async {
+            await database.execute('''
+              CREATE TABLE _atack_runtime_metadata (
+                key TEXT PRIMARY KEY NOT NULL,
+                value TEXT NOT NULL
+              )
+            ''');
+            await database.insert('_atack_runtime_metadata', <String, Object?>{
+              'key': 'database_format',
+              'value': 'atack_plus_sqlite_v2',
+            });
+            await database.execute('''
+              CREATE TABLE sync_outbox (
+                operation_id TEXT PRIMARY KEY NOT NULL,
+                store_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                operation_type TEXT NOT NULL
+                  CHECK (operation_type IN ('SALE_INVOICE', 'SALE_RETURN')),
+                entity_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'PENDING'
+                  CHECK (status IN ('PENDING', 'SYNCED', 'CONFLICT')),
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                last_error_code TEXT,
+                server_result_json TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+              )
+            ''');
+            await database.execute('''
+              CREATE TABLE sync_conflicts (
+                operation_id TEXT PRIMARY KEY NOT NULL
+                  REFERENCES sync_outbox(operation_id) ON DELETE RESTRICT,
+                error_code TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                resolved_at TEXT
+              )
+            ''');
+            await database.insert('sync_outbox', <String, Object?>{
+              'operation_id': 'preserve-me',
+              'store_id': 'store',
+              'user_id': 'user',
+              'operation_type': 'SALE_INVOICE',
+              'entity_id': 'invoice',
+              'payload_json': '{}',
+              'status': 'PENDING',
+              'attempt_count': 0,
+              'created_at': '2026-12-04T00:00:00Z',
+              'updated_at': '2026-12-04T00:00:00Z',
+            });
+            // This legacy orphan simulates damaged historical data. The v4
+            // replacement table enforces the FK during the copy operation.
+            await database.insert('sync_conflicts', <String, Object?>{
+              'operation_id': 'missing-operation',
+              'error_code': '23514',
+              'created_at': '2026-12-04T00:00:01Z',
+            });
+          },
+        ),
+      );
+      await fixture.close();
+
+      final owner = AtackDatabase(
+        dbFactory: databaseFactoryFfi,
+        databasePath: databasePath,
+      );
+      await expectLater(owner.open(), throwsA(isA<DatabaseException>()));
+
+      // Reopen at the original version without invoking the application
+      // migration. If onUpgrade is transactional, the original tables,
+      // index, version and Outbox operation remain intact.
+      final recovered = await databaseFactoryFfi.openDatabase(
+        databasePath,
+        options: OpenDatabaseOptions(version: 2),
+      );
+      expect(await recovered.getVersion(), 2);
+      expect(
+        (await recovered.query('sync_outbox')).single['operation_id'],
+        'preserve-me',
+      );
+      expect(
+        (await recovered.query('sync_conflicts')).single['operation_id'],
+        'missing-operation',
+      );
+      final temporaryTables = await recovered.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN "
+        "('sync_outbox_new', 'sync_conflicts_new', 'sync_outbox_backup', "
+        "'sync_conflicts_backup')",
+      );
+      expect(temporaryTables, isEmpty);
+      final index = await recovered.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' "
+        "AND name = 'idx_sync_outbox_pending'",
+      );
+      expect(index, hasLength(1));
+      await recovered.close();
+    },
+  );
+
   test('configures WAL journaling and normal synchronous mode', () async {
     final owner = AtackDatabase(
       dbFactory: databaseFactoryFfi,
