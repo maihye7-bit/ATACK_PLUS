@@ -1098,6 +1098,41 @@ void main() {
     },
   );
 
+  test('reports permanent push failures separately from conflicts', () async {
+    const operationId = '123e4567-e89b-42d3-a456-426614174070';
+    await _enqueueSale(store, operationId, userId);
+    final gateway = _FakeSyncRpcGateway((function, parameters) async {
+      if (function == 'process_sale_invoice') {
+        return {
+          'success': false,
+          'error_code': 'BUSINESS_REJECTED',
+        };
+      }
+      return _emptySyncPage(function, parameters);
+    });
+
+    final result = await _engine(
+      database,
+      credential,
+      client,
+      gateway,
+    ).synchronize();
+
+    expect(result.syncedOperations, 0);
+    expect(result.failedOperations, 1);
+    expect(result.conflictedOperations, 0);
+    expect(result.pendingOperations, 0);
+    expect(
+      result.stageDiagnostics.map((diagnostic) => diagnostic.stage),
+      ['snapshot', 'push', 'pull'],
+    );
+    expect(result.stageDiagnostics[0].status, 'skipped');
+    expect(result.stageDiagnostics[1].status, 'completed_with_attention');
+    expect(result.stageDiagnostics[1].detail, contains('failed=1'));
+    expect(result.stageDiagnostics[2].status, 'completed');
+    expect(await store.countOperations(storeId, 'FAILED'), 1);
+  });
+
   test('records a server idempotency conflict as a local conflict', () async {
     const operationId = '123e4567-e89b-42d3-a456-426614174054';
     const productId = '123e4567-e89b-42d3-a456-426614174055';
