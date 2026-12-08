@@ -357,8 +357,8 @@ class SyncEngine {
         const SyncStageDiagnostic(
           stage: 'snapshot',
           status: 'completed',
-          processedItems: 1,
-          detail: 'Initial local snapshot created.',
+          processedItems: 0,
+          detail: 'Initial local snapshot created; row count is not collected.',
         ),
       );
     } else {
@@ -372,10 +372,13 @@ class SyncEngine {
       );
     }
 
-    final operationsToPush = await _store.pendingOperations(credential.storeId);
+    final operationsToPush = (await _store.pendingOperations(
+      credential.storeId,
+    )).where((operation) => operation.userId == credential.userId).toList(
+      growable: false,
+    );
     var synced = 0;
     for (final operation in operationsToPush) {
-      if (operation.userId != credential.userId) continue;
       const retryDelays = <Duration>[
         Duration(milliseconds: 500),
         Duration(seconds: 2),
