@@ -174,10 +174,21 @@ SQL
     exit 1
   fi
 
-  # psql can emit command-status text alongside tuple output. Extract only
-  # complete JSON response lines before parsing, and retain exact diagnostics.
-  json_a="$(grep -E '^\\{.*\\}
-
+  # Keep only complete JSON response lines; psql command tags are not JSON.
+  json_a="$(grep -E '^\{.*\}$' "$tmpdir/a" | tail -n1 || true)"
+  json_b="$(grep -E '^\{.*\}$' "$tmpdir/b" | tail -n1 || true)"
+  if [[ -z "$json_a" || -z "$json_b" ]] || ! printf '%s\n%s\n' "$json_a" "$json_b" | jq -s -e '
+    length == 2
+    and ([.[] | select(.success == true)] | length) == 1
+    and ([.[] | select(.success == false and .retryable == true and .error_code == "40P01")] | length) == 1
+  ' >/dev/null; then
+    echo "Expected one successful Push and one retryable real deadlock victim (iteration $iteration)."
+    echo "--- A stdout (escaped) ---"; sed -n 'l' "$tmpdir/a"
+    echo "--- A stderr ---"; cat "$tmpdir/a.err"
+    echo "--- B stdout (escaped) ---"; sed -n 'l' "$tmpdir/b"
+    echo "--- B stderr ---"; cat "$tmpdir/b.err"
+    exit 1
+  fi
   "${PSQL[@]}" <<SQL
 DO \$assert\$
 DECLARE
