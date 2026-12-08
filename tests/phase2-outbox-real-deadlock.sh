@@ -186,7 +186,7 @@ SQL
   fi
 
   "${PSQL[@]}" <<SQL
-DO $assert$
+DO \\$assert\\$
 DECLARE
   v_synced integer;
   v_pending integer;
@@ -211,7 +211,7 @@ BEGIN
       v_synced, v_pending, v_created;
   END IF;
 END;
-$assert$;
+\\$assert\\$;
 SQL
 
   # Retry the victim on a fresh connection with no deadlock marker.
@@ -232,7 +232,7 @@ SELECT public.apply_outbox_operation('$victim', '$device_id', '$device_token');
 SQL
 
   "${PSQL[@]}" <<SQL
-DO $final$
+DO \\$final\\$
 DECLARE
   v_synced integer;
   v_created integer;
@@ -257,7 +257,7 @@ BEGIN
       v_synced, v_created, v_pending;
   END IF;
 END;
-$final$;
+\\$final\\$;
 SQL
   echo "PASS: real two-session deadlock + recovery (iteration $iteration)"
 done
