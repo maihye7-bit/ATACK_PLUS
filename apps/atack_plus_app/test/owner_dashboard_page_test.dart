@@ -225,6 +225,27 @@ void main() {
               conflictedOperations: 0,
               pendingOperations: 0,
               pulledEvents: 7,
+              failedOperations: 1,
+              stageDiagnostics: <SyncStageDiagnostic>[
+                SyncStageDiagnostic(
+                  stage: 'snapshot',
+                  status: 'skipped',
+                  processedItems: 0,
+                  detail: 'Snapshot already complete.',
+                ),
+                SyncStageDiagnostic(
+                  stage: 'push',
+                  status: 'completed_with_attention',
+                  processedItems: 3,
+                  detail: 'synced=2; failed=1; conflicts=0; pending=0',
+                ),
+                SyncStageDiagnostic(
+                  stage: 'pull',
+                  status: 'completed',
+                  processedItems: 7,
+                  detail: 'Completed pull across 11 tables.',
+                ),
+              ],
             );
           },
           onOpenSales: () {},
@@ -241,5 +262,9 @@ void main() {
     expect(synchronizedCredential, credential);
     expect(find.text('اكتملت المزامنة.'), findsOneWidget);
     expect(find.textContaining('عمليات أُرسلت: 2'), findsOneWidget);
+    expect(find.textContaining('فاشلة: 1'), findsOneWidget);
+    expect(find.text('تشخيص مراحل المزامنة'), findsOneWidget);
+    expect(find.textContaining('إرسال العمليات: مكتملة مع عناصر تحتاج متابعة'), findsOneWidget);
+    expect(find.textContaining('استقبال تحديثات الخادم: مكتملة'), findsOneWidget);
   });
 }
