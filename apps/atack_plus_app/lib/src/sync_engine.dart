@@ -345,6 +345,7 @@ class SyncEngine {
       ];
       var retryIndex = 0;
       var terminalFailure = false;
+      var retryLater = false;
       Object? response;
 
       while (true) {
@@ -362,7 +363,6 @@ class SyncEngine {
                     deviceToken: credential.deviceToken,
                   ),
                 );
-          break;
         } on PostgrestException catch (error) {
           final code = error.code;
           if (!_isRetryablePostgrestCode(code)) {
@@ -373,12 +373,11 @@ class SyncEngine {
             terminalFailure = true;
             break;
           }
-
           if (retryIndex >= retryDelays.length) {
             if (code == '40001') {
               await _store.markOperationConflict(
                 operationId: operation.operationId,
-                errorCode: '40001',
+                errorCode: code,
               );
               terminalFailure = true;
               break;
@@ -387,13 +386,30 @@ class SyncEngine {
             // next sync run can safely retry with the same idempotency key.
             rethrow;
           }
-
           await _delay(retryDelays[retryIndex]);
           retryIndex++;
+          continue;
         }
+
+        // The server explicitly reported a transient, rolled-back failure
+        // (retryable=true). It must never become a terminal FAILED mark:
+        // retry on the same schedule, then leave the operation PENDING so
+        // the next sync run reuses the same idempotency key.
+        if (response is Map<String, dynamic> &&
+            response['success'] != true &&
+            response['retryable'] == true) {
+          if (retryIndex >= retryDelays.length) {
+            retryLater = true;
+            break;
+          }
+          await _delay(retryDelays[retryIndex]);
+          retryIndex++;
+          continue;
+        }
+        break;
       }
 
-      if (terminalFailure) continue;
+      if (terminalFailure || retryLater) continue;
       if (response is! Map<String, dynamic> || response['success'] != true) {
         final errorCode =
             response is Map<String, dynamic> && response['error_code'] is String
