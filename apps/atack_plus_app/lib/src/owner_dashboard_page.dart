@@ -303,11 +303,11 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 if (_syncResult case final result?) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'عمليات أُرسلت: \${result.syncedOperations} · '
-                    'فاشلة: \${result.failedOperations} · '
-                    'تعارضات محفوظة: \${result.conflictedOperations} · '
-                    'قيد الانتظار: \${result.pendingOperations} · '
-                    'أحداث مستلمة: \${result.pulledEvents}',
+                    'عمليات أُرسلت: ${result.syncedOperations} · '
+                    'فاشلة: ${result.failedOperations} · '
+                    'تعارضات محفوظة: ${result.conflictedOperations} · '
+                    'قيد الانتظار: ${result.pendingOperations} · '
+                    'أحداث مستلمة: ${result.pulledEvents}',
                   ),
                   if (result.stageDiagnostics.isNotEmpty) ...[
                     const SizedBox(height: 12),
@@ -320,10 +320,10 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Text(
-                          '\${_stageTitle(diagnostic.stage)}: '
-                          '\${_stageStatus(diagnostic.status)} '
-                          '(\${diagnostic.processedItems}) — '
-                          '\${diagnostic.detail}',
+                          '${_stageTitle(diagnostic.stage)}: '
+                          '${_stageStatus(diagnostic.status)} '
+                          '(${diagnostic.processedItems}) — '
+                          '${diagnostic.detail}',
                         ),
                       ),
                   ],
