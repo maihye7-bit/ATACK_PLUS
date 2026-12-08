@@ -54,9 +54,11 @@ class SyncEngine {
     required this.credential,
     this.includeOwnerModuleData = false,
     SyncRpcGateway? rpcGateway,
+    Future<void> Function(Duration)? delay,
   }) : _client = client,
        _rpcGateway = rpcGateway ?? _SupabaseSyncRpcGateway(client),
-       _store = OfflineStore(database);
+       _store = OfflineStore(database),
+       _delay = delay ?? _defaultSyncDelay;
 
   static const _pageSize = 500;
   static const _snapshotTables = <_SnapshotTable>[
@@ -320,6 +322,7 @@ class SyncEngine {
   final SyncDeviceCredential credential;
   final SyncRpcGateway _rpcGateway;
   final bool includeOwnerModuleData;
+  final Future<void> Function(Duration) _delay;
 
   Future<SyncRunResult> synchronize() async {
     if (!_rpcGateway.isAuthenticated) {
@@ -385,7 +388,7 @@ class SyncEngine {
             rethrow;
           }
 
-          await Future<void>.delayed(retryDelays[retryIndex]);
+          await _delay(retryDelays[retryIndex]);
           retryIndex++;
         }
       }
@@ -557,16 +560,8 @@ bool _isRetryablePostgrestCode(String? code) {
 
   if (code == '40001') return true;
 
-  if (code.length == 3 && RegExp(r'^[0-9]{3}
-
-Map<String, Object?> decodeRecordJson(String encoded) {
-  final decoded = jsonDecode(encoded);
-  if (decoded is! Map<String, dynamic>) {
-    throw const FormatException('Stored business record is invalid');
-  }
-  return decoded.cast<String, Object?>();
-}
-).hasMatch(code)) {
+  if (code.length == 3 &&
+      const {'408', '425', '429', '500', '502', '503', '504'}.contains(code)) {
     return true;
   }
 
@@ -594,3 +589,7 @@ Map<String, Object?> decodeRecordJson(String encoded) {
   }
   return decoded.cast<String, Object?>();
 }
+
+
+Future<void> _defaultSyncDelay(Duration duration) =>
+    Future<void>.delayed(duration);
