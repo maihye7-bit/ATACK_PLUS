@@ -372,11 +372,10 @@ class SyncEngine {
       );
     }
 
-    final operationsToPush = (await _store.pendingOperations(
-      credential.storeId,
-    )).where((operation) => operation.userId == credential.userId).toList(
-      growable: false,
-    );
+    final operationsToPush =
+        (await _store.pendingOperations(credential.storeId))
+            .where((operation) => operation.userId == credential.userId)
+            .toList(growable: false);
     var synced = 0;
     for (final operation in operationsToPush) {
       const retryDelays = <Duration>[
