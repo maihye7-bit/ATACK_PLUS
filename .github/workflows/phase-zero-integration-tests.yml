@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/phase-zero-stabilization
+      - feature/phase-2b-sync-diagnostics
   workflow_dispatch:
 
 permissions:
@@ -31,11 +32,11 @@ jobs:
       - name: Format Dart sources
         working-directory: apps/atack_plus_app
         run: |
-          dart format lib/src/sync_engine.dart test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart
+          dart format lib/src/sync_engine.dart lib/src/owner_dashboard_page.dart test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart test/owner_dashboard_page_test.dart
           if [[ -n "$(git -C ../.. status --porcelain)" ]]; then
             git -C ../.. config user.name "github-actions[bot]"
             git -C ../.. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git -C ../.. add apps/atack_plus_app/lib/src/sync_engine.dart apps/atack_plus_app/test/atack_database_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart apps/atack_plus_app/test/sync_engine_test.dart
+            git -C ../.. add apps/atack_plus_app/lib/src/sync_engine.dart apps/atack_plus_app/lib/src/owner_dashboard_page.dart apps/atack_plus_app/test/atack_database_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart apps/atack_plus_app/test/sync_engine_test.dart apps/atack_plus_app/test/owner_dashboard_page_test.dart
             git -C ../.. commit -m "style: format phase-zero regression tests"
             git -C ../.. push origin HEAD:${GITHUB_REF_NAME}
           fi
@@ -47,4 +48,4 @@ jobs:
         run: flutter analyze
       - name: Run targeted integration regressions
         working-directory: apps/atack_plus_app
-        run: flutter test test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart --reporter expanded
+        run: flutter test test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart test/owner_dashboard_page_test.dart --reporter expanded
