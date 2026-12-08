@@ -1038,3 +1038,137 @@ No CLI installation, Docker installation, Production connection, Production dump
 **Next controlled action:** confirm Docker Desktop availability on Windows. Do not install Docker Engine inside WSL by guesswork, connect to Production, or create Staging until the backup/restore path and environment boundaries are established.
 
 **Closure rule:** the successful #838/#39 CI runs close only the tested CI scenarios. Phase 2C hosted Staging acceptance remains open until gates A–E in `STAGING_TEST_REPORT.md` have passed with reviewable evidence. This section records progress; it does not authorize a Production change or deployment.
+
+
+### 20.10 Supabase Staging STG-01 — backup, environment verification and 47-migration review (2026-12-08)
+
+**Status:** Read-only preparation and migration review completed to the documented extent. Migration application and Staging acceptance have **NOT STARTED**. This section supersedes the earlier 20.9.5 backup/Staging status where it conflicts with the newer evidence below. It does not authorize a database write.
+
+#### 20.10.1 Exact source revision and migration inventory
+
+- Repository: `maihye7-bit/ATACK_PLUS`
+- Branch: `feature/phase-2b-sync-diagnostics`
+- Reviewed HEAD: `49f4d8f2d6ef6e04ef29eef080e5750431769b23`
+- The branch contains exactly **47** files under `supabase/migrations`, ordered from `20261202160000_initial_schema.sql` through `20261208100000_outbox_transient_error_classification.sql`.
+- The user ran a local SHA-256 inventory for all 47 files. This establishes hashes for the local checked-out files; a per-file SHA-256 comparison against independently downloaded GitHub raw contents was **not** completed. Do not describe local and remote content hashes as cross-verified.
+- The documented Production history reports 42 migrations through `20261202164000`. This is repository/runbook evidence, not a fresh direct query of Production's remote migration history in this STG-01 review. The five later files must not be presumed applied to Production.
+- The five later files are:
+  1. `20261202164100_owner_expense_journal_rpc.sql`
+  2. `20261202164200_owner_product_price_rpc.sql`
+  3. `20261202164300_seller_unit_price_enforcement.sql`
+  4. `20261202164400_owner_product_unit_rpc.sql`
+  5. `20261208100000_outbox_transient_error_classification.sql`
+
+#### 20.10.2 Production backup — new evidence and exact limits
+
+A manual custom-format PostgreSQL dump was created from the hosted Production database on 2026-12-08:
+
+- File: `/home/asus/ATACK_PLUS-secure-backups/ATACK_PLUS_PRODUCTION_20261208.dump`
+- Size: approximately 1.4 MB
+- SHA-256: `e2927750b6ee95e9e9c517f7665da988a143b9329d64c270516a8500a90481d1`
+- File permissions were restricted (directory mode 700; file mode 600).
+- `pg_restore --list` completed successfully (exit code 0), proving that the archive can be listed/read.
+- A successful restore was **not** performed, and a successful `pg_dump` exit code was not preserved as separate evidence. Therefore this is a created and list-readable database archive, not a restore-verified recovery point.
+- The user explicitly chose to skip the isolated restore rehearsal. Do not reintroduce that rehearsal as a prerequisite for the current Staging preparation or ask the user to reconsider it.
+- This database dump does not include Storage object files, Edge Function deployments/secrets, or every Supabase project setting. Those are separate recovery scopes and must not be represented as included in the dump.
+
+Production connectivity used the Supabase Session Pooler because the direct connection was unreachable from WSL due to IPv6/network routing. The Production project reference is `nstfwjvvdpzppkpnatfj`; the hosted PostgreSQL version is **17.12**. Connection passwords, tokens and keys are intentionally not recorded here.
+
+#### 20.10.3 Independent hosted Staging project — verified read-only state
+
+- Project: `ATACK-PLUS-STAGING`
+- Project reference: `nrplwdgokhwftysjwzdh`
+- URL: `https://nrplwdgokhwftysjwzdh.supabase.co`
+- Dashboard status: **Healthy**
+- Plan/compute: Free / Nano
+- No GitHub repository is connected; no Supabase branch is configured.
+- Dashboard showed no application migrations and no backups at the time of inspection.
+- Read-only SQL confirmed `current_database() = postgres`, `current_schema() = public`, and PostgreSQL **17.12** (`server_version_num = 170012)), matching Production's server version.
+- `to_regclass('supabase_migrations.schema_migrations')` returned NULL: the standard application migration-history table was absent at inspection time.
+- No application tables were listed in schema `public`; the visible table counts were auth=27, realtime=3, storage=10, vault=1. These are Supabase service schemas, not ATACK PLUS application migrations.
+- Extensions observed: `pg_stat_statements 1.11`, `pgcrypto 1.3`, `plpgsql 1.0`, `supabase_vault 0.3.2`, and `uuid-ossp 1.1`.
+- Role review showed the expected managed Supabase administrative/service roles; `anon`, `authenticated`, and `authenticator` did not have BYPASSRLS or superuser attributes. `service_role` had BYPASSRLS; `supabase_admin` was administrative/superuser. Do not alter Supabase-managed roles manually.
+- RLS was observed on core Auth and Storage tables. Some Supabase-managed OAuth/MFA and Vault service tables do not show RLS; these are service-owned objects and are not targets for manual policy changes. The absence of FORCE ROW LEVEL SECURITY alone was not treated as a defect.
+- Internal migration counts in `auth.schema_migrations`, `realtime.schema_migrations`, and `storage.migrations` belong to Supabase services and are not the ATACK PLUS application migration history.
+
+No application migration, SQL write, schema change, function deployment, secret change, Auth setting change, or account creation was performed on Staging.
+
+#### 20.10.4 CLI target safety and prohibited deployment shortcuts
+
+- `supabase/config.toml` on the reviewed branch contains Production project ID `nstfwjvvdpzppkpnatfj`. This local setting is not proof of the active remote target, but it makes implicit CLI targeting unsafe.
+- Any future CLI operation must explicitly specify Staging reference `nrplwdgokhwftysjwzdh` and independently verify the target before execution.
+- Do not use `supabase db pull` as a read-only inspection: the project runbook warns it can change hosted migration history and write local files.
+- Do not use `tests/apply-migrations.sh` against hosted Staging. It is a CI harness that inserts test fixtures and runs test-only setup/regressions.
+- No `supabase db push`, hosted migration, Production operation, GitHub merge, Edge Function deployment, or secret configuration is authorized by this review.
+- PostgreSQL client utilities `psql`, `pg_dump`, and `pg_restore` 18.7 were available in the documented WSL environment. The server is PostgreSQL 17.12. This client/server major-version difference and the CI PostgreSQL 16 image remain compatibility items to assess; Staging and Production themselves match at 17.12.
+
+#### 20.10.5 Migration dependency and risk review
+
+The 47-file sequence was inventoried and the high-impact migration groups and selected full migration bodies were inspected. This was a structured risk/dependency review, not a claim that every line of all 47 files has received a complete independent semantic proof.
+
+| Migration area | Review result / dependency / required acceptance |
+|---|---|
+| Initial schema and business RPCs (`160000–160900`) | Establishes the application schema and business foundations. Later same-store, warehouse, accounting, RLS and sync migrations depend on these objects. |
+| Store-scoped warehouses (`160800`) | Sensitive transactional remapping: takes strong locks, maps legacy location identifiers per store, updates stock, stock movements and stock adjustments, then executes `DELETE FROM public.locations` and recreates per-store locations. Its preflight/post-map checks must remain fail-closed; verify all row mappings and composite references on the clean Staging target. |
+| Same-store integrity and audit/sync hardening (`161000–161900`) | Adds cross-store reference protections, accounting hardening, audit controls, device/sync checks and RPC restrictions. Validate actual grants and all legitimate RPC write paths after restrictive policies are installed. |
+| Accounting hardening (`161500`) | Central journal posting rejects unbalanced entries. Return journal construction includes receivable, customer-credit, cash/settlement and inventory effects; it must be tested against each settlement combination. |
+| Role consolidation (`162600`) | Preflight aborts if active assignments remain for legacy roles such as admin/accountant/stock_keeper. The intended user roles remain Owner + Sellers; `cashier` is retained as an internal technical seller role key, not a separate business role. |
+| Safe conflict resolution (`162800`) | Generic resolver is deliberately restricted to metadata conflicts. Financial and inventory conflicts must not use generic last-write-wins or JSON overwrite. Domain-specific correction/ingestion paths remain a separate acceptance concern. |
+| Device, delivery and tombstone chain (`163100–163600`) | Binds device credentials, Pull pages, per-device ACK and tombstone delivery state. Legacy tombstone aggregate fields are explicitly non-authoritative; one device ACK does not prove all devices received a deletion. Verify replay, ordering, cursor bounds and two-device behavior. |
+| Transfer/count lifecycle (`163700–163800`) | Requires business tests for transfer send/receipt, inventory counts, ledger reconciliation and idempotent retries. |
+| FK history restriction (`163900`) | Preflights 16 targeted foreign keys and expected cascade definitions before changing history-related delete behavior. Any mismatch must stop the migration. |
+| Business RPC device binding (`164000`) | Must be exercised with authenticated owner/seller identities and valid/revoked device credentials. |
+| Expense/revenue RPCs (`164100`) | Seeds operating expense account 6000 and adds journal-backed operations. Test cash/bank account validation, permissions, replay and balanced journals. |
+| Owner base-price RPC (`164200`) | Owner-only, optimistic concurrency and four-decimal validation; verify seller cannot invoke it. |
+| Seller unit-price enforcement (`164300`) | Enforces owner-approved list price and discount ceiling/approval. Test inserts and updates, legacy price snapshots, owner exceptions and approved seller discounts. |
+| Owner product-unit RPC (`164400`) | Owner-only conversion and price updates with expected-value concurrency checks; test unit conversion, precision, and concurrent updates. |
+| Outbox transient classification (`20261208100000`) | Keeps transient failures pending without consuming permanent retry budget; marks idempotency identity reuse as conflict and other terminal errors as failed. Test SQLSTATE classification and ensure client behavior respects `retryable`/error code. |
+
+**Security catalog caution:** migration `20261202162400_phase3_security_catalog_hardening.sql` iterates over every SECURITY DEFINER function in schema `public`, sets `search_path = public, pg_temp`, and revokes PUBLIC/anon execution. Before applying, inspect effective CREATE privileges on `public`, function ownership and the explicit grants required by authenticated/service-role call paths. The migration comment says explicit authenticated/service grants are preserved, but this must be verified in the resulting catalog and integration tests.
+
+**Seller provisioning dependency:** the database provisioning RPCs in `162300` distinguish authenticated owner reservation from service-role completion/attachment. The runbook says the `create-seller-account` Edge Function is not deployed. Hosted seller provisioning is therefore not accepted merely because the SQL functions exist; deployment/secrets are a separate approval boundary.
+
+#### 20.10.6 Open critical regression — sale return journal imbalance
+
+A previously observed real-Auth smoke failure remains an explicit blocker until reproduced and resolved by a passing regression:
+
+- RPC: `process_sale_return`
+- HTTP result: 400
+- SQLSTATE: `23514`
+- Error: `Journal is not balanced: debit 7.0000, credit 2.0000`
+
+The accounting migration's return journal builder posts sales-return debit and settlement credits (receivable, customer credit, cash or anonymous-owner settlement) plus inventory/COGS reversal lines. The observed debit/credit difference has not yet been conclusively traced to a specific code defect or test fixture. Do not claim the root cause is known or that this regression is fixed. Acceptance must cover return-to-cash, receivable reduction, customer credit, anonymous-owner settlement where applicable, and inventory/COGS reversal with exact debit-credit equality.
+
+#### 20.10.7 Current STG-01 acceptance matrix
+
+| Item | Evidence/status |
+|---|---|
+| Repository branch and reviewed commit | **CONFIRMED** — `feature/phase-2b-sync-diagnostics` / `49f4d8f2d6ef6e04ef29eef080e5750431769b23` |
+| Local inventory of 47 migration files and SHA-256 values | **CONFIRMED LOCALLY**; per-file comparison to remote raw GitHub content not completed |
+| Production reported migration baseline | **42 documented** through `20261202164000`; not freshly queried from remote history in this review |
+| Production database archive | **CREATED / LISTABLE**; 1.4 MB custom dump, hash recorded; restore not tested by user's choice |
+| Separate Staging project | **CONFIRMED** — Healthy, ref `nrplwdgokhwftysjwzdh` |
+| Staging PostgreSQL version | **CONFIRMED 17.12**, matching Production |
+| Staging application schema/migration history | **EMPTY AT READ-ONLY INSPECTION** — no public application tables and no `supabase_migrations.schema_migrations` table |
+| Full semantic review of every line in all 47 migrations | **NOT CLAIMED** — high-risk files/groups inspected; further targeted verification remains |
+| Dependency/preflight review | **IN PROGRESS / OPEN** — especially warehouse remapping, role preflight, security catalog and FK catalog |
+| Staging migration application | **NOT STARTED** |
+| Hosted Staging RLS/RPC/business regression | **NOT STARTED** |
+| `process_sale_return` balance regression | **OPEN / BLOCKING** |
+| Full two-device hosted sync acceptance | **NOT STARTED** |
+| Flutter Android/Windows client acceptance | **DEFERRED / NOT STARTED** |
+| Production deployment readiness | **NOT ESTABLISHED** |
+
+#### 20.10.8 Approved next boundary
+
+The current work is limited to completing the STG-01 migration dependency/preflight review and preparing one final execution-and-acceptance plan. No user command is required at this review stage.
+
+Before any migration write, the plan must specify:
+1. Explicit Staging target reference and independent target confirmation.
+2. A safe CLI/tooling route that cannot implicitly target Production.
+3. Exact ordered migration batches, stop-on-first-error behavior, and pre/post checks for each batch.
+4. Verification of migration history, schema objects, grants, RLS, SECURITY DEFINER ownership/search paths, triggers, FKs and indexes.
+5. Regression coverage for owner/seller access, warehouse mapping, sales/purchases/partial receiving/returns, journal balance, stock/transfer/count, device-bound Pull/ACK/Push, tombstones, idempotency, conflicts and transient Outbox errors.
+6. A final report distinguishing PASS, FAIL, BLOCKED and NOT RUN. No unrun test may be marked PASS.
+
+**Non-negotiable boundary:** Production remains untouched; no data is copied from Production into Staging; no `db push` or other hosted write is performed until the final plan is presented and separately authorized. The user's decision to skip restore rehearsal remains in force. No Flutter implementation is started before backend/Staging acceptance is complete.
