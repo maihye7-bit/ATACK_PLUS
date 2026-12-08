@@ -943,3 +943,98 @@ and complete end-to-end coverage for every owner operation. These gates remain
 open. The owner sections and full Offline-first Outbox coverage are not
 complete, and production readiness is not claimed.
 
+
+
+### 20.9 Phase 2B/2C synchronization diagnostics, sale replay and Staging preparation — 2026-12-08
+
+**Target branch:** `feature/phase-2b-sync-diagnostics`  
+**Current branch HEAD at documentation update:** `6988f87973785b7fb5a8d8dec697ae3c867f6650`  
+**Previous tested implementation commit:** `c1c30cc969ab5044cf2789e889afe3ad1ae72937`  
+**Current documentation update:** this section only; no database, migration, application source, or Production configuration was changed by this documentation commit.
+
+#### 20.9.1 Branch and CI evidence
+
+The branch was checked directly on GitHub rather than relying on a stale local remote-tracking ref.
+
+| Workflow | Run | Tested commit | Result | Scope |
+|---|---:|---|---|---|
+| Supabase Auth integration smoke test | [#838 / 48086825134](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/48086825134) | `c1c30cc969ab5044cf2789e889afe3ad1ae72937` | **PASS** | Local disposable Supabase stack; real Auth/PostgREST integration and the configured smoke-test sequence, including D3.2 and seller sale replay. |
+| Phase-zero integration regression tests | [#39 / 48086825197](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/48086825197) | `c1c30cc969ab5044cf2789e889afe3ad1ae72937` | **PASS** | Phase-zero integration regression suite. |
+| Supabase Auth integration smoke test | [#839 / 48089040204](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/48089040204) | `6988f87973785b7fb5a8d8dec697ae3c867f6650` | **PASS** | Follow-up run triggered by the documentation-only commit adding `STAGING_TEST_REPORT.md`; it is not a replacement for the implementation test evidence on `c1c30cc`. |
+
+The two implementation workflows #838 and #39 completed successfully on the exact same commit. The branch then advanced to `6988f8` by adding the Staging test report. Do not describe #839 as a new application or database implementation test.
+
+#### 20.9.2 Real Auth / PostgREST and D3.2 test boundary
+
+The branch's `.github/workflows/supabase-auth-smoke.yml` now runs on pushes to both:
+- `repair/verified-fixes`
+- `feature/phase-2b-sync-diagnostics`
+
+The workflow starts a disposable local Supabase stack in GitHub Actions, applies the canonical migrations using `supabase db reset --local`, and runs the configured integration scripts. The D3.2 and sale-replay scripts contain local-target guards; they refuse non-local Supabase API/database hosts.
+
+The D3.2 real-Auth regression is configured in this workflow and covers the synchronization contract exercised by its script, including authenticated owner/seller identities, device registration and credentials, Pull/ACK/Push behavior, delivery/replay safety, tombstone behavior and token/device authorization cases. This is CI evidence against the disposable stack, not a test against the user's hosted Production or a hosted Staging project.
+
+#### 20.9.3 Seller sale replay and financial idempotency — implemented and CI-verified
+
+Added `tests/supabase-sale-replay-smoke.sh` and wired it into `.github/workflows/supabase-auth-smoke.yml` immediately after the D3.2 real-Auth regression.
+
+The test:
+- Creates real Supabase Auth owner and seller identities in the disposable CI stack and signs in to obtain real JWTs.
+- Seeds an isolated synthetic store, customer, product and opening stock; registers the seller device through the authenticated owner path.
+- Calls the device-bound `process_sale_invoice` RPC as the seller using the registered device credential.
+- Verifies the first sale's invoice amounts, stock decrement, customer debt, existence and balance of the sale journal, revenue account 4000 credit, COGS account 5000 debit, payment, payment allocation and customer-ledger effects. It checks `total_sales` only if that column exists.
+- Replays the exact same operation ID and payload and requires `replayed=true`; a before/after snapshot checks that the invoice, stock movements, customer ledger, stock, debt, payments, allocations, journal entries and general-ledger rows do not multiply or change. The optional customer `total_sales` value is included when present.
+- Reuses the operation ID with a changed quantity and requires rejection with SQLSTATE `23505`, then confirms that the rejected request changed no business effects.
+- Registers an owner device and verifies that the owner Pull response includes the seller-created invoice.
+
+**Accepted CI conclusion:** the sale-replay scenario is closed for the server-side RPC contract exercised by this disposable local Supabase test. This does not prove the Flutter client retry/restart experience on physical devices, hosted Staging behavior, or every possible accounting and inventory edge case.
+
+#### 20.9.4 Staging test documentation
+
+Added repository-root `STAGING_TEST_REPORT.md` in commit `6988f87973785b7fb5a8d8dec697ae3c867f6650`. It defines the evidence and safety requirements for gates A–E:
+- A: fresh Production backup and successful restore into a separate isolated temporary database.
+- B: independent Staging project and credentials.
+- C: migration preflight, CLI application only after approval, and schema/RLS/function verification.
+- D: actual application on two devices using Staging configuration.
+- E: offline sale, restart, sync, owner visibility/seller isolation, exact replay, mismatched-payload rejection and inventory/accounting reconciliation.
+
+The report explicitly forbids putting secrets or production-identifying data in Git, restoring raw Production data into Staging, or running remote migrations without a reviewed target and explicit approval.
+
+#### 20.9.5 Backup and Staging status — currently blocked before Gate A
+
+The previously identified local dump `/home/maihye/atack_plus_backups/atack_plus_test_20261124_142251.dump` is a backup of the local test database `atack_plus_test`; it is **not** a Production backup and does not satisfy Gate A.
+
+The user confirmed that the hosted Supabase Production project is on the Free plan and does not provide the automatic backup feature expected from paid plans. A manual backup plus a successful isolated restore is therefore required before Gate A can pass.
+
+A WSL environment check on 2026-12-08 returned:
+- `supabase --version`: command not found.
+- `docker --version`: command not found.
+- `docker info`: command not found.
+
+No CLI installation, Docker installation, Production connection, Production dump, restore, Staging project creation, remote migration, or Production write was performed during that check. Docker Desktop availability on Windows has not yet been confirmed. The next action is to inspect whether Docker Desktop is already installed on Windows; then choose a supported WSL2 integration setup and install Supabase CLI without modifying the repository's application dependencies.
+
+**Gate A remains BLOCKED / NOT PASSED.** A backup file has not yet been created from Production and no restore proof exists. Do not use the November local test dump as a substitute. Before connecting to Production, confirm the project identity and supported backup scope/method. Database dumps alone must not be represented as a complete backup of Auth, Storage objects, Edge Function secrets, or other Supabase services; document each excluded service and its separate recovery/export method.
+
+#### 20.9.6 Current acceptance matrix
+
+| Area | Status at 2026-12-08 |
+|---|---|
+| D3.2 real Auth/PostgREST CI on `feature/phase-2b-sync-diagnostics` | **PASS in disposable local Supabase CI** |
+| Sale RPC exact replay / no duplicate financial or inventory effects | **PASS in disposable local Supabase CI** |
+| Reuse operation ID with changed payload | **PASS — rejected with SQLSTATE 23505 in CI** |
+| Sale journal existence, balance, revenue/COGS, payment/allocation and debt assertions | **PASS in the sale-replay smoke test** |
+| Owner Pull visibility of seller-created invoice | **PASS in the sale-replay smoke test** |
+| Staging test report | **ADDED** — `STAGING_TEST_REPORT.md` |
+| Production backup from current hosted Production | **NOT DONE** |
+| Isolated restore of a fresh Production backup | **NOT DONE** |
+| Docker availability in WSL / Docker Desktop integration | **NOT CONFIRMED** |
+| Supabase CLI in WSL | **NOT INSTALLED** |
+| Independent hosted Staging project | **NOT CREATED / NOT VERIFIED** |
+| Staging migration application and schema verification | **NOT RUN** |
+| Physical two-device Staging application test | **NOT RUN** |
+| Full two-device offline-to-online acceptance | **OPEN** |
+| Production release readiness | **NOT ESTABLISHED** |
+
+**Next controlled action:** confirm Docker Desktop availability on Windows. Do not install Docker Engine inside WSL by guesswork, connect to Production, or create Staging until the backup/restore path and environment boundaries are established.
+
+**Closure rule:** the successful #838/#39 CI runs close only the tested CI scenarios. Phase 2C hosted Staging acceptance remains open until gates A–E in `STAGING_TEST_REPORT.md` have passed with reviewable evidence. This section records progress; it does not authorize a Production change or deployment.
