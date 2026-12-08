@@ -1,4 +1,5 @@
 name: Phase-zero integration regression tests
+# Keep formatting and regression checks in one verified pipeline.
 
 on:
   push:
