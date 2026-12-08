@@ -1,0 +1,37 @@
+name: Phase-zero integration regression tests
+
+on:
+  push:
+    branches:
+      - fix/phase-zero-stabilization
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase-zero-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        working-directory: apps/atack_plus_app
+        run: flutter pub get --enforce-lockfile
+      - name: Check formatting
+        working-directory: apps/atack_plus_app
+        run: dart format --output=none --set-exit-if-changed lib/src/sync_engine.dart test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart
+      - name: Analyze application
+        working-directory: apps/atack_plus_app
+        run: flutter analyze
+      - name: Run targeted integration regressions
+        working-directory: apps/atack_plus_app
+        run: flutter test test/atack_database_test.dart test/owner_operation_queue_test.dart test/sync_engine_test.dart --reporter expanded
