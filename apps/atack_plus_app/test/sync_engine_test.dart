@@ -93,7 +93,7 @@ void main() {
   );
 
   test(
-    'keeps deadlock retries pending instead of marking a conflict',
+    'retries a deadlock and completes the operation without a conflict',
     () async {
       const operationId = '123e4567-e89b-42d3-a456-426614174020';
       await _enqueueSale(store, operationId, userId);
@@ -113,17 +113,18 @@ void main() {
       });
       final engine = _engine(database, credential, client, gateway);
 
-      await expectLater(
-        engine.synchronize(),
-        throwsA(isA<PostgrestException>()),
-      );
-      expect(await store.countOperations(storeId, 'PENDING'), 1);
-      expect(await store.countOperations(storeId, 'CONFLICT'), 0);
-      expect((await store.pendingOperations(storeId)).single.attemptCount, 1);
-
       final result = await engine.synchronize();
+
       expect(result.syncedOperations, 1);
+      expect(result.pendingOperations, 0);
+      expect(result.conflictedOperations, 0);
       expect(attempts, 2);
+      expect(await store.countOperations(storeId, 'PENDING'), 0);
+      expect(await store.countOperations(storeId, 'CONFLICT'), 0);
+      final connection = await database.open();
+      final outbox = await connection.query('sync_outbox');
+      expect(outbox.single['status'], 'SYNCED');
+      expect(outbox.single['attempt_count'], 2);
     },
   );
 
