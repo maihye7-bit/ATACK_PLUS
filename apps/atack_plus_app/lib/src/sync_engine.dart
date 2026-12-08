@@ -335,63 +335,87 @@ class SyncEngine {
       credential.storeId,
     )) {
       if (operation.userId != credential.userId) continue;
-      await _store.recordOperationAttempt(operation.operationId);
-      try {
-        final response = operation.operationType.usesGenericPush
-            ? await _applyGenericPush(operation)
-            : await _rpcGateway.rpc(
-                operation.operationType.rpcName,
-                operation.operationType.rpcParameters(
-                  storeId: operation.storeId,
-                  operationId: operation.operationId,
-                  payload: operation.payload,
-                  deviceId: credential.deviceId,
-                  deviceToken: credential.deviceToken,
-                ),
+      const retryDelays = <Duration>[
+        Duration(milliseconds: 500),
+        Duration(seconds: 2),
+        Duration(seconds: 8),
+      ];
+      var retryIndex = 0;
+      var terminalFailure = false;
+      Object? response;
+
+      while (true) {
+        await _store.recordOperationAttempt(operation.operationId);
+        try {
+          response = operation.operationType.usesGenericPush
+              ? await _applyGenericPush(operation)
+              : await _rpcGateway.rpc(
+                  operation.operationType.rpcName,
+                  operation.operationType.rpcParameters(
+                    storeId: operation.storeId,
+                    operationId: operation.operationId,
+                    payload: operation.payload,
+                    deviceId: credential.deviceId,
+                    deviceToken: credential.deviceToken,
+                  ),
+                );
+          break;
+        } on PostgrestException catch (error) {
+          final code = error.code;
+          if (!_isRetryablePostgrestCode(code)) {
+            await _store.markOperationFailed(
+              operationId: operation.operationId,
+              errorCode: code ?? 'POSTGREST_ERROR',
+            );
+            terminalFailure = true;
+            break;
+          }
+
+          if (retryIndex >= retryDelays.length) {
+            if (code == '40001') {
+              await _store.markOperationConflict(
+                operationId: operation.operationId,
+                errorCode: code,
               );
-        if (response is! Map<String, dynamic> || response['success'] != true) {
-          final errorCode =
-              response is Map<String, dynamic> &&
-                  response['error_code'] is String
-              ? response['error_code']! as String
-              : 'RPC_REJECTED';
-          if (response is Map<String, dynamic> &&
-              response['conflict'] == true) {
-            await _store.markOperationConflict(
-              operationId: operation.operationId,
-              errorCode: errorCode,
-            );
-          } else {
-            await _store.markOperationFailed(
-              operationId: operation.operationId,
-              errorCode: errorCode,
-            );
+              terminalFailure = true;
+              break;
+            }
+            // Keep other transient/unknown-outcome operations pending so the
+            // next sync run can safely retry with the same idempotency key.
+            rethrow;
           }
-          continue;
+
+          await Future<void>.delayed(retryDelays[retryIndex]);
+          retryIndex++;
         }
-        await _store.markOperationSynced(
-          operationId: operation.operationId,
-          serverResult: response.cast<String, Object?>(),
-        );
-        synced++;
-      } on PostgrestException catch (error) {
-        final code = error.code;
-        if (code != null && !_isRetryablePostgrestCode(code)) {
-          if (code == '40001') {
-            await _store.markOperationConflict(
-              operationId: operation.operationId,
-              errorCode: code,
-            );
-          } else {
-            await _store.markOperationFailed(
-              operationId: operation.operationId,
-              errorCode: code,
-            );
-          }
-          continue;
-        }
-        rethrow;
       }
+
+      if (terminalFailure) continue;
+      if (response is! Map<String, dynamic> || response['success'] != true) {
+        final errorCode =
+            response is Map<String, dynamic> &&
+                response['error_code'] is String
+            ? response['error_code']! as String
+            : 'RPC_REJECTED';
+        if (response is Map<String, dynamic> &&
+            response['conflict'] == true) {
+          await _store.markOperationConflict(
+            operationId: operation.operationId,
+            errorCode: errorCode,
+          );
+        } else {
+          await _store.markOperationFailed(
+            operationId: operation.operationId,
+            errorCode: errorCode,
+          );
+        }
+        continue;
+      }
+      await _store.markOperationSynced(
+        operationId: operation.operationId,
+        serverResult: response.cast<String, Object?>(),
+      );
+      synced++;
     }
 
     var pulled = 0;
@@ -529,12 +553,36 @@ class SyncEngine {
 }
 
 bool _isRetryablePostgrestCode(String? code) {
-  if (code == '40001') return false;
-  if (code == null ||
-      code.length != 5 ||
-      RegExp(r'^[0-9]{3}$').hasMatch(code)) {
+  if (code == null) return true;
+
+  if (code == '40001') return true;
+
+  if (code.length == 3 && RegExp(r'^[0-9]{3}
+
+Map<String, Object?> decodeRecordJson(String encoded) {
+  final decoded = jsonDecode(encoded);
+  if (decoded is! Map<String, dynamic>) {
+    throw const FormatException('Stored business record is invalid');
+  }
+  return decoded.cast<String, Object?>();
+}
+).hasMatch(code)) {
     return true;
   }
+
+  if (code.length == 5) {
+    const nonRetryableSqlStateClasses = {
+      '22',
+      '23',
+      '28',
+      '42',
+    };
+    if (nonRetryableSqlStateClasses.contains(code.substring(0, 2))) {
+      return false;
+    }
+  }
+
+  if (code.length < 2) return false;
   const retryableSqlStateClasses = {'08', '40', '53', '55', '57', '58', 'XX'};
   return retryableSqlStateClasses.contains(code.substring(0, 2));
 }
