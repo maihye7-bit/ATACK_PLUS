@@ -334,7 +334,7 @@ BEGIN
        WHERE customer_id=v_customer AND type='RETURN' AND reference_id=v_return;
       IF v_return_ledger_count<>1 OR v_return_ledger_amount IS DISTINCT FROM -7
          OR v_return_ledger_balance IS DISTINCT FROM
-              CASE WHEN v_case.refund_method='CREDIT' THEN -5 ELSE 0 END THEN
+              (CASE WHEN v_case.refund_method='CREDIT' THEN -5 ELSE 0 END) THEN
         RAISE EXCEPTION 'Customer RETURN ledger mismatch: count %, amount %, balance %',
           v_return_ledger_count,v_return_ledger_amount,v_return_ledger_balance;
       END IF;
