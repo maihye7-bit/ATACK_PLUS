@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Guard against implicit Production targeting
+        run: bash tests/stg01-target-guard.sh static
+
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
