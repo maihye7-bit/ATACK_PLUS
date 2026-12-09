@@ -6,6 +6,7 @@ on:
     branches:
       - repair/verified-fixes
       - fix/phase-zero-stabilization
+      - feature/phase-2b-sync-diagnostics
   pull_request:
     branches:
       - main
@@ -198,6 +199,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-return-settlement-regression.sql"
+      - name: Run exact sales return allocation integrity regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-return-settlement-integrity-regression.sql"
       - name: Run concurrent Stage 3 stock transfer regression
         env:
           PGPASSWORD: postgres
@@ -333,3 +338,9 @@ jobs:
           path: ${{ runner.temp }}/push-outbox-regressions.log
           if-no-files-found: warn
           retention-days: 14
+
+      # Final postcondition after every migration and business regression above.
+      - name: Verify global sales return allocation invariant
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/sales-return-allocation-global-invariant.sql"
