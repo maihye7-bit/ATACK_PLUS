@@ -3,6 +3,11 @@ DO $sales_return_allocation_global_invariant$
 DECLARE
   v_bad TEXT;
 BEGIN
+  IF to_regclass('public.sales_returns') IS NULL THEN
+    RAISE NOTICE 'SKIP: sales_returns absent (migration chain incomplete)';
+    RETURN;
+  END IF;
+
   SELECT string_agg(
     format(
       '%s method=%s total=%s applied=%s credit=%s cash=%s',

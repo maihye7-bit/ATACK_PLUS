@@ -24,6 +24,8 @@ DECLARE
   v_replay_result JSONB;
   v_return_payload JSONB;
   v_stock NUMERIC(18,4);
+  v_before_stock NUMERIC(18,4);
+  v_expected_stock NUMERIC(18,4) := 10;
   v_debt NUMERIC(18,4);
   v_credit_balance NUMERIC(18,4);
   v_total NUMERIC(18,4);
@@ -80,11 +82,11 @@ BEGIN
 
   FOR v_case IN
     SELECT * FROM (VALUES
-      ('CREDIT'::TEXT,'GOOD'::TEXT,TRUE,10::NUMERIC),
-      ('CASH'::TEXT,'GOOD'::TEXT,TRUE,10::NUMERIC),
-      ('CREDIT'::TEXT,'DEFECTIVE'::TEXT,TRUE,9::NUMERIC),
-      ('OWNER_SETTLEMENT'::TEXT,'DEFECTIVE'::TEXT,FALSE,9::NUMERIC)
-    ) AS cases(refund_method,return_condition,has_customer,expected_stock)
+      ('CREDIT'::TEXT,'GOOD'::TEXT,TRUE),
+      ('CASH'::TEXT,'GOOD'::TEXT,TRUE),
+      ('CREDIT'::TEXT,'DEFECTIVE'::TEXT,TRUE),
+      ('OWNER_SETTLEMENT'::TEXT,'DEFECTIVE'::TEXT,FALSE)
+    ) AS cases(refund_method,return_condition,has_customer)
   LOOP
     v_customer:=NULL;
     v_invoice:=gen_random_uuid();
@@ -104,6 +106,9 @@ BEGIN
         'Return Allocation Integrity Customer',0,0,TRUE
       );
     END IF;
+
+    SELECT quantity INTO v_before_stock
+      FROM public.stock WHERE product_id=v_product AND location_id=v_location;
 
     v_sale_result:=public.process_sale_invoice(
       v_store,v_sale_operation,
@@ -232,19 +237,22 @@ BEGIN
 
     SELECT quantity INTO v_stock
       FROM public.stock WHERE product_id=v_product AND location_id=v_location;
-    IF v_stock IS DISTINCT FROM v_case.expected_stock THEN
-      RAISE EXCEPTION 'Stock mismatch for %/%: expected %, got %',
-        v_case.refund_method,v_case.return_condition,v_case.expected_stock,v_stock;
-    END IF;
-
     SELECT COUNT(*) INTO v_return_in_count
       FROM public.stock_movements
      WHERE reference_id=v_return AND reference_type='return'
        AND type='RETURN_IN' AND location_id=v_location;
-    IF (v_case.return_condition='GOOD' AND v_return_in_count<>1)
-       OR (v_case.return_condition<>'GOOD' AND v_return_in_count<>0) THEN
-      RAISE EXCEPTION 'RETURN_IN movement mismatch for %/%',
-        v_case.refund_method,v_case.return_condition;
+
+    IF v_case.return_condition = 'GOOD' THEN
+      IF v_return_in_count <> 1 OR v_stock <> v_before_stock THEN
+        RAISE EXCEPTION 'GOOD return must restore the sold unit (before %, after %, RETURN_IN rows %)',
+          v_before_stock, v_stock, v_return_in_count;
+      END IF;
+    ELSE
+      IF v_return_in_count <> 0 OR v_stock <> v_before_stock - 1 THEN
+        RAISE EXCEPTION 'DEFECTIVE return must leave the unit deducted (before %, after %, RETURN_IN rows %)',
+          v_before_stock, v_stock, v_return_in_count;
+      END IF;
+      v_expected_stock := v_expected_stock - 1;
     END IF;
 
     SELECT COUNT(*) INTO v_journal_count
@@ -362,6 +370,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'PASS: exact return allocations, stock routing, inventory legs, owner liability and replay';
+  SELECT quantity INTO v_stock
+    FROM public.stock WHERE product_id=v_product AND location_id=v_location;
+  IF v_stock <> v_expected_stock THEN
+    RAISE EXCEPTION 'Cumulative stock mismatch: expected %, got %',
+      v_expected_stock, v_stock;
+  END IF;
+
+  RAISE NOTICE 'PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay';
 END;
 $return_settlement_integrity_regression$;
