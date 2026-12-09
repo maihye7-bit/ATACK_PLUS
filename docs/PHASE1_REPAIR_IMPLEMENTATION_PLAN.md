@@ -1172,3 +1172,124 @@ Before any migration write, the plan must specify:
 6. A final report distinguishing PASS, FAIL, BLOCKED and NOT RUN. No unrun test may be marked PASS.
 
 **Non-negotiable boundary:** Production remains untouched; no data is copied from Production into Staging; no `db push` or other hosted write is performed until the final plan is presented and separately authorized. The user's decision to skip restore rehearsal remains in force. No Flutter implementation is started before backend/Staging acceptance is complete.
+
+
+### 20.11 STG-01 safety hardening, return-settlement integrity and CI re-verification (2026-12-09)
+
+**Status:** Repository/CI safeguards are updated and the three required CI workflows passed on the reviewed branch head. Hosted Staging remains read-only and no migration or Edge Function has been deployed. The local target-guard check is still **NOT VERIFIED** because the first attempt was run from the wrong working directory.
+
+#### 20.11.1 Current reviewed repository state
+
+- Repository: `maihye7-bit/ATACK_PLUS`
+- Branch: `feature/phase-2b-sync-diagnostics`
+- Reviewed head: `82cdd45442d331aea8302bb80b0a9e294f164b61`
+- The repair tracker is maintained on this branch; this update records verified progress and does not authorize Staging deployment.
+- The migration inventory is now **48 files**, not 47:
+  - 46 migrations from `20261202160000_initial_schema.sql` through `20261202164400_owner_product_unit_rpc.sql`.
+  - `20261208100000_outbox_transient_error_classification.sql`.
+  - `20261209090000_return_settlement_integrity.sql`.
+- The earlier 20.10 inventory and its 47-file count are historical snapshots and are superseded by this current count. No claim is made that all 48 migration files have undergone a complete independent line-by-line semantic proof.
+
+#### 20.11.2 Removal of implicit Production targeting
+
+The previous 20.10.4 statement that the checked-in `supabase/config.toml` contains the Production project ID is **superseded**.
+
+Verified current repository state:
+
+- `project_id = "nstfwjvvdpzppkpnatfj"` has been removed from `supabase/config.toml`; the file has no `project_id` entry.
+- The retired `owner-bootstrap` prototype remains marked as retired; the supported first-owner provisioning path is manual bootstrap. `create-seller-account` remains configured with JWT verification.
+- `tests/stg01-target-guard.sh` is present. It rejects the known Production reference in config, rejects an unexpected hosted-looking project ID, accepts a linked-project file only when it names the approved Staging reference, and checks that `supabase/.temp/` remains ignored by Git.
+- The `.gitignore` rule for `/supabase/.temp/` already existed; it was verified and did not need a new change.
+- The guard's `static` mode checks for implicit targeting without requiring a hosted link. Its explicit-target mode requires the exact Staging reference `nrplwdgokhwftysjwzdh`.
+
+The guard was added to `.github/workflows/supabase-auth-smoke.yml` immediately after checkout and before Supabase CLI installation or any Supabase command. This makes the CI job fail early if repository configuration points implicitly at Production.
+
+#### 20.11.3 CI evidence on reviewed head
+
+The following GitHub Actions runs were independently reported for commit `82cdd45442d331aea8302bb80b0a9e294f164b61`; all completed successfully:
+
+| Workflow | Run | Conclusion | Duration |
+|---|---:|---|---:|
+| Supabase Auth integration smoke test | #847 / `48332605088` | **SUCCESS** | 1m 42s |
+| SQL migration smoke test | #1009 / `48332604867` | **SUCCESS** | 1m 17s |
+| Phase-zero integration regression tests | #48 / `48332604865` | **SUCCESS** | 2m 21s |
+
+The Supabase Auth workflow exercised the local disposable Supabase path, including local startup/reset, migration application, Edge Function execution and the configured Auth/D3.2 smoke tests. The new static target guard ran before the Supabase CLI steps. These runs establish CI behavior only; they do not establish hosted Staging deployment or Production readiness.
+
+Additional return-regression test hardening recorded in commit `76c1b783b55b7e39e17b4b640c17444d1ad0626f` makes stock assertions relative to the pre-return balance (rather than relying on a fixed starting balance), checks cumulative stock effects, and ensures the global sales-return allocation invariant is attempted even when an earlier workflow step fails. The invariant test safely reports SKIP if the migration chain has not yet created `sales_returns`; SKIP is not a passing database acceptance result.
+
+#### 20.11.4 Return-settlement integrity migration
+
+The branch now contains `20261209090000_return_settlement_integrity.sql` as migration 48.
+
+The migration:
+- Adds a non-negative and upper-bound CHECK for the combined return allocations (`applied_to_debt + customer_credit_created + cash_refunded <= total_amount`), with the `OWNER_SETTLEMENT` zero-allocation rule.
+- Uses `NOT VALID`, a fail-closed preflight that identifies historical rows with invalid/incomplete allocation, then validation rather than silently rewriting historical financial data.
+- Requires exact allocation completion in the accounting path before journal posting; an incomplete allocation must abort the transaction.
+- Includes a global invariant check across sales returns, with the documented `OWNER_SETTLEMENT` exception.
+
+This improves allocation integrity and makes incomplete settlement fail closed. It does **not** by itself prove that the previously observed real-Auth failure in `process_sale_return` is fixed. That historical failure remains an explicit open regression until a test reproducing the exact settlement scenario passes and the journal debit/credit totals are proven equal. Do not mark that issue closed based only on the successful CI workflow summary.
+
+#### 20.11.5 Corrected local target-guard verification status
+
+A local check was attempted after the repository/CI changes, but the command began with `cd ~/ATACK_PLUS` and failed because `/home/maihye/ATACK_PLUS` does not exist. The subsequent `NOT FOUND` and “script not found” outputs were produced from the home directory, not from the repository, and therefore are **not valid evidence** about the local Supabase link file or guard script.
+
+The known local repository path is:
+
+`/mnt/c/Users/Win10LTSC/Documents/yucef/ATACK_PLUS`
+
+The pending local verification must be run from that repository root after checking out/pulling `feature/phase-2b-sync-diagnostics`:
+
+```bash
+cd "/mnt/c/Users/Win10LTSC/Documents/yucef/ATACK_PLUS" || exit 1
+git checkout feature/phase-2b-sync-diagnostics -q &&
+git pull -q || exit 1
+
+echo "=== LOCAL LINK FILE ==="
+if [ -f supabase/.temp/project-ref ]; then
+  cat supabase/.temp/project-ref
+else
+  echo "NOT FOUND"
+fi
+
+echo "=== TARGET GUARD ==="
+bash tests/stg01-target-guard.sh static
+```
+
+Expected safe result: no local link file (or an explicitly approved Staging link) and `PASS (static)`. If the link file contains the Production reference or any unexpected hosted reference, stop and inspect it before running any Supabase CLI command. Until this command succeeds from the repository root, local target-guard verification remains **OPEN**.
+
+#### 20.11.6 Updated Staging and release acceptance matrix
+
+| Item | Current status |
+|---|---|
+| Removal of Production `project_id` from checked-in config | **VERIFIED IN GITHUB** |
+| Static target-guard script present | **VERIFIED IN GITHUB** |
+| Guard ordered before Supabase CLI in Auth workflow | **VERIFIED IN GITHUB** |
+| `.gitignore` excludes `/supabase/.temp/` | **VERIFIED IN GITHUB** |
+| Supabase Auth CI on reviewed head | **PASS** |
+| SQL migration CI on reviewed head | **PASS** |
+| Phase-zero CI on reviewed head | **PASS** |
+| Local `supabase/.temp/project-ref` check | **NOT VERIFIED — previous command ran outside repository** |
+| Local target-guard execution | **NOT VERIFIED — script was not found outside repository** |
+| Migration inventory | **48 files** |
+| Staging application schema/history preflight (H1/H2/H2b) | **PENDING — read-only only** |
+| Warehouse remapping and FK preflight sequence (H4/H5/H3) | **PENDING — before any corresponding migration batch** |
+| SECURITY DEFINER/grant catalog checks (H6a/H6b/H6c) | **PENDING — after the full migration chain** |
+| Post-apply migration signatures/RLS checks (P1) | **PENDING — after all 48 migrations, if separately authorized and applied** |
+| Staging migrations applied | **NOT STARTED** |
+| Staging Edge Function deployment / secrets / Auth changes | **NOT STARTED** |
+| Exact historical `process_sale_return` journal-imbalance regression | **OPEN / BLOCKING until reproduced and passed** |
+| Two-device hosted offline-to-online acceptance | **NOT RUN** |
+| Flutter Android/Windows implementation and acceptance | **DEFERRED / NOT STARTED** |
+| Production changes | **NONE; Production remains out of scope** |
+| Production release readiness | **NOT ESTABLISHED** |
+
+#### 20.11.7 Next controlled sequence
+
+1. Complete the local target-guard command above from the actual repository root. Do not interpret a command run from `~` as a repository check.
+2. Once the local guard is verified, perform only the agreed read-only Staging preflight: confirm migration history is empty and run H1, H2 and H2b. A missing application schema may cause schema-dependent checks to SKIP; SKIP is not clearance to apply migrations.
+3. Complete the dependency-specific checks in the required order: H4 before the batch containing `160800`; H5 immediately after `160800`; H3 before `163900` and again after it; H6a/H6b/H6c after the full chain; P1 after all 48 migrations.
+4. Prepare one integrated Staging execution plan covering migration batches A–G, stop-on-first-error behavior, pre/post checks, `create-seller-account` deployment and test, secrets/config dependencies, Auth smoke tests, and all business/sync acceptance cases. The retired `owner-bootstrap` prototype is excluded from routine deployment.
+5. Present that integrated plan for explicit approval before any hosted write, migration application, Edge Function deployment, secret change or Auth configuration change.
+
+**Safety boundary remains unchanged:** no Production writes; no copying Production data into Staging; no hosted migration or function deployment without the user's explicit approval of the integrated Staging plan; no Flutter work before backend/Staging acceptance. The user's decision to skip restore rehearsal remains in force.
