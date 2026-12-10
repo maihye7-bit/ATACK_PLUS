@@ -124,3 +124,9 @@ The branch-only change now contains migration `20261210150000_internal_function_
 **Separate OPEN harness failure:** the overall PG16 workflow runs failed in their separate local Edge Function E2E job because Supabase CLI 3.4.0 skipped the `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` entries from the temporary env file (`Env name cannot start with SUPABASE_, skipping`), followed by HTTP 502. The independent full Auth integration workflow passed the same real Edge Function recovery path. Classify this as a local PG16 workflow harness issue, not a migration/search_path regression. It is outside the approved nine-function repair and remains open separately.
 
 **Repair status:** nine-function migration/test is PASS in SQL and PG16 database jobs; full SQL CI and Auth integration are PASS. Overall PG16 E2E workflow remains open due the isolated harness failure. No hosted Staging/Production change or deployment occurred.
+
+### Additional search_path permission-denial assertion (2026-12-10)
+
+The focused regression was extended to attempt real direct calls to all nine internal functions under the authenticated role. The test requires PostgreSQL SQLSTATE 42501 and the expected permission denied for function <name> message for each function; it also fails if any invocation succeeds. This complements the catalog ACL assertions and does not change function bodies or privileges.
+
+The test update is on ci/seller-profile-lookup-pg16, commit 775f1221d88a6b590d8ca12068803a7ffd906756. CI runs triggered: SQL 48641634870, PG16 48641634901, Auth 48641635028. All were in progress when this addendum was written; the new runtime assertion remains PENDING CI until results are confirmed. No Staging/Production operation or deployment occurred.
