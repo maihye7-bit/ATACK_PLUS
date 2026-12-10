@@ -427,7 +427,6 @@ Names are provisional and must be reconciled with the project's existing migrati
 - `PHASE1_REPAIR_005_SYNC_CHECKPOINT_CONTRACT.sql`
 - `PHASE1_REPAIR_006_SAFE_CONFLICT_RESOLUTION.sql`
 - `PHASE1_REPAIR_007_SECURITY_GRANTS_AUDIT.sql`
-
 Do not create or execute these migrations until their stage is approved.
 
 ## 15. Decisions that must remain intact
@@ -858,7 +857,6 @@ migration status is superseded by the later update in §20.7.
 - The SQL/Auth CI evidence comes from disposable CI PostgreSQL and local Supabase containers. It is not a migration of the user's existing PostgreSQL database or hosted project.
 - Next recommended technical stage: verify cold-start offline account/session restoration and real-device behavior, while preserving the passing server-side and CI contracts above. Keep remaining recovery and client acceptance items visible; do not reopen already-passing SQL work without a specific regression.
 - Before any later commit/merge, re-check the actual branch head and working-tree state. This progress update itself changes only this documentation file.
-
 ### 20.7 Hosted migrations and seller-function preparation — 2026-12-04
 
 **Branch:** `repair/verified-fixes`
@@ -1293,3 +1291,133 @@ Expected safe result: no local link file (or an explicitly approved Staging link
 5. Present that integrated plan for explicit approval before any hosted write, migration application, Edge Function deployment, secret change or Auth configuration change.
 
 **Safety boundary remains unchanged:** no Production writes; no copying Production data into Staging; no hosted migration or function deployment without the user's explicit approval of the integrated Staging plan; no Flutter work before backend/Staging acceptance. The user's decision to skip restore rehearsal remains in force.
+
+### 20.12 Seller-profile recovery investigation and RPC/CI preparation (2026-12-10)
+
+**Status:** Read-only Staging investigation and repository review completed for the seller-profile recovery defect. The narrow RPC and regression-test design has been reviewed and decisions are recorded below. **No migration, Edge Function, test, workflow, or application code was changed or deployed in this work period; no CI workflow was run for this proposed fix.** This section supersedes stale Staging statements in 20.11 where the current read-only catalog evidence differs.
+
+#### 20.12.1 Current branch and Staging evidence
+
+- Repository: `maihye7-bit/ATACK_PLUS`.
+- Branch: `feature/phase-2b-sync-diagnostics`.
+- Branch head inspected before this documentation update: `0813c7de0fdfe7e0b64551e37bc6520bab2ecd3f`.
+- Staging project: `ATACK-PLUS-STAGING`, ref `nrplwdgokhwftysjwzdh`.
+- Production ref `nstfwjvvdpzppkpnatfj` was not queried or modified in this investigation.
+- Read-only query of `supabase_migrations.schema_migrations` returned **48 rows**, with recorded version values from `20261210122804` through `20261210123408`. These are the values returned by the hosted migration-history table; do not assume they are identical to the repository's 48 SQL filename versions without a separate mapping check.
+- Read-only catalog query found **66 public tables** on Staging. This supersedes the earlier 20.10/20.11 snapshot that described the Staging application schema/history as empty. The prior statement is historical, not the current Staging state.
+- Read-only privilege checks reconfirmed:
+  - `service_role` has no effective `SELECT` on `public.users`.
+  - It has `SELECT`, `INSERT`, and `UPDATE` on `public.seller_provisioning_requests`, but not `DELETE`.
+  - It can execute `attach_seller_auth_identity(uuid,uuid)`, `complete_seller_provisioning(uuid,uuid)`, and `seller_provisioning_state(uuid)`.
+  - It cannot execute `reserve_seller_provisioning(...)` or `create_store_user_profile(...)`; those are not service-role operations.
+  - Earlier read-only catalog inspection recorded `service_role.rolbypassrls = true`; this does not grant missing table privileges and does not justify granting it direct access to `users`.
+- These were catalog/metadata reads only. No hosted DDL, DML, migration, Auth-user creation, Edge Function deployment, secret change, or configuration change was performed.
+
+#### 20.12.2 Seller provisioning fallback defect
+
+The current repository version of `supabase/functions/create-seller-account/index.ts` was inspected. Its recovery path currently calls `create_store_user_profile` using the authenticated owner client. If that RPC does not return a profile ID, the fallback directly queries:
+
+```typescript
+serviceClient
+  .from("users")
+  .select("id, store_id, auth_user_id, phone_normalized")
+  .eq("auth_user_id", authUserId)
+  .eq("store_id", reservation.store_id)
+  .maybeSingle();
+```
+
+This fallback is incompatible with the verified Staging grants: `service_role` has no `SELECT` on `public.users`. The fallback therefore cannot be relied upon to recover an already-created seller profile under the current least-privilege model. No direct `SELECT` grant on `users` is recommended.
+
+The existing reservation table `public.seller_provisioning_requests` was inspected. It contains `store_id`, `phone_normalized`, `auth_user_id`, `app_user_id`, `status`, and the other provisioning identity/idempotency fields. The Edge Function's `Reservation` type includes `phone_normalized`; the reservation RPC returns it.
+
+#### 20.12.3 Actual provisioning function signatures
+
+The six relevant function names were queried against Staging's `pg_proc` catalog. The five existing functions each had exactly one overload:
+
+| Function | Verified identity arguments | Effective intended caller |
+|---|---|---|
+| `reserve_seller_provisioning` | `(uuid, text, text, text, text, text, text)` | `authenticated` owner |
+| `create_store_user_profile` | `(uuid, text, text, text, text, text)` | `authenticated` owner |
+| `attach_seller_auth_identity` | `(uuid, uuid)` | `service_role` |
+| `complete_seller_provisioning` | `(uuid, uuid)` | `service_role` |
+| `seller_provisioning_state` | `(uuid)` | `service_role` |
+| `lookup_seller_profile_by_auth` | Not present | Proposed new RPC; not deployed |
+
+The repository migration `20261202162300_seller_provisioning.sql` confirms the first, third, fourth and fifth definitions and grants. `create_store_user_profile` is defined in `20261202162100_phase3_user_account_security.sql` with six arguments. Migration `20261202164000_business_rpc_device_binding.sql` was inspected and does not add overloads to these seller-provisioning functions; its device-bound overloads concern sale invoice/return RPCs. The H6b regression must use the verified signatures above and add the new lookup signature only when its migration is introduced.
+
+#### 20.12.4 Proposed least-privilege recovery RPC (design only)
+
+The selected design is a separate migration and a narrow `SECURITY DEFINER` function, provisionally named `public.lookup_seller_profile_by_auth`:
+
+- Inputs: `p_store_id UUID`, `p_auth_user_id UUID`, in that order.
+- Return only `id UUID`, `store_id UUID`, `auth_user_id UUID`, and `phone_normalized TEXT`; do not return a whole `users` row or use `SETOF users`.
+- Set the function owner explicitly to `postgres`; verify `proowner`.
+- Use a fixed hardened search path and `STABLE`.
+- Revoke execution from `PUBLIC`, `anon`, and `authenticated`; grant execution only to `service_role`.
+- Do not grant `service_role` direct table or sequence privileges on `users`.
+- Do not add an `is_active` filter, because the existing fallback query did not have one.
+- Keep this migration independent from the separate Migration 49 privilege-hardening proposal.
+
+The proposed Edge Function change is to replace the direct table query with `serviceClient.rpc("lookup_seller_profile_by_auth", ...)`, then use the first returned row or `null`. The existing phone comparison against `reservation.phone_normalized` is retained: the column exists in the reservation table and is returned by the reservation RPC; retaining the comparison preserves the current recovery validation and matches the profile validation performed by `complete_seller_provisioning`.
+
+**Security design decision:** do not add an `auth.role()` check inside this new RPC. The exclusive `EXECUTE` ACL is the access boundary. Such a check would couple the function to the PostgREST JWT claim GUC and could reject a legitimate service-role invocation over a non-PostgREST connection. This decision applies only to the new lookup RPC; it does not authorize changing the existing `auth.role()` checks in the current provisioning RPCs.
+
+#### 20.12.5 Phone-normalization trigger and regression-test correction
+
+Migration `20261202162200_phone_identity_global_uniqueness.sql` was inspected. Its `trg_users_phone_normalized` trigger invokes `public.normalize_phone_e164(NEW.phone)` and assigns the result to `NEW.phone_normalized`. The normalizer removes common visual separators, canonicalizes supported international/national input, and rejects invalid values. Therefore a regression must not hard-code an assumed stored representation such as `'+213555000001'`.
+
+The corrected test design is to:
+1. Insert a valid `phone` value and allow the trigger to derive `phone_normalized`.
+2. While still running as the privileged test role, capture the actual stored `phone_normalized` value for the fixture.
+3. Switch to `service_role` for the behavioral RPC call and compare the RPC result with the captured value.
+4. Restore the role and roll back the fixture transaction.
+
+If role switching within the test block proves unsuitable in the CI PostgreSQL context, store the captured value in a session-local temporary table and read it during the service-role portion. The test must not grant service-role direct access to `users` merely to read its expected value.
+
+#### 20.12.6 CI and test integration review
+
+- `tests/apply-migrations.sh` discovers canonical migration files through a sorted shell glob and applies each with `psql -v ON_ERROR_STOP=1`; it also has existing explicit migration-order hooks for the warehouse fixture and FK preflight.
+- `.github/workflows/sql-migrations-smoke.yml` already runs the complete security catalog regression. The seller-profile lookup regression should be added as a separate test step after migrations and the relevant security catalog checks, with `ON_ERROR_STOP=1`.
+- The regression is an RPC/privilege/fixture test. It must not be described as an end-to-end Supabase Auth Admin API or Edge Function integration test.
+- Required assertions include owner/SECURITY DEFINER, fixed search path, exact return columns, service-role-only execution, no `PUBLIC`/anon/authenticated execution, no service-role `SELECT` on `users`, no new direct table/sequence grants, returned profile identity and trigger-derived phone, and store isolation without inserting a second profile for the same `auth_user_id` (which is globally unique).
+- The CI workflow and test files were inspected but **not modified**. No CI run for this proposed RPC has been performed.
+
+#### 20.12.7 Separate Migration 49 review boundary
+
+Migration 49 remains a draft proposal, not an applied migration and not a new repository migration in this work period. Its reviewed scope concerns the privilege surface for `TRUNCATE`, `REFERENCES`, `TRIGGER`, and version-dependent `MAINTAIN` privileges for `anon`/`authenticated`, with preservation of the required authenticated read paths and catalog assertions. The nine application functions identified as lacking a low-risk `search_path` were deliberately excluded from that draft's scope rather than being silently altered.
+
+The seller-profile lookup RPC is a separate, narrow fix and must not be conflated with Migration 49. Any change to service-role grants, function ownership, or existing provisioning functions beyond the lookup RPC requires a separate explicit review.
+
+#### 20.12.8 Updated status and remaining work
+
+| Item | Status at this update |
+|---|---|
+| Staging migration-history catalog | **READ-ONLY CHECK: 48 rows**; map recorded versions to repository filenames separately |
+| Staging public tables | **READ-ONLY CHECK: 66 tables** |
+| Service-role direct SELECT on `users` | **ABSENT — confirmed** |
+| Existing seller-provisioning signatures | **CONFIRMED — five functions, one overload each** |
+| `create_store_user_profile` definition and six-argument signature | **CONFIRMED IN REPOSITORY** |
+| Direct-`users` fallback incompatibility | **CONFIRMED** |
+| Narrow lookup RPC design | **REVIEWED; NOT IMPLEMENTED** |
+| Phone trigger behavior | **CONFIRMED IN MIGRATION SOURCE** |
+| H6b signature inventory | **CONFIRMED for existing functions** |
+| Migration 49 | **DRAFT / NOT APPLIED** |
+| Lookup RPC migration and regression SQL | **NOT CREATED/COMMITTED** |
+| Edge Function update | **NOT CHANGED** |
+| Workflow update | **NOT CHANGED** |
+| CI for this proposed fix | **NOT RUN** |
+| Staging DDL/DML/Auth/Edge Function changes in this work period | **NONE** |
+| Production changes | **NONE** |
+| Historical `process_sale_return` journal imbalance (debit 7.0000 / credit 2.0000) | **OPEN / BLOCKING until exact regression passes** |
+| Hosted two-device sync acceptance | **NOT RUN** |
+| Flutter Android/Windows implementation | **DEFERRED / NOT STARTED** |
+
+#### 20.12.9 Next controlled sequence
+
+1. Finalize the standalone lookup RPC migration and its transactional regression test using the verified signatures and trigger-derived phone assertion.
+2. Review the complete Edge Function diff, replacing only the incompatible direct-`users` fallback and preserving the established phone-match behavior.
+3. Add the separate regression step to the existing disposable PostgreSQL CI workflow; do not alter the general migration runner unless a concrete ordering dependency is demonstrated.
+4. Validate the SQL and test on disposable CI PostgreSQL, and inspect the actual CI result. Do not mark the package PASS before a successful run.
+5. Present the verified package and its test evidence for review before any hosted Staging application, Edge Function deployment, secret/config change, or Auth change.
+
+**Safety boundary:** This documentation update does not authorize Migration 49, the lookup RPC migration, or the Edge Function to be applied/deployed. No Production access or writes; no implicit hosted target; no restore rehearsal; and no Flutter work before backend/Staging acceptance. The next step remains code/test preparation and disposable-CI verification only.
