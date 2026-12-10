@@ -1731,3 +1731,9 @@ A review against the user's non-regression requirement found that the focused se
 - Full SQL smoke, PG16 database workflow and Auth integration were triggered on this commit. At the time of this update, their runs were still in progress: SQL 48641634870, PG16 48641634901, Auth 48641635028.
 
 **Status:** runtime denial assertion added; CI result pending. Do not close this test extension until the focused regression and all three workflows complete successfully. The separate PG16 local Edge Function E2E harness issue described in 20.19 remains outside this repair and must not be conflated with the database regression.
+
+### 20.21 Runtime EXECUTE-denial test — first CI evidence (2026-12-10)
+
+On commit 775f1221d88a6b590d8ca12068803a7ffd906756, the PG16 workflow database/migration job completed successfully. This job applied the full migration chain, passed the complete security catalog regression, passed the expanded internal-function search_path regression (including all nine real authenticated EXECUTE-denial assertions), and passed the seller lookup RPC regression.
+
+At the time of this update, the separate PG16 local Auth/Edge Function E2E job, full SQL migration smoke workflow and Auth integration workflow were still running. The nine-function repair is therefore **PG16 database-job PASS; full CI bundle pending**. Do not infer Staging acceptance or hosted deployment readiness from this result.
