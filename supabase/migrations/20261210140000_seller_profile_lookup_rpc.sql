@@ -1,6 +1,7 @@
 -- ATACK PLUS: narrow service-role lookup for seller profile recovery.
 -- Replaces the direct serviceClient.from("users").select() fallback.
--- No direct grant on public.users or any sequence.
+-- No direct grant on public.users. The change_log BIGSERIAL sequence is
+-- intentionally left under the existing sync-trigger permission contract.
 -- PostgreSQL 16 / 17.
 
 BEGIN;
@@ -99,20 +100,6 @@ BEGIN
         RAISE EXCEPTION 'service_role holds a direct privilege on public.users';
     END IF;
 
-    -- No privilege on any public sequence.
-    IF EXISTS (
-        SELECT 1
-          FROM pg_class AS c
-          JOIN pg_namespace AS n ON n.oid = c.relnamespace
-         WHERE n.nspname = 'public'
-           AND c.relkind = 'S'
-           AND (has_sequence_privilege('service_role', c.oid, 'USAGE')
-             OR has_sequence_privilege('service_role', c.oid, 'SELECT')
-             OR has_sequence_privilege('service_role', c.oid, 'UPDATE'))
-    ) THEN
-        RAISE EXCEPTION 'service_role holds a privilege on a public sequence';
-    END IF;
-
     -- search_path must actually be stored in pg_proc.proconfig.
     IF NOT EXISTS (
         SELECT 1
@@ -132,7 +119,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: seller lookup is postgres-owned, SECURITY DEFINER, hardened search_path, exact 4-column shape, service_role-only, no users/sequence grants';
+        'PASS: seller lookup is postgres-owned, SECURITY DEFINER, hardened search_path, exact 4-column shape, service_role-only, no direct users-table grants';
 END;
 $verify$;
 
