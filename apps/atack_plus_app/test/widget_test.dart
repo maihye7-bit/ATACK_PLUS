@@ -111,8 +111,14 @@ void main() {
     await tester.tap(find.text('مالك'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('owner-email-field')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('owner-email-field')), 'maihye7@gmail.com');
-    await tester.enterText(find.byKey(const Key('password-field')), 'test-password');
+    await tester.enterText(
+      find.byKey(const Key('owner-email-field')),
+      'maihye7@gmail.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('password-field')),
+      'test-password',
+    );
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
@@ -132,8 +138,14 @@ void main() {
 
     await tester.tap(find.text('مالك'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('owner-email-field')), 'not-an-email');
-    await tester.enterText(find.byKey(const Key('password-field')), 'test-password');
+    await tester.enterText(
+      find.byKey(const Key('owner-email-field')),
+      'not-an-email',
+    );
+    await tester.enterText(
+      find.byKey(const Key('password-field')),
+      'test-password',
+    );
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
