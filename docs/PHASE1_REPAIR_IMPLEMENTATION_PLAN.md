@@ -1749,3 +1749,74 @@ All three workflows triggered for the expanded regression completed successfully
 The added direct-call denial assertions passed: authenticated cannot execute any of the nine internal functions and PostgreSQL returns the expected permission-denied message. Existing search_path, ACL, trigger-binding, temporary-shadow resistance and idempotency assertions also passed.
 
 **Disposition:** the nine-function search_path hardening test package is CI-closed on the isolated branch. This does not constitute hosted Staging acceptance, deployment approval, Production validation, or real Flutter/two-device acceptance. No hosted database, Edge Function, secrets, Auth settings, primary branch, merge or PR were changed as part of this test monitoring.
+
+
+### 20.23 Managed Staging acceptance preflight and unified execution plan (read-only, 2026-12-10)
+
+#### Verified target and migration parity
+
+- Target: `ATACK-PLUS-STAGING`, project ref `nrplwdgokhwftysjwzdh`, region `eu-west-1`, status `ACTIVE_HEALTHY`, PostgreSQL 17.12.
+- Reviewed source branch: `ci/seller-profile-lookup-pg16`, head `7e173d324895418cc43a2e8fb90925f8b031d46b`.
+- Repository contains 50 SQL migration files. Staging has 48 applied migrations. The only two unapplied migrations, in order, are:
+  1. `20261210140000_seller_profile_lookup_rpc.sql`
+  2. `20261210150000_internal_function_search_path_hardening.sql`
+- Read-only catalog check confirms `public.lookup_seller_profile_by_auth(uuid,uuid)` is absent. It also confirms `service_role` has no direct SELECT/INSERT/UPDATE privilege on `public.users`; preserve this least-privilege boundary. The first migration creates the narrow SECURITY DEFINER lookup RPC and explicitly revokes all direct `service_role` table privileges. The second hardens the nine approved internal functions.
+- Staging has 0 stores, 0 application users, 0 user-role rows and 0 seller-provisioning request rows. This provides an empty staging data baseline, but any acceptance fixtures still require an explicitly approved hosted write window.
+- Staging currently lists zero deployed Edge Functions. The repository contains `create-seller-account` and a retired `owner-bootstrap` prototype. Only `create-seller-account` is in the deployment scope; keep `verify_jwt = true`. The first owner remains a manual provisioning boundary; do not deploy the retired bootstrap prototype.
+- The seller function source requires the platform-provided `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and custom `SELLER_TEMP_PASSWORD_SECRET` (minimum 32 characters). Secret values were not inspected and no secret was changed. Verify required custom-secret presence through the authorized dashboard/deployment preflight without exposing its value.
+- The seller provisioning source passes role key `cashier` to the profile RPC. The owner/seller consolidation migration explicitly documents `cashier` as the retained technical identifier for the seller role; it is not a third cashier business role.
+
+#### Current Staging advisor triage
+
+- 49 authenticated-executable SECURITY DEFINER findings remain in the linter. Prior static review found the intended permission-guard pattern and no anon/PUBLIC EXECUTE; do not blanket-revoke or convert these functions. Hosted real-JWT positive and negative tests remain required.
+- Nine mutable-search-path findings correspond to the internal functions addressed by the pending second migration. They remain present on Staging until that migration is applied and verified.
+- Performance findings: 11 auth/RLS initplan notices, 3 duplicate-index notices and 34 multiple-permissive-policy notices. Track these as performance cleanup candidates; do not perform broad policy/index changes during this acceptance window without separate evidence and approval.
+- No direct-policy changes should be made merely to silence linter notices. Preserve intentionally closed RPC-only tables and the existing role/store policy model.
+
+#### Unified Staging acceptance execution sequence — NOT YET AUTHORIZED
+
+**Gate S0 — immutable preflight**
+- Reconfirm exact project ref/name/status and PostgreSQL version immediately before any write.
+- Reconfirm branch head and migration file hashes; require exactly the two migrations above to be pending.
+- Verify the Production ref guard and ensure all CLI/MCP commands explicitly target `nrplwdgokhwftysjwzdh`.
+- Confirm a current Staging backup/snapshot is available according to the project's existing backup facilities. The user has skipped restore rehearsal; do not schedule or perform a restore rehearsal.
+- Confirm the custom secret exists without reading or printing its value. Never expose the service-role key or temporary-password secret.
+
+**Gate S1 — ordered database migrations**
+- Apply migration `20261210140000_seller_profile_lookup_rpc.sql` first.
+- Verify the lookup RPC is postgres-owned, SECURITY DEFINER, fixed-search-path, exact four-column return shape, EXECUTE only for `service_role`, and not executable by PUBLIC/anon/authenticated.
+- Verify `service_role` has no direct table privileges on `public.users`.
+- Apply migration `20261210150000_internal_function_search_path_hardening.sql` second.
+- Verify all nine functions have exactly `pg_catalog, extensions, public, pg_temp`, remain SECURITY INVOKER/postgres-owned with unchanged ACLs and trigger bindings, and reject direct authenticated EXECUTE with SQLSTATE 42501.
+- Stop immediately on any migration or verification mismatch; do not improvise SQL or continue to function deployment.
+
+**Gate S2 — seller Edge Function deployment**
+- Deploy only `create-seller-account` from the reviewed branch source and its relative dependency file.
+- Keep JWT verification enabled. Confirm required runtime variables are present without disclosing secret values.
+- Confirm the function is listed as deployed and inspect its non-secret deployment metadata.
+- Do not deploy `owner-bootstrap`; manual first-owner provisioning remains the approved boundary.
+
+**Gate S3 — real hosted Auth/JWT acceptance**
+- Use dedicated staging-only test identities and an isolated test store; no production identities or data.
+- Verify unauthenticated, malformed-token and non-owner callers are rejected; owner can provision a seller; seller cannot provision another seller or grant owner privileges.
+- Verify valid request shape, invalid phone/name, unsupported method/content type, duplicate phone, idempotency-key replay and mismatched replay behavior.
+- Verify recovery after partial provisioning produces exactly one Auth identity and one linked application seller profile, with no duplicate records.
+- Verify the Edge Function's lookup fallback succeeds through `lookup_seller_profile_by_auth` and never needs direct `service_role` access to `public.users`.
+- Verify the returned temporary credential is delivered only to the authorized owner response and is not written to logs. Do not print credentials in test logs.
+
+**Gate S4 — hosted authorization, isolation and business smoke**
+- Run owner and seller requests with real Staging JWTs, not service-role tokens, for authorization assertions.
+- Verify same-store isolation and cross-store denial using two isolated test stores.
+- Verify seller can perform only approved seller operations (own sales and permitted customer payments) and cannot access owner-only purchases, supplier operations, inventory controls, accounting writes, role management or another seller's financial records.
+- Verify owner-only operations remain available to owner and forbidden to seller, including purchasing, receiving, stock adjustments, returns, expenses and protected accounting paths.
+- Verify no Last Write Wins behavior is introduced for money or inventory; verify idempotent replay and exact financial/stock invariants for the tested flows.
+- Verify sync device binding, Pull/ACK/tombstone delivery and outbox replay only if staging fixtures and device tokens can be isolated without touching non-test data.
+
+**Gate S5 — closeout**
+- Capture migration ledger, RPC catalog/ACL results, Edge Function deployment metadata, sanitized request/response outcomes, test identities (non-secret identifiers only), and advisor deltas.
+- Confirm no unexpected Auth users, stores, provisioning requests, journals or stock movements remain outside the tagged test fixture.
+- Update this plan and the Stage 8 report with exact evidence and results. Mark each gate PASS only when its corresponding hosted test actually ran.
+
+#### Authorization boundary and current disposition
+
+This addendum records read-only preparation only. No Staging migrations, Edge Function deployments, secret/Auth/config changes, test-data writes, merges, PRs or Production operations were performed. S0–S5 remain OPEN/PENDING. A separate explicit approval is required before S1–S4 hosted writes/deployment. Restore rehearsal remains skipped by user direction; Flutter and real-device acceptance remain deferred.
