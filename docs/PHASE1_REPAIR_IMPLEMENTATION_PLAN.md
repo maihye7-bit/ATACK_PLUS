@@ -1666,3 +1666,21 @@ Set each function's fixed function-level path to `pg_catalog, extensions, public
 4. Update this tracker and Stage 8 report with exact file/blob/commit references and workflow IDs/results. If any test fails, leave the scope open and repair only within this approved boundary.
 
 No hosted database operation is included in this approval.
+
+
+### 20.18 Search-path hardening implementation staged for CI verification (2026-12-10)
+
+The approved branch-only implementation has been committed to `ci/seller-profile-lookup-pg16`:
+
+| File | Purpose | Current review state |
+|---|---|---|
+| `supabase/migrations/20261210150000_internal_function_search_path_hardening.sql` | Pins the nine approved SECURITY INVOKER functions to `pg_catalog, extensions, public, pg_temp`. No bodies, ACLs, owners or triggers are changed. | Created; CI pending |
+| `tests/phase3-internal-search-path-regression.sql` | Verifies exact catalog contract, owner-only ACLs, unchanged trigger bindings, app-role CREATE denial on public, temp-shadow resistance, and first/exact-replay/payload-mismatch idempotency behavior. | Created; CI pending |
+| `.github/workflows/sql-migrations-smoke.yml` | Runs the new regression after the final Stage 7 security catalog check. | Updated; CI pending |
+| `.github/workflows/seller-profile-lookup-pg16.yml` | Runs the new regression after the PG16 security catalog check. | Updated; CI pending |
+
+The focused test creates a same-named temporary `processed_operations` table and verifies the internal helper still writes to `public.processed_operations`, proving that the pinned `pg_temp`-last order resists temporary relation shadowing. It also checks the exact five trigger-function binding groups (stock, 14 updated_at triggers, payment allocation, purchase return, supplier payment).
+
+Commit chain (all on the approved isolated branch): migration `f06ee616522318426bb152e250894c92f7bf4349`; test creation `b45209124aa071d20ee0f3278eb7711f10f41409`; test correction `8eab3d4aa96e9ace26cf1979293dd61edf199bea`; SQL workflow `e357de0b67cb33823a662e092b3c0deb8ba0f1c8`; PG16 workflow `999d696f10c9bb3270ffc82db42cafbfdc9ecd9a`.
+
+Current branch head: `999d696f10c9bb3270ffc82db42cafbfdc9ecd9a`. CI runs triggered on this head: SQL migration smoke `48640004857`; seller lookup PG16 `48640004860`; Supabase Auth integration `48640004877`. Results are pending at this update. Do not mark the repair closed until the new focused test and all existing suites pass.
