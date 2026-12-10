@@ -30,7 +30,7 @@ Both runs were triggered by commit `13617a81727b5c382fba849d61f457405802eda9` an
 ## Acceptance items still open — not represented as PASS
 
 1. **Managed Supabase staging:** no separately managed staging project was available or migrated for this run. Staging migration rehearsal, real staging RLS/PostgREST acceptance, and rollback/restore rehearsal remain open.
-2. **Flutter and device clients:** this repository does not yet provide the Flutter client required to verify Android/Windows builds, local transaction atomicity, secure device-token storage, restart recovery, durable Pull-page apply-before-ACK, and real offline replay across multiple devices. Flutter work remains deferred by the approved project direction.
+2. **Flutter and device clients:** Flutter source exists on the reviewed work branch under `apps/atack_plus_app`, including owner/seller screens, SQLite/Outbox and a sync engine, with unit/widget tests and Android/Windows debug-build CI. This proves implementation exists, not emulator/physical-device acceptance, offline cold-start recovery or real two-device synchronization; those runtime gates remain OPEN.
 3. **Backup and restore:** the historical backup artifact was listed and readable by `pg_restore --list`, but a complete restore into a clean isolated database has not been evidenced as completed.
 4. **Stage 6 conflict ingestion:** the metadata-only resolver is tested, but no production conflict producer/ingestion path or dedicated financial/inventory conflict workflows are evidenced. Generic financial/inventory resolution remains prohibited.
 5. **Legacy data and deployment gates:** production/staging legacy-data preflight, final relationship-matrix sign-off and explicit deployment acceptance remain open.
@@ -47,7 +47,7 @@ Both runs were triggered by commit `13617a81727b5c382fba849d61f457405802eda9` an
 
 **Server-side automated regression gate: PASS.**
 
-**Full Stage 8 / staging acceptance gate: OPEN.** It can be closed only after the separately managed staging, restore, legacy-data and client acceptance items applicable to the approved release scope have real execution evidence. The absence of Flutter is a declared deferred boundary, not a reason to fabricate client acceptance or block the already verified server-side CI result.
+**Full Stage 8 / staging acceptance gate: OPEN.** It can be closed only after the separately managed staging, restore, legacy-data and client acceptance items applicable to the approved release scope have real execution evidence. Flutter source is present on the reviewed work branch; client runtime acceptance remains a separate OPEN gate and must not be inferred from server-side CI.
 
 
 ## Addendum — managed Staging preflight and current CI (2026-12-10)
@@ -77,9 +77,9 @@ The SQL smoke log explicitly passed the exact return allocations, relative/cumul
 
 ### Revised Stage 8 status
 
-**Disposable server-side CI: PASS. Full Stage 8 / hosted Staging acceptance: OPEN.** The immediate hosted blockers are migration parity, seller lookup RPC presence, seller-provisioning Edge Function availability, targeted security triage, and hosted RLS/PostgREST acceptance. Legacy-data preflight and relationship-matrix sign-off remain open. Real two-device/offline client acceptance remains deferred until client implementation.
+**Disposable server-side CI: PASS. Full Stage 8 / hosted Staging acceptance: OPEN.** The immediate hosted blockers are migration parity, seller lookup RPC presence, seller-provisioning Edge Function availability, targeted security triage, and hosted RLS/PostgREST acceptance. Legacy-data preflight and relationship-matrix sign-off remain open. Real two-device/offline client acceptance remains OPEN; Flutter implementation exists, but real-device evidence is still missing.
 
-The restore rehearsal remains skipped at the user's explicit direction and is not to be re-proposed. Flutter remains deferred. Production remains untouched and is not authorized by this report.
+The restore rehearsal remains skipped at the user's explicit direction and is not to be re-proposed. Flutter source exists on the reviewed work branch; emulator/physical-device and two-device acceptance remain OPEN. Production remains untouched and is not authorized by this report.
 
 
 ### Security-linter triage refinement (read-only, 2026-12-10)
@@ -170,7 +170,7 @@ The runtime test that attempts direct calls to all nine internal functions as au
 5. S4 run owner/seller negative authorization tests, two-store isolation, seller-vs-owner business boundaries, financial/stock invariants and targeted sync tests with isolated staging fixtures.
 6. S5 record sanitized evidence, confirm no unexpected test side effects, and update both living documents.
 
-**Status:** disposable CI is PASS; hosted Staging acceptance remains OPEN. This was read-only preparation: no Staging migration, Edge Function deployment, secret/Auth/config change, test-data write, merge/PR or Production operation occurred. Restore rehearsal remains skipped at the user's direction; Flutter/device acceptance remains deferred.
+**Status at this historical preflight checkpoint:** disposable CI was PASS; hosted Staging acceptance was OPEN. This was read-only preparation at that time. Restore rehearsal remains skipped at the user's direction. Flutter source is now present on the reviewed work branch, while device acceptance remains OPEN. The later S1/S2 execution results are recorded below.
 
 
 ### Managed Staging S1 execution result (2026-12-10)
@@ -183,7 +183,7 @@ The runtime test that attempts direct calls to all nine internal functions as au
 3. Executed the focused regression SQL against Staging without SQL error. It covers the nine-function catalog/ACL contract, authenticated EXECUTE-denial attempts, trigger bindings (including the expected 14 updated_at bindings), public-schema CREATE denial, temporary-object shadow resistance, and idempotency first/exact replay/payload-mismatch behavior. The SQL execution returned no rows (the test is assertion/exception based).
 4. Re-read the migration ledger: both migrations are recorded as applied.
 
-**Boundary:** S1 is closed PASS. This does not close S2–S5 or overall hosted Staging acceptance. No Edge Function was deployed, no hosted Auth identities/test stores/business fixtures were created, no Production database/configuration was touched, and no merge/PR was made. S2 remains next: deploy only reviewed `create-seller-account` with `verify_jwt=true`, after separately verifying required runtime variable presence without exposing values. Retired `owner-bootstrap` remains excluded. S3/S4 hosted real-JWT acceptance and S5 closeout remain OPEN.
+**Boundary at the S1 checkpoint:** S1 was closed PASS. S2 was subsequently deployed and metadata-verified as recorded in the next addendum. S3/S4 hosted real-JWT acceptance and S5 closeout remain OPEN.
 
 
 ### Managed Staging S2 deployment result (2026-12-10)
@@ -191,3 +191,18 @@ The runtime test that attempts direct calls to all nine internal functions as au
 **S2 — DEPLOYED / METADATA VERIFIED:** Deployed only the reviewed `create-seller-account` function from branch `ci/seller-profile-lookup-pg16`, including its reviewed relative dependency `provisioning.ts`. The reviewed `supabase/config.toml` explicitly sets `[functions.create-seller-account]` `verify_jwt = true`; the deployed function metadata independently confirms `status=ACTIVE`, `version=1`, and `verify_jwt=true`. Post-deploy listing shows exactly one deployed function: `create-seller-account`. The retired `owner-bootstrap` was not deployed. Required custom secret presence was user-confirmed; no secret value was read or exposed. The source checks the required platform environment variables and rejects a missing/short custom secret before provisioning.
 
 **S3 remains OPEN / blocked at the manual first-owner boundary:** Staging previously had zero application users/stores/roles. The supported first-owner creation is manual; this deployment does not create an owner and no Auth identities, stores, seller records or test fixtures were created. Real-JWT tests cannot start until a dedicated Staging owner identity/store is provisioned through the approved manual first-owner procedure and an authorized owner session is available. Do not use service_role as a substitute for owner/seller JWTs. S4 and S5 remain OPEN. Production remains untouched; no merge/PR was made.
+
+
+### Flutter client state and next-stage acceptance audit (2026-12-10)
+
+- Reviewed work branch: `ci/seller-profile-lookup-pg16`, head at audit start `0ad7519608169d5d57f5b889f59ce4051451c21c`.
+- The GitHub default branch is `main` and does not currently contain `apps/atack_plus_app`. The Flutter client is present on the reviewed work branch (and other feature/repair branches), not in the default production branch. The branches are divergent; no merge, rebase or copy to `main` was performed.
+- The reviewed client includes owner/seller login and routing, owner dashboard and business modules, seller sales/returns, SQLite schema version 4, local Outbox/offline store, secure credential storage and a SyncEngine with snapshot, Push, Pull and apply-before-ACK behavior. Corresponding unit/widget tests are present.
+- CI workflow definition includes Flutter format/analyze/tests plus Android and Windows debug builds. The recorded successful Flutter workflow is on checkpoint `0c2dccbcd673cccce89fbe3f6a9acecb2027743a`; a fresh Flutter workflow result for the audited head was not established here.
+- The user reports that Flutter and the app were previously installed/run on an Android emulator. This audit did not start the emulator, install an APK or independently verify runtime behavior.
+- Offline cold-start remains unaccepted: a matching cached account context can be used when Supabase has restored a current user, but the end-to-end behavior from process start without network has not been demonstrated. Local mocked-gateway tests do not prove hosted JWT flows or two-device replay.
+- Pre-release items found in source: Android application ID/namespace is still `com.example.atack_plus`; Android label and Windows product metadata still use `atack_plus`; Android release signing remains a TODO. The app README/package description remain generic starter text. Empty placeholder files `cat`, `echo`, `else` and a tracked root file named `-files --others --exclude-standard` are cleanup candidates; none were changed.
+- **Next-stage order:** verify local branch/working tree and build configuration without changing them; run Flutter analyze/tests; build and install a Staging-configured debug APK on the existing emulator; verify login/navigation/restart; then, after the dedicated Staging owner/store boundary is satisfied, run real owner/seller JWT, provisioning, device binding, offline restart, Outbox replay and two-device acceptance. Release identity/signing is a later pre-release task.
+- **Disposition:** Flutter implementation PRESENT on reviewed work branches; emulator runtime USER-REPORTED / NOT INDEPENDENTLY VERIFIED; Windows runtime NOT RUN; offline cold-start and real two-device sync OPEN; Staging S1 PASS and S2 DEPLOYED per the preceding addenda; S3 BLOCKED until a dedicated Staging first owner/store and authorized owner session exist; Production untouched.
+
+This addendum replaces the report's older present-tense claim that the repository has no Flutter client. Client runtime acceptance remains OPEN; the implementation must not be confused with production readiness.
