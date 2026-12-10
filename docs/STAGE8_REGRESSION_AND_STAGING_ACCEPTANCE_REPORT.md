@@ -184,3 +184,10 @@ The runtime test that attempts direct calls to all nine internal functions as au
 4. Re-read the migration ledger: both migrations are recorded as applied.
 
 **Boundary:** S1 is closed PASS. This does not close S2–S5 or overall hosted Staging acceptance. No Edge Function was deployed, no hosted Auth identities/test stores/business fixtures were created, no Production database/configuration was touched, and no merge/PR was made. S2 remains next: deploy only reviewed `create-seller-account` with `verify_jwt=true`, after separately verifying required runtime variable presence without exposing values. Retired `owner-bootstrap` remains excluded. S3/S4 hosted real-JWT acceptance and S5 closeout remain OPEN.
+
+
+### Managed Staging S2 deployment result (2026-12-10)
+
+**S2 — DEPLOYED / METADATA VERIFIED:** Deployed only the reviewed `create-seller-account` function from branch `ci/seller-profile-lookup-pg16`, including its reviewed relative dependency `provisioning.ts`. The reviewed `supabase/config.toml` explicitly sets `[functions.create-seller-account]` `verify_jwt = true`; the deployed function metadata independently confirms `status=ACTIVE`, `version=1`, and `verify_jwt=true`. Post-deploy listing shows exactly one deployed function: `create-seller-account`. The retired `owner-bootstrap` was not deployed. Required custom secret presence was user-confirmed; no secret value was read or exposed. The source checks the required platform environment variables and rejects a missing/short custom secret before provisioning.
+
+**S3 remains OPEN / blocked at the manual first-owner boundary:** Staging previously had zero application users/stores/roles. The supported first-owner creation is manual; this deployment does not create an owner and no Auth identities, stores, seller records or test fixtures were created. Real-JWT tests cannot start until a dedicated Staging owner identity/store is provisioned through the approved manual first-owner procedure and an authorized owner session is available. Do not use service_role as a substitute for owner/seller JWTs. S4 and S5 remain OPEN. Production remains untouched; no merge/PR was made.
