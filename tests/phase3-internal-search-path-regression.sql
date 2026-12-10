@@ -200,8 +200,6 @@ $internal_search_path_regression$;
 SET LOCAL ROLE authenticated;
 DO $internal_function_execute_denial$
 DECLARE
-  v_name TEXT;
-  v_call TEXT;
   v_message TEXT;
   v_denied BOOLEAN;
   r RECORD;
