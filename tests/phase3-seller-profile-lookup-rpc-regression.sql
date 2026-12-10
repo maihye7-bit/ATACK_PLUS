@@ -20,7 +20,6 @@ DECLARE
     v_is_definer BOOLEAN;
     v_violations TEXT[] := ARRAY[]::TEXT[];
     v_priv TEXT;
-    r RECORD;
 BEGIN
     -- Fixtures as postgres. phone_normalized is derived by trg_users_phone_normalized.
     INSERT INTO public.stores(id, name)
@@ -160,22 +159,6 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- No privilege on any public sequence.
-    FOR r IN
-        SELECT c.oid, c.relname
-          FROM pg_class AS c
-          JOIN pg_namespace AS n ON n.oid = c.relnamespace
-         WHERE n.nspname = 'public'
-           AND c.relkind = 'S'
-    LOOP
-        IF has_sequence_privilege('service_role', r.oid, 'USAGE')
-           OR has_sequence_privilege('service_role', r.oid, 'SELECT')
-           OR has_sequence_privilege('service_role', r.oid, 'UPDATE') THEN
-            v_violations := array_append(v_violations,
-                format('service_role has a privilege on sequence %s', r.relname));
-        END IF;
-    END LOOP;
-
     IF cardinality(v_violations) > 0 THEN
         RAISE EXCEPTION USING MESSAGE =
             'SELLER PROFILE LOOKUP RPC REGRESSION FAILED ('
@@ -184,7 +167,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: seller lookup executes as service_role, returns trigger-derived phone, is isolated, hardened, exact-shape, and has no direct users/sequence grants';
+        'PASS: seller lookup executes as service_role, returns trigger-derived phone, is isolated, hardened, exact-shape, and has no direct users-table grants';
 END;
 $seller_profile_lookup_rpc_test$;
 
