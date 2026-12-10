@@ -6,14 +6,14 @@ import 'package:material_ui/material_ui.dart' show MaterialApp;
 
 class _FakeAuthGateway implements AccountAuthGateway {
   String? signedInPhone;
-  String? signedInQr;
+  String? signedInEmail;
 
   @override
   Future<AuthenticatedAccount> signInOwner({
-    required String qrPayload,
+    required String email,
     required String password,
   }) async {
-    signedInQr = qrPayload;
+    signedInEmail = email;
     return const AuthenticatedAccount(
       authUserId: '123e4567-e89b-42d3-a456-426614174010',
       userId: '123e4567-e89b-42d3-a456-426614174011',
@@ -94,21 +94,26 @@ void main() {
     expect(authenticated?.roleId, 'cashier');
   });
 
-  testWidgets('switching to owner login requires a valid store QR payload', (
+  testWidgets('owner login forwards the entered email to auth gateway', (
     tester,
   ) async {
     final gateway = _FakeAuthGateway();
+    AuthenticatedAccount? authenticated;
     await tester.pumpWidget(
       MaterialApp(
-        home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
+        home: AccountLoginPage(
+          authGateway: gateway,
+          onAuthenticated: (account) => authenticated = account,
+        ),
       ),
     );
 
     await tester.tap(find.text('مالك'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('owner-email-field')), findsOneWidget);
     await tester.enterText(
-      find.byKey(const Key('store-locator-field')),
-      '{"v":1,"store_id":"123e4567-e89b-42d3-a456-426614174000"}',
+      find.byKey(const Key('owner-email-field')),
+      'owner@example.com',
     );
     await tester.enterText(
       find.byKey(const Key('password-field')),
@@ -117,7 +122,8 @@ void main() {
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(gateway.signedInQr, contains('"store_id"'));
+    expect(gateway.signedInEmail, 'owner@example.com');
+    expect(authenticated?.roleId, 'owner');
   });
 
   testWidgets('password visibility toggle remains available', (tester) async {
