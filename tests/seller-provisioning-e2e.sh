@@ -2,16 +2,16 @@
 set -euo pipefail
 set +x
 
-: "\${API_URL:?API_URL is required}"
-: "\${DB_URL:?DB_URL is required}"
-: "\${ANON_KEY:?ANON_KEY is required}"
-: "\${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}"
+: "${API_URL:?API_URL is required}"
+: "${DB_URL:?DB_URL is required}"
+: "${ANON_KEY:?ANON_KEY is required}"
+: "${SERVICE_ROLE_KEY:?SERVICE_ROLE_KEY is required}"
 
-API_HOST="\${API_URL#*://}"
-API_HOST="\${API_HOST%%[:/]*}"
-DB_AUTHORITY="\${DB_URL#*://}"
-DB_AUTHORITY="\${DB_AUTHORITY#*@}"
-DB_HOST="\${DB_AUTHORITY%%[:/]*}"
+API_HOST="${API_URL#*://}"
+API_HOST="${API_HOST%%[:/]*}"
+DB_AUTHORITY="${DB_URL#*://}"
+DB_AUTHORITY="${DB_AUTHORITY#*@}"
+DB_HOST="${DB_AUTHORITY%%[:/]*}"
 if [[ "$API_URL" != http://* ||
       ( "$API_HOST" != 127.0.0.1 && "$API_HOST" != localhost ) ||
       ( "$DB_HOST" != 127.0.0.1 && "$DB_HOST" != localhost ) ]]; then
@@ -23,13 +23,13 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 OWNER_PASSWORD='AtackE2EOwner!2026'
 STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
-OWNER_EMAIL="owner-\${STORE_ID}@auth.atack.invalid"
-STORE_NAME="Seller lookup E2E \${GITHUB_RUN_ID:-local}"
+OWNER_EMAIL="owner-${STORE_ID}@auth.atack.invalid"
+STORE_NAME="Seller lookup E2E ${GITHUB_RUN_ID:-local}"
 OWNER_NAME="Seller Lookup E2E Owner"
 
 echo "Creating disposable owner Auth identity and application profile..."
 OWNER_CREATE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/owner-create.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/auth/v1/admin/users" \
+  -X POST "${API_URL%/}/auth/v1/admin/users" \
   -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg email "$OWNER_EMAIL" --arg password "$OWNER_PASSWORD" \
@@ -46,7 +46,7 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v full_name="$OWNER_NAME" -f docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql >/dev/null
 
 OWNER_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/owner-signin.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/auth/v1/token?grant_type=password" \
+  -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
   -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg email "$OWNER_EMAIL" --arg password "$OWNER_PASSWORD" \
     '{email:$email,password:$password}')")"
@@ -59,17 +59,17 @@ OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/owner-signin.json")"
 
 echo "Reserving seller provisioning request before creating the existing profile..."
 SELLER_PHONE_SUFFIX="$(printf '%06d' "$(( $(date +%s) % 1000000 ))")"
-SELLER_PHONE="0550\${SELLER_PHONE_SUFFIX}"
-SELLER_PHONE_E164="+213\${SELLER_PHONE:1}"
+SELLER_PHONE="0550${SELLER_PHONE_SUFFIX}"
+SELLER_PHONE_E164="+213${SELLER_PHONE:1}"
 SELLER_NAME="Seller Lookup Fallback E2E"
 REQUEST_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
 SELLER_PHONE_HASH="$(printf '%s' "$SELLER_PHONE_E164" | sha256sum | awk '{print $1}')"
-SELLER_INTERNAL_EMAIL="seller-\${SELLER_PHONE_HASH}@auth.atack.invalid"
-SELLER_USERNAME="seller_\${REQUEST_ID//-/}"
+SELLER_INTERNAL_EMAIL="seller-${SELLER_PHONE_HASH}@auth.atack.invalid"
+SELLER_USERNAME="seller_${REQUEST_ID//-/}"
 REQUEST_HASH="$(printf '%s\n%s' "$SELLER_NAME" "$SELLER_PHONE_E164" | sha256sum | awk '{print $1}')"
 
 RESERVE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/reserve.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/rest/v1/rpc/reserve_seller_provisioning" \
+  -X POST "${API_URL%/}/rest/v1/rpc/reserve_seller_provisioning" \
   -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg key "$REQUEST_ID" --arg name "$SELLER_NAME" \
@@ -88,7 +88,7 @@ jq -e --arg key "$REQUEST_ID" '.idempotency_key == $key and .status == "RESERVED
 echo "Creating the seller Auth identity and attaching it to the reservation..."
 SELLER_AUTH_PASSWORD='AtackExistingSeller!2026'
 SELLER_AUTH_CREATE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/seller-auth-create.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/auth/v1/admin/users" \
+  -X POST "${API_URL%/}/auth/v1/admin/users" \
   -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg email "$SELLER_INTERNAL_EMAIL" --arg password "$SELLER_AUTH_PASSWORD" \
@@ -101,7 +101,7 @@ fi
 SELLER_AUTH_ID="$(jq -er '.id' "$TMP_DIR/seller-auth-create.json")"
 
 ATTACH_STATUS="$(curl --silent --show-error --output "$TMP_DIR/attach.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/rest/v1/rpc/attach_seller_auth_identity" \
+  -X POST "${API_URL%/}/rest/v1/rpc/attach_seller_auth_identity" \
   -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg key "$REQUEST_ID" --arg auth_id "$SELLER_AUTH_ID" \
@@ -114,7 +114,7 @@ fi
 
 echo "Creating an existing application profile so Edge Function must use its recovery fallback..."
 PROFILE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/profile-create.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/rest/v1/rpc/create_store_user_profile" \
+  -X POST "${API_URL%/}/rest/v1/rpc/create_store_user_profile" \
   -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg auth_id "$SELLER_AUTH_ID" --arg username "$SELLER_USERNAME" \
@@ -129,7 +129,7 @@ EXPECTED_APP_USER_ID="$(jq -er '.' "$TMP_DIR/profile-create.json")"
 
 echo "Calling the real create-seller-account Edge Function; create_store_user_profile must reject the duplicate identity and the RPC fallback must recover it..."
 EDGE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/edge-response.json" --write-out '%{http_code}' \
-  -X POST "\${API_URL%/}/functions/v1/create-seller-account" \
+  -X POST "${API_URL%/}/functions/v1/create-seller-account" \
   -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
   -H 'Content-Type: application/json' \
   --data "$(jq -nc --arg key "$REQUEST_ID" --arg name "$SELLER_NAME" \
@@ -182,7 +182,7 @@ SQL
 
 echo "Verifying service_role cannot bypass the narrow RPC with direct PostgREST table access..."
 DIRECT_STATUS="$(curl --silent --show-error --output "$TMP_DIR/direct-users.json" --write-out '%{http_code}' \
-  "\${API_URL%/}/rest/v1/users?select=id&auth_user_id=eq.$SELLER_AUTH_ID" \
+  "${API_URL%/}/rest/v1/users?select=id&auth_user_id=eq.$SELLER_AUTH_ID" \
   -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY")"
 if [[ "$DIRECT_STATUS" =~ ^2 ]]; then
   echo "FAIL: service_role unexpectedly read public.users directly through PostgREST" >&2
