@@ -1820,3 +1820,16 @@ The added direct-call denial assertions passed: authenticated cannot execute any
 #### Authorization boundary and current disposition
 
 This addendum records read-only preparation only. No Staging migrations, Edge Function deployments, secret/Auth/config changes, test-data writes, merges, PRs or Production operations were performed. S0–S5 remain OPEN/PENDING. A separate explicit approval is required before S1–S4 hosted writes/deployment. Restore rehearsal remains skipped by user direction; Flutter and real-device acceptance remain deferred.
+
+
+### Managed Staging S1 execution result (2026-12-10)
+
+**S0 evidence:** User confirmed a current Staging backup is available and confirmed that `SELLER_TEMP_PASSWORD_SECRET` was created in the `ATACK-PLUS-STAGING` Edge Function Secrets page. The secret value was not requested, read, or exposed. Project rechecked as `ATACK-PLUS-STAGING` / `nrplwdgokhwftysjwzdh`, `ACTIVE_HEALTHY`, PostgreSQL 17.12. Branch `ci/seller-profile-lookup-pg16` was rechecked at commit `3610e6a48758b7578b0f6313e3ccd9103f673833`. The only two pending migrations before S1 were the approved seller lookup and internal search_path hardening migrations. No Production operation was performed.
+
+**S1 — PASS (Staging only):**
+1. Applied `20261210140000_seller_profile_lookup_rpc.sql` (Supabase migration ledger name `seller_profile_lookup_rpc`; recorded version `20261210210920`). Catalog verification confirmed function owner `postgres`, SECURITY DEFINER, exact return shape `TABLE(id uuid, store_id uuid, auth_user_id uuid, phone_normalized text)`, fixed `pg_catalog, extensions, public, pg_temp` search_path, EXECUTE granted to `service_role` only, and no EXECUTE for PUBLIC/anon/authenticated. Direct `service_role` SELECT/INSERT/UPDATE/DELETE on `public.users` remained false.
+2. Applied `20261210150000_internal_function_search_path_hardening.sql` (ledger name `internal_function_search_path_hardening`; recorded version `20261210210932`). Catalog verification confirmed all nine approved functions remain postgres-owned SECURITY INVOKER functions with fixed `pg_catalog, extensions, public, pg_temp` search_path; anon/authenticated/service_role EXECUTE remain denied and postgres EXECUTE remains available.
+3. Executed the focused regression SQL against Staging without SQL error. It covers the nine-function catalog/ACL contract, authenticated EXECUTE-denial attempts, trigger bindings (including the expected 14 updated_at bindings), public-schema CREATE denial, temporary-object shadow resistance, and idempotency first/exact replay/payload-mismatch behavior. The SQL execution returned no rows (the test is assertion/exception based).
+4. Re-read the migration ledger: both migrations are recorded as applied.
+
+**Boundary:** S1 is closed PASS. This does not close S2–S5 or overall hosted Staging acceptance. No Edge Function was deployed, no hosted Auth identities/test stores/business fixtures were created, no Production database/configuration was touched, and no merge/PR was made. S2 remains next: deploy only reviewed `create-seller-account` with `verify_jwt=true`, after separately verifying required runtime variable presence without exposing values. Retired `owner-bootstrap` remains excluded. S3/S4 hosted real-JWT acceptance and S5 closeout remain OPEN.
