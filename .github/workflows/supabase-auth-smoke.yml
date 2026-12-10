@@ -6,6 +6,7 @@ on:
     branches:
       - repair/verified-fixes
       - feature/phase-2b-sync-diagnostics
+      - ci/seller-profile-lookup-pg16
   pull_request:
     branches:
       - main
