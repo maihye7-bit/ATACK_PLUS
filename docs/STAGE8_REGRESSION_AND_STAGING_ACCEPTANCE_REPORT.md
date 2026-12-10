@@ -100,3 +100,8 @@ The Auth workflow's real-JWT log confirms coverage of owner/seller role boundari
 The SQL workflow completed the Phase 1–7 regression steps listed in its job, including safe/concurrent conflict resolution, device lifecycle, sync delivery/ACK/pagination, owner/seller security/pricing, and the exact return-settlement integrity regression. The complete security catalog regression and H6b seller-provisioning EXECUTE contract emitted PASS. The PG16 workflow separately passed the H6b catalog check, seller lookup behavioral/privilege regression, and local Auth/Edge Function recovery E2E.
 
 These results close the corresponding disposable-CI test gates. They do not establish hosted Staging acceptance, exhaustive negative tests for every SECURITY DEFINER function, Flutter/device behavior, or real two-device offline acceptance.
+
+
+### Seller-provisioning deployment prerequisites (source-only review, 2026-12-10)
+
+The reviewed Edge Function source requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and custom secret `SELLER_TEMP_PASSWORD_SECRET` (minimum 32 characters). It validates the bearer JWT and caller via Auth; `verify_jwt = true` is configured and must remain enabled. The lookup-RPC migration must be applied before deploying the Edge Function that calls it. Staging secret presence/value was not inspected. No secret was set and no function was deployed.
