@@ -136,3 +136,15 @@ The test update is on ci/seller-profile-lookup-pg16, commit 775f1221d88a6b590d8c
 PG16 database/migration job 149492470762 in workflow run 48641634901 completed successfully. It passed migration application, complete security catalog regression, the expanded internal-function search_path test including all nine real authenticated EXECUTE-denial assertions, and seller lookup RPC behavior/privileges.
 
 The separate PG16 local Auth/Edge Function E2E job, full SQL migration smoke run 48641634870 and Auth integration run 48641635028 were still in progress at the time of this update. The focused PG16 database gate is PASS; the broader CI bundle remains pending. No hosted Staging/Production change or deployment occurred.
+
+### Final CI verification — internal search_path hardening (2026-12-10)
+
+All three relevant workflows completed successfully:
+
+- SQL Migration Smoke 48641634870 — SUCCESS, including the full SQL regression suite and internal-function search_path regression.
+- PostgreSQL 16 / Seller Profile Lookup 48641634901 — SUCCESS for both the database job and the separate disposable local Supabase Auth/Edge Function E2E job.
+- Supabase Auth Integration 48641635028 — SUCCESS, including real local Auth/PostgREST, seller provisioning and recovery, D3.2 synchronization and financial idempotency checks.
+
+The runtime test that attempts direct calls to all nine internal functions as authenticated passed with the expected PostgreSQL permission-denied response. Catalog ACL, fixed search_path, trigger binding, temporary-shadow resistance and idempotency checks passed as well.
+
+**Gate status:** this isolated-branch CI package is CLOSED. Staging acceptance remains OPEN: the missing hosted migration, hosted Edge Function deployment and real Staging JWT authorization/isolation tests are not covered by these local/disposable CI runs. No hosted changes or deployments were made.
