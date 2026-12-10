@@ -218,7 +218,7 @@ BEGIN
        quote_literal('a9100000-0000-4000-8000-000000000001') || '::uuid,' ||
        quote_literal('a9100000-0000-4000-8000-000000000002') || '::uuid,' ||
        quote_literal('sync_insert') || ',' || quote_literal('categories') || ',' ||
-       quote_literal('a9100000-0000-4000-8000-000000000003') || '::uuid,\'{}\'::jsonb)'),
+       quote_literal('a9100000-0000-4000-8000-000000000003') || '::uuid,jsonb_build_object())'),
       ('log_change',
        'public.log_change(' ||
        quote_literal('a9100000-0000-4000-8000-000000000001') || '::uuid,' ||
