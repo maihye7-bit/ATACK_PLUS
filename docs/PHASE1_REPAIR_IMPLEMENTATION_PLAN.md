@@ -1421,3 +1421,74 @@ The seller-profile lookup RPC is a separate, narrow fix and must not be conflate
 5. Present the verified package and its test evidence for review before any hosted Staging application, Edge Function deployment, secret/config change, or Auth change.
 
 **Safety boundary:** This documentation update does not authorize Migration 49, the lookup RPC migration, or the Edge Function to be applied/deployed. No Production access or writes; no implicit hosted target; no restore rehearsal; and no Flutter work before backend/Staging acceptance. The next step remains code/test preparation and disposable-CI verification only.
+
+
+### 20.13 Current branch CI and managed-Staging read-only preflight (2026-12-10)
+
+**Scope:** documentation of verified evidence only. This update performs no database, Auth, Edge Function, secret, configuration, deployment, merge, or Production changes.
+
+#### 20.13.1 Repository head and disposable-CI evidence
+
+Reviewed branch: `ci/seller-profile-lookup-pg16`  
+Reviewed commit: `b82908b505e1388e8f3d4898000e9ae4cf7018b9`
+
+All three workflows associated with this commit completed with conclusion `success`:
+
+| Workflow | Run ID | Result | What it establishes |
+|---|---:|---|---|
+| SQL migration smoke test | 48633129165 | PASS | Disposable PostgreSQL migration/regression suite, including the return-settlement integrity regression. |
+| Supabase Auth integration smoke test | 48633129442 | PASS | Disposable local Supabase Auth/PostgREST integration, including seller provisioning/recovery and D3.2 sync regression. |
+| Seller profile lookup RPC — PostgreSQL 16 | 48633129392 | PASS | RPC migration/regression on PostgreSQL 16 and local Auth/Edge Function recovery E2E job. |
+
+The SQL workflow log reported: `PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay`. These are CI results only; they do not prove hosted Staging behavior or real Android/Windows/two-device client acceptance.
+
+#### 20.13.2 Managed Staging migration and seller-recovery state (read-only)
+
+Target inspected: `ATACK-PLUS-STAGING` (`nrplwdgokhwftysjwzdh`). No Production target was queried or modified.
+
+- Staging migration history contains **48 applied migrations**. The reviewed repository branch contains **49 migration files**.
+- The only repository migration not present in Staging's applied migration list is `20261210140000_seller_profile_lookup_rpc`. The other 48 migration names correspond to the applied history; hosted version timestamps are recorded separately and must not be mistaken for repository filename prefixes.
+- A catalog query returned no row for `public.lookup_seller_profile_by_auth`; the lookup RPC is therefore **not deployed to Staging**.
+- `has_table_privilege('service_role','public.users','SELECT')` returned false. This is the intended least-privilege boundary; do not solve the missing RPC by granting direct table access.
+- The Staging Edge Function listing returned an empty function list. The required seller-provisioning Edge Function is not evidenced as deployed in this project.
+
+**Consequence:** the seller-profile recovery package is CI-verified on the disposable/local environments, but the corresponding hosted Staging migration and Edge Function acceptance remain open. No migration or function was applied/deployed in this preflight.
+
+#### 20.13.3 Supabase security-linter findings — triage required, not automatic defects
+
+The current Staging security issue report completed and returned these warning/info groups:
+
+| Linter check | Count | Interpretation at this stage |
+|---|---:|---|
+| Authenticated role can execute SECURITY DEFINER functions | 49 | Requires per-function review of purpose, body, caller checks, effective ACLs and exposed API intent. The count alone does not prove an authorization vulnerability. |
+| Function search_path mutable | 9 | Requires definition/ownership/dependency review and a safe hardening plan. Do not mass-edit functions based only on the linter label. |
+| RLS enabled with no direct policies | 5 | Tables: `device_credentials`, `sale_discount_approvals`, `seller_provisioning_requests`, `stock_ledger_store_baselines`, `sync_delivery_pages`. Verify table grants and intended RPC-only access before classifying. |
+
+The linter reported the security check as complete. The findings have not yet been individually validated against function bodies, grants, table privileges, and intended access paths. They remain **OPEN / NEEDS TRIAGE**, not confirmed exploitable defects and not cleared findings.
+
+#### 20.13.4 Revised acceptance matrix
+
+| Gate | Current evidence | Status |
+|---|---|---|
+| Disposable SQL migration/regression CI | Run 48633129165 success | **PASS** |
+| Disposable real Auth/PostgREST integration | Run 48633129442 success | **PASS** |
+| PostgreSQL 16 seller lookup RPC and local recovery E2E | Run 48633129392 success | **PASS** |
+| Managed Staging migration parity | 48 applied / 49 repository; seller lookup migration absent | **OPEN** |
+| Hosted seller lookup RPC | Catalog lookup returned no function | **OPEN** |
+| Hosted seller-provisioning Edge Function | Staging function list empty | **OPEN** |
+| Staging security review | 49 / 9 / 5 linter findings need individual triage | **OPEN** |
+| Hosted RLS/PostgREST business acceptance | Not executed in this read-only preflight | **OPEN** |
+| Legacy-data preflight and relationship-matrix sign-off | No new execution evidence in this update | **OPEN** |
+| Real two-device/offline client acceptance | Not executed; Flutter clients are not implemented | **DEFERRED** |
+| Restore rehearsal | Explicitly skipped by the user; do not schedule or re-propose | **SKIPPED BY DECISION** |
+| Flutter Android/Windows implementation | Still outside current backend acceptance boundary | **DEFERRED** |
+| Production deployment | No authorization and no action taken | **PROHIBITED** |
+
+#### 20.13.5 Next controlled sequence
+
+1. Complete a targeted, read-only review of the 49 SECURITY DEFINER warnings, nine mutable-search-path functions, and five policy-free RLS tables. Review effective grants and function bodies; do not make blanket changes.
+2. Prepare one integrated Staging execution plan covering the missing lookup migration, the seller-provisioning Edge Function, security findings that are confirmed actionable, and the exact post-deployment acceptance queries/tests.
+3. Present that plan for explicit approval before any Staging migration, Edge Function deployment, Auth/config/secret change, or persistent write.
+4. Keep Production untouched. Do not start Flutter until the approved backend/Staging acceptance gates are closed.
+
+**Documentation rule:** every subsequent code repair must append its exact files/migration, rationale, regression coverage, CI run IDs/results, and remaining deployment boundary to this living tracker before the repair stage is reported closed.
