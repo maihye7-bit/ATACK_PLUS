@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:atack_plus/src/owner_store_locator.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -133,7 +132,7 @@ class AccountAuthFailure implements Exception {
 
 abstract interface class AccountAuthGateway {
   Future<AuthenticatedAccount> signInOwner({
-    required String qrPayload,
+    required String email,
     required String password,
   });
 
@@ -163,18 +162,224 @@ class AccountAuthService implements AccountAuthGateway {
 
   @override
   Future<AuthenticatedAccount> signInOwner({
-    required String qrPayload,
+    required String email,
     required String password,
   }) async {
-    final locator = OwnerStoreLocator.parseQrPayload(qrPayload);
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+
+
+  @override
+  Future<AuthenticatedAccount> signInSeller({
+    required String phone,
+    required String password,
+  }) async {
+    final normalizedPhone = SellerIdentity.normalizePhone(phone);
     final user = await _signIn(
-      email: locator.internalAuthEmail,
+      email: SellerIdentity.authEmail(normalizedPhone),
       password: password,
     );
     final account = await _loadAccount(user);
-    if (!account.isOwner || account.storeId != locator.storeId) {
+    if (!account.isSeller || account.phone == null) {
       await _client.auth.signOut();
-      throw const AccountAuthFailure('بيانات المتجر لا تطابق حساب مالك نشطاً.');
+      throw const AccountAuthFailure('حساب البائع غير نشط أو غير مهيأ.');
+    }
+    await _accountStorage.write(account);
+    return account;
+  }
+
+  @override
+  Future<AuthenticatedAccount?> currentAccount() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+    final cachedAccount = await _accountStorage.read();
+    if (cachedAccount != null && cachedAccount.authUserId == user.id) {
+      return cachedAccount;
+    }
+    final account = await _loadAccount(user);
+    await _accountStorage.write(account);
+    return account;
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await _client.auth.signOut();
+    } finally {
+      await _accountStorage.clear();
+    }
+  }
+
+  Future<List<SellerProfile>> listSellers(String storeId) async {
+    final roleRows = await _client
+        .from('user_roles')
+        .select('user_id')
+        .eq('role_id', 'cashier');
+    final sellerIds = roleRows
+        .map((row) => row['user_id'])
+        .whereType<String>()
+        .toList();
+    if (sellerIds.isEmpty) return const [];
+
+    final rows = await _client
+        .from('users')
+        .select('id, full_name, phone, is_active')
+        .eq('store_id', storeId)
+        .inFilter('id', sellerIds)
+        .order('full_name');
+    return rows.map((row) {
+      final id = row['id'];
+      final fullName = row['full_name'];
+      final phone = row['phone'];
+      final isActive = row['is_active'];
+      if (id is! String ||
+          fullName is! String ||
+          (phone != null && phone is! String) ||
+          isActive is! bool) {
+        throw const AccountAuthFailure('بيانات قائمة البائعين غير صالحة.');
+      }
+      return SellerProfile(
+        userId: id,
+        fullName: fullName,
+        phone: phone is String ? phone : null,
+        isActive: isActive,
+      );
+    }).toList();
+  }
+
+  Future<SellerProvisioningResult> createSeller({
+    required String idempotencyKey,
+    required String fullName,
+    required String phone,
+  }) async {
+    final normalizedPhone = SellerIdentity.normalizePhone(phone);
+    final response = await _client.functions.invoke(
+      'create-seller-account',
+      body: {
+        'idempotency_key': idempotencyKey,
+        'full_name': fullName.trim(),
+        'phone': normalizedPhone,
+      },
+    );
+    final data = response.data;
+    if (data is! Map<String, dynamic> ||
+        data['user_id'] is! String ||
+        data['full_name'] is! String ||
+        data['phone'] is! String ||
+        data['temporary_password'] is! String) {
+      throw const AccountAuthFailure('استجابة إنشاء حساب البائع غير مكتملة.');
+    }
+    return SellerProvisioningResult(
+      userId: data['user_id'] as String,
+      fullName: data['full_name'] as String,
+      phone: data['phone'] as String,
+      temporaryPassword: data['temporary_password'] as String,
+    );
+  }
+
+  Future<SyncDeviceCredential> registerDevice({
+    required String storeId,
+    required String targetUserId,
+    required String deviceName,
+    required String deviceType,
+  }) async {
+    final response = await _client.rpc(
+      'register_sync_device',
+      params: {
+        'p_target_user_id': targetUserId,
+        'p_device_name': deviceName,
+        'p_device_type': deviceType,
+      },
+    );
+    if (response is! Map<String, dynamic> ||
+        response['success'] != true ||
+        response['device_id'] is! String ||
+        response['assigned_user_id'] != targetUserId ||
+        response['device_token'] is! String) {
+      throw const AccountAuthFailure(
+        'لم يرجع الخادم بيانات اعتماد جهاز صالحة.',
+      );
+    }
+
+    final credential = SyncDeviceCredential(
+      storeId: storeId,
+      userId: targetUserId,
+      deviceId: response['device_id'] as String,
+      deviceToken: response['device_token'] as String,
+    );
+    await _deviceStorage.write(credential);
+    return credential;
+  }
+
+  Future<SyncDeviceCredential?> deviceCredential(
+    AuthenticatedAccount account,
+  ) => _deviceStorage.read(account.storeId, account.userId);
+
+  Future<User> _signIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final response = await _client.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      final user = response.user;
+      if (user == null) {
+        throw const AccountAuthFailure('تعذر التحقق من الحساب.');
+      }
+      return user;
+    } on AuthException {
+      throw const AccountAuthFailure(
+        'تعذر تسجيل الدخول. تحقق من البيانات والاتصال ثم أعد المحاولة.',
+      );
+    }
+  }
+
+  Future<AuthenticatedAccount> _loadAccount(User user) async {
+    final Object? response;
+    try {
+      response = await _client.rpc('get_my_account_context');
+    } on PostgrestException {
+      throw const AccountAuthFailure(
+        'تعذر تحميل صلاحيات الحساب. تحقق من إعداد قاعدة البيانات.',
+      );
+    }
+
+    if (response is! Map<String, dynamic>) {
+      throw const AccountAuthFailure('بيانات الحساب غير مكتملة.');
+    }
+    final userId = response['user_id'];
+    final storeId = response['store_id'];
+    final fullName = response['full_name'];
+    final roleId = response['role_id'];
+    final phone = response['phone'];
+    if (userId is! String ||
+        storeId is! String ||
+        fullName is! String ||
+        roleId is! String ||
+        (phone != null && phone is! String) ||
+        (roleId != 'owner' && roleId != 'cashier')) {
+      throw const AccountAuthFailure('بيانات الحساب غير صالحة.');
+    }
+
+    return AuthenticatedAccount(
+      authUserId: user.id,
+      userId: userId,
+      storeId: storeId,
+      fullName: fullName,
+      roleId: roleId,
+      phone: phone is String ? phone : null,
+    );
+  }
+}
+).hasMatch(normalizedEmail)) {
+      throw const AccountAuthFailure('أدخل بريداً إلكترونياً صالحاً.');
+    }
+    final user = await _signIn(email: normalizedEmail, password: password);
+    final account = await _loadAccount(user);
+    if (!account.isOwner) {
+      await _client.auth.signOut();
+      throw const AccountAuthFailure('هذا الحساب ليس حساب مالك متجر.');
     }
     await _accountStorage.write(account);
     return account;
