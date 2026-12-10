@@ -63,6 +63,14 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f tests/phase3-security-catalog-regression.sql
 
+      - name: Run internal function search_path regression
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atack_plus_test \
+            -v ON_ERROR_STOP=1 \
+            -f tests/phase3-internal-search-path-regression.sql
+
       - name: Run seller profile lookup RPC behavioral and privilege regression
         env:
           PGPASSWORD: postgres
