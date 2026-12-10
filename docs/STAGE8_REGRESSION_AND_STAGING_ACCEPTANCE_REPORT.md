@@ -148,3 +148,26 @@ All three relevant workflows completed successfully:
 The runtime test that attempts direct calls to all nine internal functions as authenticated passed with the expected PostgreSQL permission-denied response. Catalog ACL, fixed search_path, trigger binding, temporary-shadow resistance and idempotency checks passed as well.
 
 **Gate status:** this isolated-branch CI package is CLOSED. Staging acceptance remains OPEN: the missing hosted migration, hosted Edge Function deployment and real Staging JWT authorization/isolation tests are not covered by these local/disposable CI runs. No hosted changes or deployments were made.
+
+
+### Managed Staging preflight refresh and unified acceptance plan (read-only, 2026-12-10)
+
+**Target verified:** `ATACK-PLUS-STAGING` / `nrplwdgokhwftysjwzdh`, `ACTIVE_HEALTHY`, PostgreSQL 17.12. Source branch head: `ci/seller-profile-lookup-pg16` / `7e173d324895418cc43a2e8fb90925f8b031d46b`.
+
+**Migration parity refreshed:** 50 migration files exist on the branch; Staging has 48 applied. The only pending files are `20261210140000_seller_profile_lookup_rpc.sql` and `20261210150000_internal_function_search_path_hardening.sql`. A read-only catalog query confirms the seller lookup RPC is absent and `service_role` has no direct SELECT/INSERT/UPDATE privilege on `public.users`.
+
+**Staging data baseline:** 0 stores, 0 application users, 0 user-role rows and 0 seller-provisioning request rows. Staging lists no deployed Edge Functions. The reviewed source contains `create-seller-account` and a retired `owner-bootstrap`; only the former is in scope, with JWT verification enabled. Required custom secret `SELLER_TEMP_PASSWORD_SECRET` (minimum 32 characters) was not inspected; its presence must be checked without revealing its value before deployment.
+
+**Role-key clarification:** `cashier` remains a technical identifier for the seller role under the owner/seller consolidation migration; it is not an additional business role.
+
+**Advisor triage:** the nine mutable-search-path warnings remain on Staging because their hardening migration is pending. The 49 SECURITY DEFINER, 11 RLS initplan, 3 duplicate-index and 34 multiple-permissive-policy warnings are not blanket-fix instructions; preserve existing least privilege and triage with targeted evidence. No broad policy or index change is included in Staging acceptance.
+
+**Unified acceptance sequence (all still pending authorization):**
+1. S0 immutable preflight: confirm project ref, branch/migration hashes, exactly two pending migrations, production guard, backup availability, and custom secret presence without reading its value.
+2. S1 apply seller lookup migration, verify exact RPC owner/security/search_path/return shape/EXECUTE ACL and no direct `service_role` access to `public.users`; then apply search_path hardening migration and verify all nine functions, ACLs, triggers and authenticated EXECUTE denials.
+3. S2 deploy only `create-seller-account`, keep `verify_jwt=true`, verify runtime configuration, and do not deploy retired `owner-bootstrap`.
+4. S3 run real hosted JWT provisioning tests: manual first-owner boundary, owner-only seller creation, malformed/duplicate inputs, idempotency and recovery with exactly one Auth identity and one app profile.
+5. S4 run owner/seller negative authorization tests, two-store isolation, seller-vs-owner business boundaries, financial/stock invariants and targeted sync tests with isolated staging fixtures.
+6. S5 record sanitized evidence, confirm no unexpected test side effects, and update both living documents.
+
+**Status:** disposable CI is PASS; hosted Staging acceptance remains OPEN. This was read-only preparation: no Staging migration, Edge Function deployment, secret/Auth/config change, test-data write, merge/PR or Production operation occurred. Restore rehearsal remains skipped at the user's direction; Flutter/device acceptance remains deferred.
