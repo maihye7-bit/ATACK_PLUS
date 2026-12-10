@@ -130,3 +130,9 @@ The branch-only change now contains migration `20261210150000_internal_function_
 The focused regression was extended to attempt real direct calls to all nine internal functions under the authenticated role. The test requires PostgreSQL SQLSTATE 42501 and the expected permission denied for function <name> message for each function; it also fails if any invocation succeeds. This complements the catalog ACL assertions and does not change function bodies or privileges.
 
 The test update is on ci/seller-profile-lookup-pg16, commit 775f1221d88a6b590d8ca12068803a7ffd906756. CI runs triggered: SQL 48641634870, PG16 48641634901, Auth 48641635028. All were in progress when this addendum was written; the new runtime assertion remains PENDING CI until results are confirmed. No Staging/Production operation or deployment occurred.
+
+### PG16 runtime permission-denial regression result (2026-12-10)
+
+PG16 database/migration job 149492470762 in workflow run 48641634901 completed successfully. It passed migration application, complete security catalog regression, the expanded internal-function search_path test including all nine real authenticated EXECUTE-denial assertions, and seller lookup RPC behavior/privileges.
+
+The separate PG16 local Auth/Edge Function E2E job, full SQL migration smoke run 48641634870 and Auth integration run 48641635028 were still in progress at the time of this update. The focused PG16 database gate is PASS; the broader CI bundle remains pending. No hosted Staging/Production change or deployment occurred.
