@@ -825,7 +825,7 @@ Included areas visible in the checkpoint:
 - Device registration and credential-bound sale/return RPC parameters.
 - Flutter tests and Android/Windows debug build workflows.
 
-**Not yet accepted:** a successful CI build is not a physical Android phone test or a Windows runtime acceptance test. Full offline cold-start session restoration remains open: the current account-context path still depends on a server RPC, so do not claim that a seller can always restart the app and resume authenticated work without network until that behavior is explicitly implemented and tested. End-to-end multi-device offline replay and local atomic apply-before-ACK also remain separate acceptance items.
+**Not yet accepted:** a successful CI build is not a physical Android phone test or a Windows runtime acceptance test. Full offline cold-start session restoration remains open and unproven. `AccountAuthService.currentAccount()` first requires a restored Supabase `currentUser`; when a matching cached account context exists it returns that context locally, otherwise it calls `_loadAccount()` to resolve the account through the server. The code path therefore has a local-cache fast path, but the end-to-end offline cold-start behavior (including Supabase session restoration/token refresh, device credential availability and protected operations) has not been proven on an emulator or physical device. Do not claim reliable offline restart until it is explicitly tested. End-to-end multi-device offline replay and local atomic apply-before-ACK also remain separate acceptance items.
 
 ### 20.5 Current status and next work
 
@@ -1154,7 +1154,7 @@ The accounting migration's return journal builder posts sales-return debit and s
 | Hosted Staging RLS/RPC/business regression | **NOT STARTED** |
 | `process_sale_return` balance regression | **OPEN / BLOCKING** |
 | Full two-device hosted sync acceptance | **NOT STARTED** |
-| Flutter Android/Windows client acceptance | **DEFERRED / NOT STARTED** |
+| Flutter Android/Windows client runtime acceptance | **OPEN / NOT RUN on emulator or physical targets in this checkpoint** |
 | Production deployment readiness | **NOT ESTABLISHED** |
 
 #### 20.10.8 Approved next boundary
@@ -1278,7 +1278,7 @@ Expected safe result: no local link file (or an explicitly approved Staging link
 | Staging Edge Function deployment / secrets / Auth changes | **NOT STARTED** |
 | Exact historical `process_sale_return` journal-imbalance regression | **OPEN / BLOCKING until reproduced and passed** |
 | Two-device hosted offline-to-online acceptance | **NOT RUN** |
-| Flutter Android/Windows implementation and acceptance | **DEFERRED / NOT STARTED** |
+| Flutter Android/Windows implementation and runtime acceptance | **SOURCE PRESENT on the reviewed work branch; runtime acceptance OPEN / NOT RUN** |
 | Production changes | **NONE; Production remains out of scope** |
 | Production release readiness | **NOT ESTABLISHED** |
 
@@ -1410,7 +1410,7 @@ The seller-profile lookup RPC is a separate, narrow fix and must not be conflate
 | Production changes | **NONE** |
 | Historical `process_sale_return` journal imbalance (debit 7.0000 / credit 2.0000) | **OPEN / BLOCKING until exact regression passes** |
 | Hosted two-device sync acceptance | **NOT RUN** |
-| Flutter Android/Windows implementation | **DEFERRED / NOT STARTED** |
+| Flutter Android/Windows implementation | **SOURCE PRESENT on the reviewed work branch; runtime acceptance OPEN / NOT RUN** |
 
 #### 20.12.9 Next controlled sequence
 
@@ -1479,9 +1479,9 @@ The linter reported the security check as complete. The findings have not yet be
 | Staging security review | 49 / 9 / 5 linter findings need individual triage | **OPEN** |
 | Hosted RLS/PostgREST business acceptance | Not executed in this read-only preflight | **OPEN** |
 | Legacy-data preflight and relationship-matrix sign-off | No new execution evidence in this update | **OPEN** |
-| Real two-device/offline client acceptance | Not executed; Flutter clients are not implemented | **DEFERRED** |
+| Real two-device/offline client acceptance | Not executed; Flutter source exists, but multi-device runtime acceptance is not evidenced | **OPEN / NOT RUN** |
 | Restore rehearsal | Explicitly skipped by the user; do not schedule or re-propose | **SKIPPED BY DECISION** |
-| Flutter Android/Windows implementation | Still outside current backend acceptance boundary | **DEFERRED** |
+| Flutter Android/Windows implementation | Source exists on the reviewed work branch; client runtime acceptance remains outside the completed backend CI evidence | **OPEN** |
 | Production deployment | No authorization and no action taken | **PROHIBITED** |
 
 #### 20.13.5 Next controlled sequence
@@ -1840,3 +1840,59 @@ This addendum records read-only preparation only. No Staging migrations, Edge Fu
 **S2 — DEPLOYED / METADATA VERIFIED:** Deployed only the reviewed `create-seller-account` function from branch `ci/seller-profile-lookup-pg16`, including its reviewed relative dependency `provisioning.ts`. The reviewed `supabase/config.toml` explicitly sets `[functions.create-seller-account]` `verify_jwt = true`; the deployed function metadata independently confirms `status=ACTIVE`, `version=1`, and `verify_jwt=true`. Post-deploy listing shows exactly one deployed function: `create-seller-account`. The retired `owner-bootstrap` was not deployed. Required custom secret presence was user-confirmed; no secret value was read or exposed. The source checks the required platform environment variables and rejects a missing/short custom secret before provisioning.
 
 **S3 remains OPEN / blocked at the manual first-owner boundary:** Staging previously had zero application users/stores/roles. The supported first-owner creation is manual; this deployment does not create an owner and no Auth identities, stores, seller records or test fixtures were created. Real-JWT tests cannot start until a dedicated Staging owner identity/store is provisioned through the approved manual first-owner procedure and an authorized owner session is available. Do not use service_role as a substitute for owner/seller JWTs. S4 and S5 remain OPEN. Production remains untouched; no merge/PR was made.
+
+
+### 20.24 Flutter client and next-stage readiness audit (2026-12-10)
+
+#### Repository and branch reality
+
+- Reviewed branch: `ci/seller-profile-lookup-pg16`; head at audit start: `0ad7519608169d5d57f5b889f59ce4051451c21c`.
+- GitHub repository default branch is `main` (head `85f2068808218bdeaa5dd2fc9fe2e4518da5b798`). Its current tree does **not** contain `apps/atack_plus_app`.
+- The reviewed work branch contains the Flutter project and its Android, Windows, Dart source and test trees. `feature/phase-b-owner-dashboard` and `repair/verified-fixes` also contain Flutter source. Do not infer that the local branch the user called “production” is the remote `main`; the exact local checkout/working-tree state still requires a local status/branch check.
+- The comparison between `main` and the reviewed work branch is divergent (not a safe fast-forward). Do not merge, rebase, force-push, or copy the app into `main` as part of this audit. Production/default branch remains untouched.
+
+#### What is actually implemented in the reviewed Flutter source
+
+- App entry point and role routing: `apps/atack_plus_app/lib/main.dart`.
+- Owner and seller sign-in, account context, owner store QR locator, seller phone identity and account provisioning integration: `account_login_page.dart`, `account_auth_service.dart`, `owner_store_locator.dart`, `owner_seller_management_page.dart`.
+- Owner dashboard and business modules: `owner_dashboard_page.dart`, `owner_business_module_page.dart` (including product, inventory, customer, purchase/supplier, finance and reporting surfaces).
+- Seller sales and returns surface: `seller_business_page.dart`.
+- Local persistence: `atack_database.dart` (SQLite schema version 4), `offline_store.dart`, fixed-precision decimal helpers, Outbox and conflict persistence.
+- Sync implementation: `sync_engine.dart` includes initial snapshot, Outbox Push through server RPCs, Pull page application, and ACK after local page application. The local tests explicitly assert rollback/no-ACK for malformed pages and that records are visible before ACK.
+- Secure-storage components exist for auth session/account context, device credentials and pending seller provisioning request metadata.
+- The project contains Flutter unit/widget tests and CI steps for formatting, analysis, Flutter tests, Android debug APK build and Windows debug build.
+
+#### Verified boundaries — implementation is not acceptance
+
+- The reviewed source and tests establish meaningful client implementation and local contract coverage; they do not establish an accepted Android emulator/physical-device release or Windows runtime.
+- The Flutter workflow file includes Android/Windows debug builds and test/analyze steps. The previously recorded successful Flutter workflow belongs to checkpoint `0c2dccbcd673cccce89fbe3f6a9acecb2027743a`; this audit did not establish a fresh Flutter workflow result for head `0ad7519608169d5d57f5b889f59ce4051451c21c`.
+- No emulator was started and no APK was installed or exercised during this repository audit. The user's report that Flutter and the app were previously installed/run on an emulator is retained as user-reported evidence, not independently re-verified here.
+- Local SQLite and mocked-gateway tests are not a substitute for a real Supabase JWT session, two physical devices, network interruption, process termination/restart, server replay, or end-to-end financial/stock reconciliation.
+- `currentAccount()` returns a matching locally cached account context when Supabase has a current user; otherwise it resolves the account through the server. Offline cold-start remains unproven until Supabase session restoration and token behavior are tested with the device offline from process start.
+- The app requires build-time `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`; no app secret or service-role key belongs in the Flutter binary.
+- Android still has the template application ID/namespace `com.example.atack_plus`, generic label `atack_plus`, and a release-signing TODO. Windows version resources still use `atack_plus` as the product name. These are pre-release identity/signing tasks, not blockers for a debug emulator smoke test.
+- The app README and package description still contain the generic Flutter starter text. The app module also contains empty placeholder files `cat`, `echo`, `else` and a tracked root file named `-files --others --exclude-standard`; they are repository hygiene candidates. They were not deleted or modified in this audit.
+
+#### Next stage — controlled Flutter runtime acceptance
+
+1. Establish the exact local checkout before any command that changes files: `git status --short`, `git branch --show-current`, `git rev-parse HEAD`, and verify that it is the intended work branch with the app files. Do not switch branches or overwrite local work.
+2. Reconcile the user's previously run emulator build with the reviewed branch: record emulator model/API, installed package/application ID, build SHA/commit and configuration target. Confirm the running app is not accidentally pointed at Production.
+3. Run read-only checks first: `flutter --version`, `flutter doctor -v`, `flutter pub get --enforce-lockfile`, `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test`. Record exact results; do not mass-format files or upgrade dependencies as part of diagnosis.
+4. Build a debug APK for the intended Staging configuration, install it on the existing emulator and verify startup, configuration validation, login screen, owner/seller route presentation, app restart and basic navigation. Use only dedicated Staging values; never embed service-role credentials or temporary-password secrets.
+5. After the manual first-owner boundary is satisfied on Staging, execute real owner/seller JWT flows: owner login, seller provisioning, seller login, role restrictions, device registration, owner/seller pages, local sale/return queueing, sync, replay and error recovery. Do not use service_role as a substitute for user JWTs.
+6. Test offline cold start from a fully stopped app with network disabled, local reads, queued sale persistence, process kill/restart, network restoration, duplicate/retry behavior and server reconciliation. Then repeat on two separate devices to verify delivery/ACK/tombstone and conflict invariants.
+7. Before release, set a stable Android application ID/namespace, app display name/icon, Windows product metadata, release signing and version/build policy. Review the starter README and repository hygiene artifacts separately; do not delete the tracked artifacts without a scoped change review.
+8. Keep all findings in one Flutter acceptance register with PASS / FAIL / BLOCKED / NOT RUN evidence. Flutter implementation is present; client acceptance, multi-device sync acceptance and production release readiness remain OPEN.
+
+#### Current stage disposition
+
+- Flutter implementation: **PRESENT on reviewed work branches**.
+- Flutter local test/build automation: **PRESENT**; latest successful checkpoint evidence is not a fresh run on the current head.
+- Android emulator runtime: **user-reported previously run; not independently verified in this audit**.
+- Windows runtime: **NOT RUN / NOT ACCEPTED by this audit**.
+- Offline cold-start, real JWT flows, real two-device sync: **OPEN / NOT ACCEPTED**.
+- Staging S1 and S2: **recorded PASS / DEPLOYED in the preceding managed-Staging addenda**.
+- Staging S3: **BLOCKED** until the dedicated first owner/store and authorized owner JWT exist.
+- Production: **untouched; no merge or deployment authorized**.
+
+This addendum supersedes older present-tense statements in this document that Flutter source is absent, that Flutter implementation has not started, or that client work must begin from an empty project. Historical records remain as historical checkpoints; they must not be read as the current repository state.
