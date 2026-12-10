@@ -1718,3 +1718,16 @@ The overall seller-lookup PG16 workflow runs `48640004860` and `48640105873` are
 - No Staging/Production operation, deployment, merge, Edge Function source edit, secret change, Auth/config change, or Flutter work occurred.
 
 Do not mark the complete Staging acceptance gate closed based on these local CI results. Retain the separate PG16 E2E harness issue and all hosted Staging acceptance items as open.
+
+### 20.20 Explicit EXECUTE-denial runtime regression added (2026-12-10)
+
+A review against the user's non-regression requirement found that the focused search_path test checked effective ACLs through catalog predicates, but did not yet exercise PostgreSQL's actual EXECUTE-denial path. The focused test was therefore extended on the same isolated branch.
+
+- After the catalog, trigger-binding, temp-shadow and idempotency checks, the test switches to authenticated and attempts direct invocation of each of the nine internal functions.
+- Each invocation must fail with SQLSTATE 42501 and the stable PostgreSQL message permission denied for function <function_name>. A successful invocation or a different denial message fails the regression.
+- The existing catalog checks continue to assert no EXECUTE for anon, authenticated, service_role or PUBLIC; the new runtime check specifically exercises authenticated. No grants or function definitions are changed.
+- The test remains inside its enclosing transaction and rolls back its fixtures.
+- Test-file update commit: 775f1221d88a6b590d8ca12068803a7ffd906756.
+- Full SQL smoke, PG16 database workflow and Auth integration were triggered on this commit. At the time of this update, their runs were still in progress: SQL 48641634870, PG16 48641634901, Auth 48641635028.
+
+**Status:** runtime denial assertion added; CI result pending. Do not close this test extension until the focused regression and all three workflows complete successfully. The separate PG16 local Edge Function E2E harness issue described in 20.19 remains outside this repair and must not be conflated with the database regression.
