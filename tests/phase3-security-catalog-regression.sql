@@ -129,3 +129,54 @@ BEGIN
   RAISE NOTICE 'PASS: all % public tables have RLS; anon has no table writes; protected tables are read-only to authenticated; all SECURITY DEFINER functions have safe search_path and no PUBLIC/anon execute',v_count;
 END
 $security_catalog_test$;
+
+-- H6b: exact EXECUTE contract for seller provisioning RPCs.
+DO $seller_execute_contract$
+DECLARE
+    r RECORD;
+    v_oid OID;
+BEGIN
+    FOR r IN
+        SELECT * FROM (VALUES
+          ('public.reserve_seller_provisioning(uuid,text,text,text,text,text,text)', 'authenticated'),
+          ('public.create_store_user_profile(uuid,text,text,text,text,text)',        'authenticated'),
+          ('public.attach_seller_auth_identity(uuid,uuid)',                          'service_role'),
+          ('public.complete_seller_provisioning(uuid,uuid)',                         'service_role'),
+          ('public.seller_provisioning_state(uuid)',                                 'service_role'),
+          ('public.lookup_seller_profile_by_auth(uuid,uuid)',                        'service_role')
+        ) AS expected(signature, expected_role)
+    LOOP
+        v_oid := to_regprocedure(r.signature);
+        IF v_oid IS NULL THEN
+            RAISE EXCEPTION 'H6b: missing function %', r.signature;
+        END IF;
+
+        IF has_function_privilege('authenticated', v_oid, 'EXECUTE')
+           IS DISTINCT FROM (r.expected_role = 'authenticated') THEN
+            RAISE EXCEPTION 'H6b: unexpected authenticated EXECUTE on %', r.signature;
+        END IF;
+
+        IF has_function_privilege('service_role', v_oid, 'EXECUTE')
+           IS DISTINCT FROM (r.expected_role = 'service_role') THEN
+            RAISE EXCEPTION 'H6b: unexpected service_role EXECUTE on %', r.signature;
+        END IF;
+
+        IF has_function_privilege('anon', v_oid, 'EXECUTE') THEN
+            RAISE EXCEPTION 'H6b: anon unexpectedly has EXECUTE on %', r.signature;
+        END IF;
+
+        IF EXISTS (
+            SELECT 1
+              FROM pg_proc AS p,
+                   LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS a
+             WHERE p.oid = v_oid
+               AND a.grantee = 0
+               AND a.privilege_type = 'EXECUTE'
+        ) THEN
+            RAISE EXCEPTION 'H6b: PUBLIC unexpectedly has EXECUTE on %', r.signature;
+        END IF;
+    END LOOP;
+
+    RAISE NOTICE 'PASS: H6b seller provisioning EXECUTE contract';
+END;
+$seller_execute_contract$;
