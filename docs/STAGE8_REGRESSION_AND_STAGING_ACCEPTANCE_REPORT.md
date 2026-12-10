@@ -105,3 +105,8 @@ These results close the corresponding disposable-CI test gates. They do not esta
 ### Seller-provisioning deployment prerequisites (source-only review, 2026-12-10)
 
 The reviewed Edge Function source requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and custom secret `SELLER_TEMP_PASSWORD_SECRET` (minimum 32 characters). It validates the bearer JWT and caller via Auth; `verify_jwt = true` is configured and must remain enabled. The lookup-RPC migration must be applied before deploying the Edge Function that calls it. Staging secret presence/value was not inspected. No secret was set and no function was deployed.
+
+
+### Approved search_path hardening work item (2026-12-10)
+
+The user explicitly approved a branch-only repair of the nine SECURITY INVOKER, owner-only functions listed in plan section 20.17. The intended change is only a fixed function-level `search_path = pg_catalog, extensions, public, pg_temp`; ownership, invoker status, ACLs, function bodies and trigger definitions must remain unchanged. A focused regression must verify exact catalog state, trigger attachments, non-executable app-role ACLs, public-schema CREATE restrictions and temporary-object shadow resistance, while the existing business/sync suites preserve behavior and error contracts. This is a disposable-CI-only change; it does not authorize Staging/Production writes or deployments.
