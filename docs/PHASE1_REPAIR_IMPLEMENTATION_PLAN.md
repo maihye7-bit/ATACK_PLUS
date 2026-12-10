@@ -1626,3 +1626,43 @@ The Edge Function requires runtime values `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `
 The function requires a valid bearer JWT, validates the API key against the anon key, and confirms the caller through Auth `getUser`. Keep `verify_jwt = true`; do not weaken JWT verification. The migration must be applied before deploying the Edge Function version that calls `lookup_seller_profile_by_auth`.
 
 **No deployment was performed.** The Staging Edge Function list was empty, and the migration remains unapplied there. These source prerequisites are ready for an integrated, explicitly approved Staging execution plan; they are not authorization to set secrets, apply the migration, or deploy the function.
+
+
+### 20.17 Approved implementation boundary — nine internal search_path functions (2026-12-10)
+
+**User approval:** explicitly granted to implement only on `ci/seller-profile-lookup-pg16`, with no merge, no Staging/Production changes, no Edge deployment, no secrets/Auth/config changes, and no Flutter work. The approved scope is the nine mutable-search-path SECURITY INVOKER functions previously triaged in 20.14.2.
+
+#### Exact target signatures
+
+1. `public.check_and_mark_processed(uuid,uuid,text,text,uuid,text)`
+2. `public.check_idempotency_and_process(uuid,uuid,text,text,uuid,jsonb)`
+3. `public.log_change(uuid,text,uuid,text,jsonb,jsonb)`
+4. `public.process_outbox_entry(uuid,text,text)`
+5. `public.trg_stock_last_updated_fn()`
+6. `public.update_updated_at_column()`
+7. `public.validate_payment_allocations()`
+8. `public.validate_purchase_return_same_store()`
+9. `public.validate_supplier_payment_allocations()`
+
+All nine are SECURITY INVOKER, owned by postgres, with owner-only EXECUTE ACLs; none is directly executable by anon, authenticated, or service_role. Five are attached to existing triggers (one stock, 14 updated_at, one payment-allocation, one purchase-return, one supplier-payment trigger).
+
+#### Approved hardening pattern
+
+Set each function's fixed function-level path to `pg_catalog, extensions, public, pg_temp`, consistent with the existing security-catalog allowlist and the user's instruction. Do not change SECURITY INVOKER/DEFINER status, ownership, ACLs, function bodies, signatures, or trigger definitions. This is a search-path-only hardening migration.
+
+#### Required regression coverage
+
+- Assert all nine exact signatures exist, remain SECURITY INVOKER, remain postgres-owned, have exactly the approved fixed path, and remain non-executable by PUBLIC/anon/authenticated/service_role.
+- Assert the expected trigger attachments remain present.
+- Assert anon/authenticated cannot CREATE in public (defense-in-depth precondition); use a temporary relation with the same name as a relation referenced by an unqualified internal function and prove the function resolves the intended public relation rather than the temporary shadow. Keep the temporary schema last in the pinned path.
+- Exercise the existing idempotency/Outbox, Change Log, payment allocation, purchase-return same-store, supplier-payment and stock/update trigger regression suites unchanged. Preserve existing error messages and permission-denial behavior.
+- Add the targeted test to the full SQL smoke workflow after migration application and to the PG16 lookup workflow after its security catalog regression.
+
+#### Execution sequencing
+
+1. Create one additive migration and one focused regression SQL file; update both CI workflows.
+2. Inspect the exact diff and verify only these files plus the two living docs changed.
+3. Run full SQL migration smoke and PG16 workflow on this branch; inspect logs for the new test and all downstream regressions.
+4. Update this tracker and Stage 8 report with exact file/blob/commit references and workflow IDs/results. If any test fails, leave the scope open and repair only within this approved boundary.
+
+No hosted database operation is included in this approval.
