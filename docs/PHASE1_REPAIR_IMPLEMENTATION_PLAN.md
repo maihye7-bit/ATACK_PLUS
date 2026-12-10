@@ -1560,3 +1560,50 @@ All five have RLS enabled and no direct policies. The full privilege check retur
 | Hosted security acceptance | **OPEN** until the targeted tests and any approved hardening are executed against Staging. |
 
 The findings do not authorize a Staging write. The next proposal should combine the narrow nine-function search-path hardening and its tests with the remaining seller-lookup migration/Edge Function acceptance plan only if their dependencies and review scope are explicit. Obtain one approval for the complete Staging change package before execution.
+
+
+### 20.15 CI execution-scope verification from completed job logs (2026-12-10)
+
+The three successful run summaries were checked against their actual job steps and selected job-log assertions. This records what the passing workflows really executed, rather than relying on workflow names alone.
+
+#### 20.15.1 Real Supabase Auth/PostgREST workflow — run 48633129442
+
+The workflow started a disposable local Supabase stack and the real `create-seller-account` Edge Function. Its logs explicitly record these real-JWT checks:
+
+- owner/seller role boundaries and isolation across two stores;
+- owner-only user-profile creation and seller denial;
+- business RPC permission boundaries and a successful seller sale;
+- Push/Outbox enqueue and apply;
+- owner-controlled purchasing, inventory, returns and accounting;
+- D-054/D-055 purchase amendment and remaining-quantity closure;
+- seller-specific customer payment, ledger and allocation visibility;
+- denial of owner direct writes to protected accounting tables;
+- owner/seller PostgREST read boundaries and seller discount approval controls;
+- manual owner/seller provisioning, idempotent replay, global phone uniqueness, seller authorization denial and device registration;
+- existing seller-profile recovery through `lookup_seller_profile_by_auth`, proving one linked profile and no direct `users` table access;
+- D3.2 Pull filtering, device credentials, delivery ACK, Tombstones and inventory-count lifecycle/authorization;
+- seller sale replay, payload mismatch rejection, balanced journal, payment/allocation/debt, stock and owner visibility.
+
+The job emitted PASS assertions for the combined owner/seller model and the separate provisioning, seller recovery, Pull/ACK and seller-sale replay scenarios.
+
+#### 20.15.2 SQL migration workflow — run 48633129165
+
+The job completed the canonical migration chain and the listed regression steps, including Phase 1 same-store and concurrency checks; Phase 2 business RPC, receiving/returns and FK/cascade checks; Phase 3 security, audit, accounting, role/device, inventory, negative-stock, transfer and return-settlement checks; Stage 6 safe and concurrent conflict resolution; D3.2 Push/Outbox, Pull RBAC, device credentials, tombstone delivery, ACK, pagination and concurrency; and Stage 7 owner/seller security and pricing.
+
+The exact return-settlement integrity test emitted:
+
+`PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay`.
+
+The complete security catalog regression emitted PASS for all 66 public tables having RLS, no anon table writes, protected tables being read-only to authenticated, and SECURITY DEFINER functions having safe search_path with no PUBLIC/anon EXECUTE. The H6b seller-provisioning EXECUTE contract also passed.
+
+#### 20.15.3 PostgreSQL 16 seller lookup workflow — run 48633129392
+
+The PG16 job applied the canonical migration chain, ran the complete security catalog regression including H6b, and passed the seller lookup RPC behavioral/privilege regression. Its second disposable local Supabase job ran the real Auth and Edge Function recovery E2E scenario.
+
+#### 20.15.4 What this evidence does and does not close
+
+**Closed by current CI:** the automated regression steps listed above, including representative real-JWT owner/seller, store-isolation, business-permission, device, sync and seller-provisioning scenarios; the seller lookup RPC's local/PG16 behavioral and ACL contract; and the historical return-settlement integrity regression.
+
+**Not closed by these runs:** hosted Staging migration/application/deployment, a complete per-function negative authorization matrix for every SECURITY DEFINER RPC, real production-device SQLite/Flutter behavior, real two-device offline operation, Staging legacy-data preflight, or Production acceptance. The local Auth tests do not turn the hosted Staging project into an accepted release environment.
+
+The existing CI evidence should be reused; do not rerun or reopen passing areas without a changed code path, changed test, or new failure evidence.
