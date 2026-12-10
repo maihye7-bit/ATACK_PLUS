@@ -1684,3 +1684,37 @@ The focused test creates a same-named temporary `processed_operations` table and
 Commit chain (all on the approved isolated branch): migration `f06ee616522318426bb152e250894c92f7bf4349`; test creation `b45209124aa071d20ee0f3278eb7711f10f41409`; test correction `8eab3d4aa96e9ace26cf1979293dd61edf199bea`; SQL workflow `e357de0b67cb33823a662e092b3c0deb8ba0f1c8`; PG16 workflow `999d696f10c9bb3270ffc82db42cafbfdc9ecd9a`.
 
 Current branch head: `999d696f10c9bb3270ffc82db42cafbfdc9ecd9a`. CI runs triggered on this head: SQL migration smoke `48640004857`; seller lookup PG16 `48640004860`; Supabase Auth integration `48640004877`. Results are pending at this update. Do not mark the repair closed until the new focused test and all existing suites pass.
+
+
+### 20.19 Search-path hardening CI results and isolated E2E harness failure (2026-12-10)
+
+#### 20.19.1 Passing evidence
+
+| Workflow / job | Run ID | Result | Evidence |
+|---|---:|---|---|
+| Full SQL migration smoke | 48640004857 | **PASS** | Job `postgres-migrations` completed successfully. Its log includes the new focused test notice: `PASS: nine internal search_path contracts, owner-only ACLs, trigger bindings, public CREATE denial, temp-shadow resistance and idempotency replay`. The job continued through the existing authenticated Push/Outbox and final invariant checks and exited successfully. |
+| Seller lookup PG16 — database/migration job | 48640004860 | **PASS** | Canonical migrations applied; complete security catalog regression and new focused search_path regression passed. |
+| Seller lookup PG16 — database/migration job (documentation-head rerun) | 48640105873 | **PASS** | Same migration/catalog/focused regression job passed again on the updated branch head. |
+| Supabase Auth integration smoke | 48640004877 | **PASS** | Real Auth/PostgREST owner/seller checks passed. The log explicitly confirms real Edge Function existing-profile recovery through `lookup_seller_profile_by_auth`, exactly one linked seller profile and no direct `users` table access; D3.2 Pull/ACK and seller-sale replay checks also passed. |
+
+The targeted test passed twice on PostgreSQL 16 and once in the full SQL workflow. Existing SQL and Auth regression paths also passed without changing their expected business/authorization outcomes.
+
+#### 20.19.2 Separate PG16 local Edge Function E2E harness failure
+
+The overall seller-lookup PG16 workflow runs `48640004860` and `48640105873` are **FAIL** only because their separate `Real local Supabase Auth and Edge Function recovery E2E` job failed after database setup. The failure log shows:
+
+- Supabase CLI 3.4.0 printed `Env name cannot start with SUPABASE_, skipping` for `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from the local Edge Function env file.
+- The Edge Function fallback then returned HTTP 502 with `An invalid response was received from the upstream server` before the existing-profile recovery assertion could complete in that job.
+- The same branch's separate full Supabase Auth integration workflow (run `48640004877`) successfully ran the real Edge Function recovery scenario, proving the lookup RPC/fallback path itself works in the other local Supabase harness.
+
+**Classification:** isolated local PG16 workflow harness/runtime configuration issue, not a failing SQL migration or focused search_path regression. Do not change Edge Function source, secrets, Auth config, or hosted projects as part of this nine-function repair. The E2E harness issue remains separately OPEN for a later narrowly scoped workflow repair if approved.
+
+#### 20.19.3 Repair disposition
+
+- The nine-function search_path hardening migration and focused test are **PASS in disposable SQL CI and PG16 database CI**.
+- The full SQL migration smoke workflow is **PASS**.
+- Real Auth/PostgREST integration, including seller profile recovery, is **PASS**.
+- The PG16 workflow as a whole remains **OPEN/FAIL** solely due to its separate local Edge Function env-file harness failure described above.
+- No Staging/Production operation, deployment, merge, Edge Function source edit, secret change, Auth/config change, or Flutter work occurred.
+
+Do not mark the complete Staging acceptance gate closed based on these local CI results. Retain the separate PG16 E2E harness issue and all hosted Staging acceptance items as open.
