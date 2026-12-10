@@ -59,7 +59,8 @@ OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/owner-signin.json")"
 
 echo "Reserving seller provisioning request before creating the existing profile..."
 SELLER_PHONE_SUFFIX="$(printf '%06d' "$(( $(date +%s) % 1000000 ))")"
-SELLER_PHONE="0550${SELLER_PHONE_SUFFIX}"
+# Keep this recovery scenario in a separate test-number range from the owner provisioning smoke test (0550).
+SELLER_PHONE="0552${SELLER_PHONE_SUFFIX}"
 SELLER_PHONE_E164="+213${SELLER_PHONE:1}"
 SELLER_NAME="Seller Lookup Fallback E2E"
 REQUEST_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
