@@ -88,6 +88,9 @@ jobs:
       - name: Run manual owner and seller provisioning integration regression
         run: bash tests/owner-manual-provisioning-smoke.sh
 
+      - name: Run seller provisioning existing-profile recovery E2E
+        run: bash tests/seller-provisioning-e2e.sh
+
       - name: Run D3.2 real Auth and PostgREST synchronization regression
         run: bash tests/supabase-d32-sync-auth-smoke.sh
 
