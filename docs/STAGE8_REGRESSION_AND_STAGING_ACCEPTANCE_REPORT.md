@@ -48,3 +48,35 @@ Both runs were triggered by commit `13617a81727b5c382fba849d61f457405802eda9` an
 **Server-side automated regression gate: PASS.**
 
 **Full Stage 8 / staging acceptance gate: OPEN.** It can be closed only after the separately managed staging, restore, legacy-data and client acceptance items applicable to the approved release scope have real execution evidence. The absence of Flutter is a declared deferred boundary, not a reason to fabricate client acceptance or block the already verified server-side CI result.
+
+
+## Addendum — managed Staging preflight and current CI (2026-12-10)
+
+This addendum supersedes the older statement that no separately managed Staging project was available. The project `ATACK-PLUS-STAGING` (`nrplwdgokhwftysjwzdh`) is now available and was inspected read-only. No persistent database migration, Edge Function deployment, Auth/config/secret change, merge, or Production operation was performed.
+
+### Current CI evidence on `ci/seller-profile-lookup-pg16`
+
+Reviewed commit: `b82908b505e1388e8f3d4898000e9ae4cf7018b9`.
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| SQL migration smoke test | 48633129165 | PASS |
+| Supabase Auth integration smoke test | 48633129442 | PASS |
+| Seller profile lookup RPC — PostgreSQL 16 | 48633129392 | PASS |
+
+The SQL smoke log explicitly passed the exact return allocations, relative/cumulative stock, stock routing, inventory legs, owner liability and replay regression. These workflows used disposable/local environments and are not hosted Staging or real-device acceptance.
+
+### Managed Staging findings (read-only)
+
+- 48 migrations are applied; the branch contains 49 migration files.
+- The only unapplied repository migration is `20261210140000_seller_profile_lookup_rpc`.
+- `public.lookup_seller_profile_by_auth` is absent from the Staging catalog.
+- `service_role` has no direct SELECT privilege on `public.users`; preserve this least-privilege boundary.
+- The Staging Edge Function listing is empty; seller-provisioning function deployment is not evidenced.
+- Security linter findings: 49 authenticated-executable SECURITY DEFINER functions, nine functions with mutable search_path, and five RLS-enabled tables without direct policies. These are review findings, not confirmed vulnerabilities until effective grants, function bodies and intended RPC-only access are checked.
+
+### Revised Stage 8 status
+
+**Disposable server-side CI: PASS. Full Stage 8 / hosted Staging acceptance: OPEN.** The immediate hosted blockers are migration parity, seller lookup RPC presence, seller-provisioning Edge Function availability, targeted security triage, and hosted RLS/PostgREST acceptance. Legacy-data preflight and relationship-matrix sign-off remain open. Real two-device/offline client acceptance remains deferred until client implementation.
+
+The restore rehearsal remains skipped at the user's explicit direction and is not to be re-proposed. Flutter remains deferred. Production remains untouched and is not authorized by this report.
