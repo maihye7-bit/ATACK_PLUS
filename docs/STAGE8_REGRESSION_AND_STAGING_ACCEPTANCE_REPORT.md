@@ -91,3 +91,12 @@ A follow-up catalog/ACL review refined the earlier warning counts:
 - The five RLS-enabled/no-policy tables have no direct SELECT/INSERT/UPDATE/DELETE privileges for anon or authenticated. service_role has SELECT/INSERT/UPDATE only on `seller_provisioning_requests`; it has no checked direct table privileges on the other four. This supports an intentionally closed direct-table surface; do not add blanket policies to silence the linter.
 
 **Updated interpretation:** the 49 and five-table findings are not confirmed direct-access vulnerabilities on the evidence checked. The nine mutable-search-path functions remain a bounded hardening item. Hosted security acceptance remains OPEN pending negative real-JWT authorization tests and any approved hardening/regression run. No Staging writes were performed.
+
+
+### CI scope detail from completed job logs (2026-12-10)
+
+The Auth workflow's real-JWT log confirms coverage of owner/seller role boundaries, two-store isolation, business RPC permission boundaries, Push/Outbox, owner purchasing/inventory/returns/accounting, D-054/D-055, seller-specific customer payments and ledger visibility, protected accounting-write denial, manual provisioning, seller-profile recovery via the lookup RPC without direct `users` access, D3.2 Pull/ACK/Tombstone/device flows, and seller sale replay/financial idempotency.
+
+The SQL workflow completed the Phase 1–7 regression steps listed in its job, including safe/concurrent conflict resolution, device lifecycle, sync delivery/ACK/pagination, owner/seller security/pricing, and the exact return-settlement integrity regression. The complete security catalog regression and H6b seller-provisioning EXECUTE contract emitted PASS. The PG16 workflow separately passed the H6b catalog check, seller lookup behavioral/privilege regression, and local Auth/Edge Function recovery E2E.
+
+These results close the corresponding disposable-CI test gates. They do not establish hosted Staging acceptance, exhaustive negative tests for every SECURITY DEFINER function, Flutter/device behavior, or real two-device offline acceptance.
