@@ -1737,3 +1737,15 @@ A review against the user's non-regression requirement found that the focused se
 On commit 775f1221d88a6b590d8ca12068803a7ffd906756, the PG16 workflow database/migration job completed successfully. This job applied the full migration chain, passed the complete security catalog regression, passed the expanded internal-function search_path regression (including all nine real authenticated EXECUTE-denial assertions), and passed the seller lookup RPC regression.
 
 At the time of this update, the separate PG16 local Auth/Edge Function E2E job, full SQL migration smoke workflow and Auth integration workflow were still running. The nine-function repair is therefore **PG16 database-job PASS; full CI bundle pending**. Do not infer Staging acceptance or hosted deployment readiness from this result.
+
+### 20.22 Final CI result — nine-function search_path hardening regression (2026-12-10)
+
+All three workflows triggered for the expanded regression completed successfully:
+
+- SQL Migration Smoke run 48641634870: SUCCESS. The full canonical migration chain and the complete SQL regression suite passed, including the complete security catalog checks, the internal-function search_path regression, the real two-session Outbox deadlock regression, authenticated Push/Outbox regression, and global sales-return allocation invariant.
+- Seller Profile Lookup / PostgreSQL 16 run 48641634901: both jobs SUCCESS. The database job passed the full migration chain, security catalog regression, expanded nine-function search_path regression and seller lookup RPC behavior/privilege regression. The separate disposable local Supabase Auth/Edge Function E2E job also passed, including the seller provisioning function and recovery scenario.
+- Supabase Auth integration run 48641635028: SUCCESS. The production-target guard, local Auth/PostgREST integration, phone identity regression, owner/seller provisioning, existing-profile recovery E2E, D3.2 Auth/PostgREST sync regression and seller-sale financial idempotency smoke all passed.
+
+The added direct-call denial assertions passed: authenticated cannot execute any of the nine internal functions and PostgreSQL returns the expected permission-denied message. Existing search_path, ACL, trigger-binding, temporary-shadow resistance and idempotency assertions also passed.
+
+**Disposition:** the nine-function search_path hardening test package is CI-closed on the isolated branch. This does not constitute hosted Staging acceptance, deployment approval, Production validation, or real Flutter/two-device acceptance. No hosted database, Edge Function, secrets, Auth settings, primary branch, merge or PR were changed as part of this test monitoring.
