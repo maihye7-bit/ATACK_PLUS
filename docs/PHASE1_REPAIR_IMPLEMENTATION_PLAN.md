@@ -1492,3 +1492,71 @@ The linter reported the security check as complete. The findings have not yet be
 4. Keep Production untouched. Do not start Flutter until the approved backend/Staging acceptance gates are closed.
 
 **Documentation rule:** every subsequent code repair must append its exact files/migration, rationale, regression coverage, CI run IDs/results, and remaining deployment boundary to this living tracker before the repair stage is reported closed.
+
+
+### 20.14 Read-only security-linter triage and privilege-path review (2026-12-10)
+
+**Environment:** managed Staging `nrplwdgokhwftysjwzdh`; catalog and privilege queries only. No writes or policy/function changes.
+
+#### 20.14.1 The 49 authenticated-executable SECURITY DEFINER functions
+
+Catalog checks established all of the following for the 49 functions counted by the Staging linter:
+
+- All 49 are owned by `postgres`.
+- All 49 have a function-level `search_path` setting.
+- All 49 are executable by `authenticated`.
+- **Zero** of the 49 are executable by `anon`.
+- **Zero** of the 49 have an explicit/default PUBLIC EXECUTE path according to the effective ACL check.
+
+This is materially narrower than the linter title suggests: these are authenticated RPC entry points, not anonymous/publicly executable functions. The count alone is not proof of a vulnerability. It remains necessary to validate the authorization path and intended exposure of each entry point.
+
+A body-marker scan found direct `auth.uid()` references in 23 functions, `has_store_permission` in 17, `current_user_store_id` in 17, and device-token references in 18 (categories overlap). Ten functions had none of those four literal markers. Inspection of those ten showed delegation to the internal `_claim_business_operation` guard, either directly or through a pre-accounting/base function. The guard:
+
+- rejects calls when `auth.uid()` is NULL;
+- resolves an active application user by both `auth_user_id = auth.uid()` and the supplied `store_id`;
+- rejects users not belonging to that store;
+- checks the operation-specific permission using `has_store_permission`;
+- is owned by `postgres` and has EXECUTE only for `postgres`, not `authenticated`.
+
+Examples verified in the inspected definitions include customer/supplier payments, expenses/revenue, purchase creation/amendment/receipt/return/closure, and anonymous-return settlement. Purchase creation delegates through `process_purchase_pre_accounting` to `process_purchase_base`, which calls the guard with `purchases.write`.
+
+**Assessment:** no direct ACL exposure to `anon`/PUBLIC was found in this group, and the ten no-marker cases have an internal authorization call chain. This is a static triage result, not a substitute for negative real-JWT tests for each permission-sensitive operation, store boundary and owner/seller role.
+
+#### 20.14.2 The nine mutable-search-path functions
+
+All nine reported functions are `SECURITY INVOKER`, owned by `postgres`, and have ACL `{postgres=X/postgres}`; effective EXECUTE checks for `anon`, `authenticated`, and `service_role` were false. Five are attached as triggers:
+
+- `trg_stock_last_updated_fn` on `stock`;
+- `update_updated_at_column` on 14 tables;
+- `validate_payment_allocations` on `payment_allocations`;
+- `validate_purchase_return_same_store` on `purchase_returns`;
+- `validate_supplier_payment_allocations` on `supplier_payments`.
+
+The other four (`check_and_mark_processed`, `check_idempotency_and_process`, `log_change`, `process_outbox_entry`) are owner-executable internal helpers and are not directly callable by application roles. Trigger execution does not require the caller to hold EXECUTE on the trigger function, so the absence of direct RPC EXECUTE does not remove the need to review trigger function name resolution.
+
+**Assessment:** these are not directly exposed RPCs and none is SECURITY DEFINER. However, the trigger functions that reference unqualified relations and the internal helpers with ambient name resolution should receive a bounded hardening change: explicit safe `search_path` (with `pg_catalog` first and only required schemas) and/or fully qualified object names, with trigger and business-operation regression tests. Do not mass-edit without reviewing dependencies and extension usage. This is a hardening item, not a confirmed exploit from the current evidence.
+
+#### 20.14.3 The five RLS-enabled tables without direct policies
+
+All five have RLS enabled and no direct policies. The full privilege check returned no direct SELECT/INSERT/UPDATE/DELETE privileges for either `anon` or `authenticated` on any of the five. `service_role` has SELECT, INSERT and UPDATE on `seller_provisioning_requests` only; it has none of those four privileges on the other four tables. No service-role DELETE grant was found on these tables.
+
+| Table | Current classification |
+|---|---|
+| `device_credentials` | Internal/RPC-only candidate; no direct app-role or service-role table privileges in the checked set. |
+| `sale_discount_approvals` | Internal/RPC-only candidate; no direct app-role or service-role table privileges in the checked set. |
+| `seller_provisioning_requests` | Edge/service-role workflow table; service_role SELECT/INSERT/UPDATE only, no direct authenticated/anon access. |
+| `stock_ledger_store_baselines` | Internal/RPC-only candidate; no direct app-role or service-role table privileges in the checked set. |
+| `sync_delivery_pages` | Internal/RPC-only candidate; no direct app-role or service-role table privileges in the checked set. |
+
+**Assessment:** the no-policy linter finding is consistent with an intentionally closed direct-table surface. Confirm each table's expected RPC/Edge Function access path and retain the absence of direct client grants. Do not add broad RLS policies merely to silence the linter.
+
+#### 20.14.4 Security disposition and remaining work
+
+| Finding group | Disposition |
+|---|---|
+| 49 authenticated-executable SECURITY DEFINER functions | **TRIAGED; no PUBLIC/anon EXECUTE exposure found.** Complete negative real-JWT permission/store-isolation regression coverage before clearing the security gate. |
+| 9 mutable-search-path functions | **HARDENING REQUIRED; no direct app-role EXECUTE.** Prepare a narrow migration and trigger/helper regression plan. |
+| 5 RLS-enabled tables without policies | **DIRECT TABLE ACCESS CLOSED for checked roles.** Verify intended RPC/Edge call paths; do not add blanket policies. |
+| Hosted security acceptance | **OPEN** until the targeted tests and any approved hardening are executed against Staging. |
+
+The findings do not authorize a Staging write. The next proposal should combine the narrow nine-function search-path hardening and its tests with the remaining seller-lookup migration/Edge Function acceptance plan only if their dependencies and review scope are explicit. Obtain one approval for the complete Staging change package before execution.
