@@ -80,3 +80,14 @@ The SQL smoke log explicitly passed the exact return allocations, relative/cumul
 **Disposable server-side CI: PASS. Full Stage 8 / hosted Staging acceptance: OPEN.** The immediate hosted blockers are migration parity, seller lookup RPC presence, seller-provisioning Edge Function availability, targeted security triage, and hosted RLS/PostgREST acceptance. Legacy-data preflight and relationship-matrix sign-off remain open. Real two-device/offline client acceptance remains deferred until client implementation.
 
 The restore rehearsal remains skipped at the user's explicit direction and is not to be re-proposed. Flutter remains deferred. Production remains untouched and is not authorized by this report.
+
+
+### Security-linter triage refinement (read-only, 2026-12-10)
+
+A follow-up catalog/ACL review refined the earlier warning counts:
+
+- The 49 authenticated-executable SECURITY DEFINER functions are all owned by `postgres` and all have a function-level search_path. None is executable by `anon`, and none has a PUBLIC EXECUTE grant. Ten functions without direct guard markers delegate to the internal `_claim_business_operation` guard through direct or pre-accounting/base calls; that helper checks authenticated identity, active store membership and operation-specific permission. This is static evidence, not a replacement for negative real-JWT tests across all sensitive RPCs.
+- The nine mutable-search-path functions are SECURITY INVOKER and have owner-only EXECUTE ACLs; none is directly executable by anon, authenticated or service_role. Five are trigger functions and still merit explicit search_path hardening because triggers run without the caller needing EXECUTE on the trigger function. Four are internal helpers.
+- The five RLS-enabled/no-policy tables have no direct SELECT/INSERT/UPDATE/DELETE privileges for anon or authenticated. service_role has SELECT/INSERT/UPDATE only on `seller_provisioning_requests`; it has no checked direct table privileges on the other four. This supports an intentionally closed direct-table surface; do not add blanket policies to silence the linter.
+
+**Updated interpretation:** the 49 and five-table findings are not confirmed direct-access vulnerabilities on the evidence checked. The nine mutable-search-path functions remain a bounded hardening item. Hosted security acceptance remains OPEN pending negative real-JWT authorization tests and any approved hardening/regression run. No Staging writes were performed.
