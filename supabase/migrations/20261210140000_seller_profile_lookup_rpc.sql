@@ -43,6 +43,11 @@ REVOKE ALL ON FUNCTION public.lookup_seller_profile_by_auth(UUID, UUID)
 GRANT EXECUTE ON FUNCTION public.lookup_seller_profile_by_auth(UUID, UUID)
     TO service_role;
 
+-- Supabase grants service_role broad table access by default. This lookup is
+-- intentionally the only supported path from service_role to public.users.
+-- SECURITY DEFINER RPCs owned by postgres retain their required table access.
+REVOKE ALL ON TABLE public.users FROM service_role;
+
 DO $verify$
 DECLARE
     v_oid OID;
