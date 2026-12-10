@@ -58,7 +58,12 @@ BEGIN
     IF has_function_privilege('anon',v_oid,'EXECUTE')
        OR has_function_privilege('authenticated',v_oid,'EXECUTE')
        OR has_function_privilege('service_role',v_oid,'EXECUTE')
-       OR has_function_privilege('PUBLIC',v_oid,'EXECUTE') THEN
+       OR EXISTS (
+         SELECT 1
+           FROM pg_proc p,
+                LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+          WHERE p.oid=v_oid AND a.grantee=0 AND a.privilege_type='EXECUTE'
+       ) THEN
       RAISE EXCEPTION 'Internal function % is unexpectedly executable by an application role or PUBLIC', v_signature;
     END IF;
     IF NOT has_function_privilege('postgres',v_oid,'EXECUTE') THEN
@@ -161,7 +166,7 @@ BEGIN
 
   v_result := public.check_and_mark_processed(
     'a9100000-0000-4000-8000-000000000001',
-    'sync_insert'::UUID,
+    'a9100000-0000-4000-8000-000000000002',
     'sync_insert','categories',
     'a9100000-0000-4000-8000-000000000003',
     'different-payload-hash'
