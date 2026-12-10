@@ -1607,3 +1607,22 @@ The PG16 job applied the canonical migration chain, ran the complete security ca
 **Not closed by these runs:** hosted Staging migration/application/deployment, a complete per-function negative authorization matrix for every SECURITY DEFINER RPC, real production-device SQLite/Flutter behavior, real two-device offline operation, Staging legacy-data preflight, or Production acceptance. The local Auth tests do not turn the hosted Staging project into an accepted release environment.
 
 The existing CI evidence should be reused; do not rerun or reopen passing areas without a changed code path, changed test, or new failure evidence.
+
+
+### 20.16 Seller-provisioning Staging deployment prerequisites (source review only, 2026-12-10)
+
+Reviewed source files on `ci/seller-profile-lookup-pg16`:
+
+| File | Reviewed blob SHA | Purpose |
+|---|---|---|
+| `supabase/functions/create-seller-account/index.ts` | `bd93791d2c1360596442b990d7cb4066b5a28828` | Seller-provisioning Edge Function with narrow lookup-RPC fallback. |
+| `supabase/migrations/20261210140000_seller_profile_lookup_rpc.sql` | `6411134f88b7ee1f12baa0324a29e2413942be99` | Service-role-only lookup RPC and no direct `users` table grant. |
+| `tests/phase3-seller-profile-lookup-rpc-regression.sql` | `90fcc1c5dceedf06e85de708df782727c0f0b19d` | PostgreSQL RPC behavior/ACL regression. |
+| `tests/seller-provisioning-e2e.sh` | `f478902b9d8861b6f73e810aecbf84149ae1e2bc` | Real Auth/PostgREST/Edge Function existing-profile recovery E2E. |
+| `supabase/config.toml` | `5452703fd7772e026845ac680a498102223bd468` | `create-seller-account` has `verify_jwt = true`. |
+
+The Edge Function requires runtime values `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the custom secret `SELLER_TEMP_PASSWORD_SECRET`. The custom secret must be at least 32 characters; otherwise the function returns `503 seller_provisioning_unavailable`. The three Supabase runtime values are read from the Edge runtime environment. The custom secret's current Staging presence/value was not inspected and must never be printed; verify presence securely as part of the approved deployment procedure.
+
+The function requires a valid bearer JWT, validates the API key against the anon key, and confirms the caller through Auth `getUser`. Keep `verify_jwt = true`; do not weaken JWT verification. The migration must be applied before deploying the Edge Function version that calls `lookup_seller_profile_by_auth`.
+
+**No deployment was performed.** The Staging Edge Function list was empty, and the migration remains unapplied there. These source prerequisites are ready for an integrated, explicitly approved Staging execution plan; they are not authorization to set secrets, apply the migration, or deploy the function.
