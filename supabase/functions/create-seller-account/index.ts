@@ -215,10 +215,10 @@ Deno.serve(async (req: Request) => {
       appUserId = createdProfile;
     } else {
       const { data: existingProfile, error: lookupError } = await serviceClient
-        .from("users")
-        .select("id, store_id, auth_user_id, phone_normalized")
-        .eq("auth_user_id", authUserId)
-        .eq("store_id", reservation.store_id)
+        .rpc("lookup_seller_profile_by_auth", {
+          p_store_id: reservation.store_id,
+          p_auth_user_id: authUserId,
+        })
         .maybeSingle();
       if (
         lookupError ||
