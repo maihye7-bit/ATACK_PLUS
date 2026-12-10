@@ -193,4 +193,70 @@ BEGIN
 END
 $internal_search_path_regression$;
 
+
+-- Exercise the real PostgreSQL EXECUTE denial path, not only ACL catalog
+-- predicates. These internal helpers must remain unavailable to application
+-- roles even though their fixed search_path is now present.
+SET LOCAL ROLE authenticated;
+DO $internal_function_execute_denial$
+DECLARE
+  v_name TEXT;
+  v_call TEXT;
+  v_message TEXT;
+  v_denied BOOLEAN;
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT * FROM (VALUES
+      ('check_and_mark_processed',
+       'public.check_and_mark_processed(' ||
+       quote_literal('a9100000-0000-4000-8000-000000000001') || '::uuid,' ||
+       quote_literal('a9100000-0000-4000-8000-000000000002') || '::uuid,' ||
+       quote_literal('sync_insert') || ',' || quote_literal('categories') || ',' ||
+       quote_literal('a9100000-0000-4000-8000-000000000003') || '::uuid,' ||
+       quote_literal('denial-test') || ')'),
+      ('check_idempotency_and_process',
+       'public.check_idempotency_and_process(' ||
+       quote_literal('a9100000-0000-4000-8000-000000000001') || '::uuid,' ||
+       quote_literal('a9100000-0000-4000-8000-000000000002') || '::uuid,' ||
+       quote_literal('sync_insert') || ',' || quote_literal('categories') || ',' ||
+       quote_literal('a9100000-0000-4000-8000-000000000003') || '::uuid,\'{}\'::jsonb)'),
+      ('log_change',
+       'public.log_change(' ||
+       quote_literal('a9100000-0000-4000-8000-000000000001') || '::uuid,' ||
+       quote_literal('categories') || ',' ||
+       quote_literal('a9100000-0000-4000-8000-000000000003') || '::uuid,' ||
+       quote_literal('UPDATE') || ',NULL,NULL)'),
+      ('process_outbox_entry',
+       'public.process_outbox_entry(' ||
+       quote_literal('a9100000-0000-4000-8000-000000000002') || '::uuid,' ||
+       quote_literal('SYNCED') || ',NULL)'),
+      ('trg_stock_last_updated_fn','public.trg_stock_last_updated_fn()'),
+      ('update_updated_at_column','public.update_updated_at_column()'),
+      ('validate_payment_allocations','public.validate_payment_allocations()'),
+      ('validate_purchase_return_same_store','public.validate_purchase_return_same_store()'),
+      ('validate_supplier_payment_allocations','public.validate_supplier_payment_allocations()')
+    ) AS calls(function_name, invocation)
+  LOOP
+    v_denied := FALSE;
+    BEGIN
+      EXECUTE 'SELECT ' || r.invocation;
+      RAISE EXCEPTION 'Application role unexpectedly executed internal function %', r.function_name;
+    EXCEPTION WHEN insufficient_privilege THEN
+      GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+      IF v_message IS DISTINCT FROM
+         'permission denied for function ' || r.function_name THEN
+        RAISE EXCEPTION 'Unexpected denial message for %: %', r.function_name, v_message;
+      END IF;
+      v_denied := TRUE;
+    END;
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'Missing EXECUTE denial for %', r.function_name;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'PASS: authenticated EXECUTE is denied for all nine internal functions with stable PostgreSQL permission errors';
+END
+$internal_function_execute_denial$;
+RESET ROLE;
+
 ROLLBACK;
