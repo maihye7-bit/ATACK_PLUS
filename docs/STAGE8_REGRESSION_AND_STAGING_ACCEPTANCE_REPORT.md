@@ -115,3 +115,12 @@ The user explicitly approved a branch-only repair of the nine SECURITY INVOKER, 
 ### Search-path hardening implementation — CI pending (2026-12-10)
 
 The branch-only change now contains migration `20261210150000_internal_function_search_path_hardening.sql`, focused test `tests/phase3-internal-search-path-regression.sql`, and workflow steps in both the full SQL smoke and PG16 seller-lookup workflows. The migration only sets the fixed path `pg_catalog, extensions, public, pg_temp` on the nine approved SECURITY INVOKER functions; it does not change function bodies, owners, ACLs, or trigger bindings. The regression checks catalog/ACL/trigger contracts, public-schema CREATE denial, temp-shadow resistance, and idempotency first/replay/payload-mismatch behavior. CI is pending; this gate remains OPEN until logs prove the new test and all existing suites pass.
+
+
+### Search-path repair CI result (2026-12-10)
+
+**PASS:** full SQL migration smoke run `48640004857`; the new test explicitly emitted `PASS: nine internal search_path contracts, owner-only ACLs, trigger bindings, public CREATE denial, temp-shadow resistance and idempotency replay`. The full SQL job completed successfully. The PG16 database/migration job passed in runs `48640004860` and `48640105873`. Supabase Auth integration run `48640004877` passed and explicitly verified real Edge Function existing-profile recovery through `lookup_seller_profile_by_auth`, exactly one linked seller profile, and no direct `users` access.
+
+**Separate OPEN harness failure:** the overall PG16 workflow runs failed in their separate local Edge Function E2E job because Supabase CLI 3.4.0 skipped the `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` entries from the temporary env file (`Env name cannot start with SUPABASE_, skipping`), followed by HTTP 502. The independent full Auth integration workflow passed the same real Edge Function recovery path. Classify this as a local PG16 workflow harness issue, not a migration/search_path regression. It is outside the approved nine-function repair and remains open separately.
+
+**Repair status:** nine-function migration/test is PASS in SQL and PG16 database jobs; full SQL CI and Auth integration are PASS. Overall PG16 E2E workflow remains open due the isolated harness failure. No hosted Staging/Production change or deployment occurred.
