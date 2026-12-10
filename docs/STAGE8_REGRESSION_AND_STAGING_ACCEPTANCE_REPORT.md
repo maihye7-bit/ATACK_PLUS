@@ -110,3 +110,8 @@ The reviewed Edge Function source requires `SUPABASE_URL`, `SUPABASE_ANON_KEY`, 
 ### Approved search_path hardening work item (2026-12-10)
 
 The user explicitly approved a branch-only repair of the nine SECURITY INVOKER, owner-only functions listed in plan section 20.17. The intended change is only a fixed function-level `search_path = pg_catalog, extensions, public, pg_temp`; ownership, invoker status, ACLs, function bodies and trigger definitions must remain unchanged. A focused regression must verify exact catalog state, trigger attachments, non-executable app-role ACLs, public-schema CREATE restrictions and temporary-object shadow resistance, while the existing business/sync suites preserve behavior and error contracts. This is a disposable-CI-only change; it does not authorize Staging/Production writes or deployments.
+
+
+### Search-path hardening implementation — CI pending (2026-12-10)
+
+The branch-only change now contains migration `20261210150000_internal_function_search_path_hardening.sql`, focused test `tests/phase3-internal-search-path-regression.sql`, and workflow steps in both the full SQL smoke and PG16 seller-lookup workflows. The migration only sets the fixed path `pg_catalog, extensions, public, pg_temp` on the nine approved SECURITY INVOKER functions; it does not change function bodies, owners, ACLs, or trigger bindings. The regression checks catalog/ACL/trigger contracts, public-schema CREATE denial, temp-shadow resistance, and idempotency first/replay/payload-mismatch behavior. CI is pending; this gate remains OPEN until logs prove the new test and all existing suites pass.
