@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:atack_plus/src/owner_store_locator.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -133,7 +132,7 @@ class AccountAuthFailure implements Exception {
 
 abstract interface class AccountAuthGateway {
   Future<AuthenticatedAccount> signInOwner({
-    required String qrPayload,
+    required String email,
     required String password,
   });
 
@@ -163,18 +162,23 @@ class AccountAuthService implements AccountAuthGateway {
 
   @override
   Future<AuthenticatedAccount> signInOwner({
-    required String qrPayload,
+    required String email,
     required String password,
   }) async {
-    final locator = OwnerStoreLocator.parseQrPayload(qrPayload);
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+        .hasMatch(normalizedEmail)) {
+      throw const AccountAuthFailure('أدخل بريداً إلكترونياً صالحاً.');
+    }
+
     final user = await _signIn(
-      email: locator.internalAuthEmail,
+      email: normalizedEmail,
       password: password,
     );
     final account = await _loadAccount(user);
-    if (!account.isOwner || account.storeId != locator.storeId) {
-      await _client.auth.signOut();
-      throw const AccountAuthFailure('بيانات المتجر لا تطابق حساب مالك نشطاً.');
+    if (!account.isOwner) {
+      await signOut();
+      throw const AccountAuthFailure('هذا الحساب ليس حساب مالك نشطاً.');
     }
     await _accountStorage.write(account);
     return account;

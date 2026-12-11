@@ -1,7 +1,5 @@
 import 'package:atack_plus/src/account_auth_service.dart';
-import 'package:atack_plus/src/owner_store_locator.dart';
 import 'package:atack_plus/src/seller_identity.dart';
-import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,7 +19,7 @@ class AccountLoginPage extends StatefulWidget {
 
 class _AccountLoginPageState extends State<AccountLoginPage> {
   final _formKey = GlobalKey<FormState>();
-  final _locatorController = TextEditingController();
+  final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -31,19 +29,10 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
 
   @override
   void dispose() {
-    _locatorController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     _passwordController.dispose();
     super.dispose();
-  }
-
-  Future<void> _scanStoreQr() async {
-    final payload = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(builder: (_) => const _StoreQrScannerPage()),
-    );
-    if (payload != null && mounted) {
-      _locatorController.text = payload;
-    }
   }
 
   Future<void> _submit() async {
@@ -52,7 +41,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     try {
       final account = _ownerLogin
           ? await widget.authGateway.signInOwner(
-              qrPayload: _locatorController.text.trim(),
+              email: _emailController.text.trim(),
               password: _passwordController.text,
             )
           : await widget.authGateway.signInSeller(
@@ -151,34 +140,28 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
               const SizedBox(height: 22),
               if (_ownerLogin) ...[
                 const Text(
-                  'رمز المتجر QR',
+                  'البريد الإلكتروني',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 9),
                 TextFormField(
-                  key: const Key('store-locator-field'),
-                  controller: _locatorController,
+                  key: const Key('owner-email-field'),
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  decoration: InputDecoration(
-                    hintText: 'امسح QR الخاص بالمتجر',
-                    prefixIcon: const Icon(Icons.qr_code_2),
-                    suffixIcon: IconButton(
-                      key: const Key('scan-store-qr'),
-                      tooltip: 'مسح رمز المتجر',
-                      onPressed: _isSubmitting ? null : _scanStoreQr,
-                      icon: const Icon(Icons.camera_alt_outlined),
-                    ),
+                  decoration: const InputDecoration(
+                    hintText: 'name@example.com',
+                    prefixIcon: Icon(Icons.email_outlined),
                   ),
                   validator: (value) {
                     if (!_ownerLogin) return null;
-                    if (value == null || value.trim().isEmpty) {
-                      return 'امسح رمز QR الخاص بالمتجر';
-                    }
-                    try {
-                      OwnerStoreLocator.parseQrPayload(value.trim());
-                    } on FormatException {
-                      return 'رمز QR الخاص بالمتجر غير صالح';
+                    final email = value?.trim() ?? '';
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(email)) {
+                      return 'أدخل بريداً إلكترونياً صالحاً';
                     }
                     return null;
                   },
@@ -289,38 +272,6 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StoreQrScannerPage extends StatefulWidget {
-  const _StoreQrScannerPage();
-
-  @override
-  State<_StoreQrScannerPage> createState() => _StoreQrScannerPageState();
-}
-
-class _StoreQrScannerPageState extends State<_StoreQrScannerPage> {
-  bool _completed = false;
-
-  void _onDetect(BarcodeCapture capture) {
-    if (_completed) return;
-    final value = capture.barcode.text;
-    if (value.isEmpty) return;
-    try {
-      OwnerStoreLocator.parseQrPayload(value);
-    } on FormatException {
-      return;
-    }
-    _completed = true;
-    Navigator.of(context).pop(value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('مسح رمز المتجر')),
-      body: BarcodeScanner(onDetect: _onDetect),
     );
   }
 }
