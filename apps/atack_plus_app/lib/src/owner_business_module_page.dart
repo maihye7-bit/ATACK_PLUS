@@ -49,34 +49,39 @@ class OwnerBusinessModulePage extends StatefulWidget {
 
 class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   late Future<OwnerModuleSnapshot> _snapshot;
+  String _accountSearchQuery = '';
 
   Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
-    final controller = TextEditingController(
-      text: _amount(product['default_sale_price']),
-    );
+    var price = _amount(product['default_sale_price']);
     var saving = false;
-    try {
-      await showDialog<void>(
+    await showDialog<void>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: const Text('تعديل السعر الأساسي'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'السعر'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      key: const Key('product-base-price-field'),
+                      initialValue: price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (value) => price = value,
+                      decoration: const InputDecoration(labelText: 'السعر'),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
+                      'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
-                  'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
-                ),
-              ],
+              ),
             ),
             actions: [
               TextButton(
@@ -91,7 +96,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         try {
                           await _operationQueue().updateProductBasePrice(
                             existing: product.cast<String, Object?>(),
-                            newPrice: controller.text,
+                            newPrice: price,
                           );
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext);
@@ -115,10 +120,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             ],
           ),
         ),
-      );
-    } finally {
-      controller.dispose();
-    }
+    );
   }
 
   @override
@@ -166,10 +168,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       'purchases',
       'purchase_items',
       'purchase_returns',
+      'purchase_return_items',
       'supplier_ledger',
       'supplier_payments',
       'purchase_receipts',
+      'purchase_receipt_items',
       'purchase_closures',
+      'purchase_closure_items',
       'purchase_amendments',
     ],
     OwnerBusinessModule.finance => const [
@@ -276,6 +281,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         SyncOperationType.productUnitUpsert,
       },
       OwnerBusinessModule.purchases => {
+        SyncOperationType.supplierCreate,
+        SyncOperationType.supplierUpdate,
         SyncOperationType.purchaseCreate,
         SyncOperationType.purchaseReceipt,
         SyncOperationType.purchaseReturn,
@@ -284,6 +291,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         SyncOperationType.supplierPayment,
       },
       OwnerBusinessModule.customers => {
+        SyncOperationType.customerCreate,
+        SyncOperationType.customerUpdate,
         SyncOperationType.customerPayment,
         SyncOperationType.customerReturnSettlement,
       },
@@ -357,6 +366,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     return switch (widget.module) {
       OwnerBusinessModule.purchases => [
         FilledButton.icon(
+          onPressed: _createSupplier,
+          icon: const Icon(Icons.person_add_alt_1_outlined),
+          label: const Text('إضافة مورد دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
           onPressed: () => _createPurchase(records),
           icon: const Icon(Icons.add_shopping_cart),
           label: const Text('تسجيل شراء دون اتصال'),
@@ -376,6 +391,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       ],
       OwnerBusinessModule.customers => [
         FilledButton.icon(
+          onPressed: _createCustomer,
+          icon: const Icon(Icons.person_add_alt_1_outlined),
+          label: const Text('إضافة عميل دون اتصال'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
           onPressed: () => _recordCustomerPayment(records),
           icon: const Icon(Icons.payments_outlined),
           label: const Text('تسجيل دفعة عميل دون اتصال'),
@@ -421,8 +442,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'يمكن تعديل السعر الأساسي بعملية مستقلة؛ أسعار الوحدات المخصصة لا تتغير. '
-          'المنتج الجديد يبقى بسعر 0 حتى ترحيل سعره للخادم.',
+          'يُحفظ سعر البيع الأساسي كعملية مستقلة بعد إنشاء المنتج؛ '
+          'ولا تتغير أسعار وحدات البيع المخصصة.',
         ),
       ],
       OwnerBusinessModule.reports => const [
@@ -437,33 +458,227 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     userId: widget.ownerUserId,
   );
 
-  Future<void> _createProduct() async {
-    final name = TextEditingController();
-    final barcode = TextEditingController();
-    final description = TextEditingController();
-    var primaryUnitId = 'pcs';
+  String _partyFieldLabel(String field) => switch (field) {
+    'code' => 'الرمز',
+    'name' => 'الاسم',
+    'phone' => 'الهاتف',
+    'address' => 'العنوان',
+    'city' => 'المدينة',
+    'tax_number' => 'الرقم الجبائي',
+    'contact_person' => 'الشخص المسؤول',
+    'payment_terms' => 'شروط الدفع',
+    _ => field,
+  };
+
+  Map<String, Object?> _partyChanges(Map<String, String> values) => {
+    for (final entry in values.entries)
+      entry.key: entry.key == 'code' || entry.key == 'name'
+          ? entry.value.trim()
+          : (entry.value.trim().isEmpty ? null : entry.value.trim()),
+  };
+
+  Future<void> _showPartyEditor({
+    required String title,
+    required List<String> fields,
+    Map<String, dynamic>? existing,
+    required Future<String> Function(Map<String, String>) save,
+  }) async {
+    // Form fields own their editing state for the lifetime of the dialog route.
+    // This avoids disposing controllers while the reverse transition is still
+    // rebuilding the outgoing dialog.
+    final values = <String, String>{
+      for (final field in fields)
+        field: existing?[field]?.toString() ?? '',
+    };
     var saving = false;
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('منتج جديد'),
-            content: SingleChildScrollView(
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    controller: name,
+                  for (final field in fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: TextFormField(
+                        initialValue: values[field],
+                        keyboardType: field == 'phone'
+                            ? TextInputType.phone
+                            : TextInputType.text,
+                        onChanged: (value) => values[field] = value,
+                        decoration: InputDecoration(
+                          labelText: _partyFieldLabel(field),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() => saving = true);
+                      try {
+                        await save(values);
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        _reload();
+                        _showMessage(
+                          'حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.',
+                        );
+                      } on ArgumentError catch (error) {
+                        _showMessage(
+                          error.message?.toString() ?? 'بيانات غير صالحة.',
+                        );
+                        setDialogState(() => saving = false);
+                      } on FormatException catch (error) {
+                        _showMessage(error.message);
+                        setDialogState(() => saving = false);
+                      }
+                    },
+              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createCustomer() => _showPartyEditor(
+    title: 'عميل جديد',
+    fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
+    save: (values) => _operationQueue().createCustomer(
+      code: values['code']!,
+      name: values['name']!,
+      phone: values['phone'],
+      address: values['address'],
+      city: values['city'],
+      taxNumber: values['tax_number'],
+    ),
+  );
+
+  Future<void> _editCustomer(Map<String, dynamic> customer) =>
+      _showPartyEditor(
+        title: 'تعديل بيانات العميل',
+        existing: customer,
+        fields: const [
+          'code',
+          'name',
+          'phone',
+          'address',
+          'city',
+          'tax_number',
+        ],
+        save: (values) => _operationQueue().updateCustomer(
+          existing: customer.cast<String, Object?>(),
+          changes: _partyChanges(values),
+        ),
+      );
+
+  Future<void> _createSupplier() => _showPartyEditor(
+    title: 'مورد جديد',
+    fields: const [
+      'code',
+      'name',
+      'phone',
+      'address',
+      'city',
+      'tax_number',
+      'contact_person',
+      'payment_terms',
+    ],
+    save: (values) => _operationQueue().createSupplier(
+      code: values['code']!,
+      name: values['name']!,
+      phone: values['phone'],
+      address: values['address'],
+      city: values['city'],
+      taxNumber: values['tax_number'],
+      contactPerson: values['contact_person'],
+      paymentTerms: values['payment_terms'],
+    ),
+  );
+
+  Future<void> _editSupplier(Map<String, dynamic> supplier) =>
+      _showPartyEditor(
+        title: 'تعديل بيانات المورد',
+        existing: supplier,
+        fields: const [
+          'code',
+          'name',
+          'phone',
+          'address',
+          'city',
+          'tax_number',
+          'contact_person',
+          'payment_terms',
+        ],
+        save: (values) => _operationQueue().updateSupplier(
+          existing: supplier.cast<String, Object?>(),
+          changes: _partyChanges(values),
+        ),
+      );
+
+  Future<void> _createProduct() async {
+    var name = '';
+    var barcode = '';
+    var description = '';
+    var salePrice = '';
+    var primaryUnitId = 'pcs';
+    var saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('منتج جديد'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    key: const Key('product-name-field'),
+                    initialValue: name,
+                    onChanged: (value) => name = value,
                     decoration: const InputDecoration(labelText: 'الاسم'),
                   ),
-                  TextField(
-                    controller: barcode,
+                  TextFormField(
+                    key: const Key('product-barcode-field'),
+                    initialValue: barcode,
+                    onChanged: (value) => barcode = value,
                     decoration: const InputDecoration(labelText: 'الباركود'),
                   ),
-                  TextField(
-                    controller: description,
+                  TextFormField(
+                    key: const Key('product-description-field'),
+                    initialValue: description,
+                    onChanged: (value) => description = value,
                     decoration: const InputDecoration(labelText: 'الوصف'),
+                  ),
+                  TextFormField(
+                    key: const Key('product-sale-price-field'),
+                    initialValue: salePrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (value) => salePrice = value,
+                    decoration: const InputDecoration(
+                      labelText: 'سعر البيع الأساسي',
+                      helperText: 'أدخل السعر الذي سيُستخدم افتراضياً عند البيع',
+                    ),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: primaryUnitId,
@@ -493,12 +708,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       }
                     },
                   ),
-                  const Text(
-                    'السعر غير قابل للتعيين حالياً؛ سيبقى 0، وسيمنع الخادم البيع حتى إضافة مسار سعر معتمد.',
-                  ),
                 ],
               ),
             ),
+          ),
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
@@ -511,17 +724,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         setDialogState(() => saving = true);
                         try {
                           await _operationQueue().createProduct(
-                            name: name.text,
+                            name: name,
                             primaryUnitId: primaryUnitId,
-                            barcode: barcode.text,
-                            description: description.text,
+                            barcode: barcode,
+                            description: description,
+                            defaultSalePrice: salePrice,
                           );
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext);
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ المنتج محلياً؛ لا يمكن بيعه قبل ضبط سعر معتمد.',
+                            'حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.',
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
@@ -530,7 +744,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           _showMessage(
                             error.message?.toString() ?? 'قيمة غير صالحة.',
                           );
-                          setDialogState(() => saving = false);
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
+                        } catch (error) {
+                          _showMessage('تعذر حفظ المنتج محلياً: $error');
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
                         }
                       },
                 child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
@@ -539,11 +760,6 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           ),
         ),
       );
-    } finally {
-      name.dispose();
-      barcode.dispose();
-      description.dispose();
-    }
   }
 
   Future<void> _manageProductUnits(
@@ -1891,14 +2107,20 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .toList();
     final products = records['products']!
         .where((row) => row['is_active'] != false && row['deleted_at'] == null)
+        .where((row) => row['id'] is String && (row['id'] as String).isNotEmpty)
         .toList();
     if (locations.isEmpty) {
       _showMessage('زامن مستودعاً نشطاً أولاً.');
       return;
     }
+    if (products.isEmpty) {
+      _showMessage('زامن منتجاً نشطاً واحداً على الأقل لبدء الجرد.');
+      return;
+    }
     final reason = TextEditingController();
     String? locationId = locations.first['id']?.toString();
     var countMode = 'FULL';
+    final selectedProductIds = <String>{};
     var saving = false;
     try {
       await showDialog<void>(
@@ -1906,41 +2128,69 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: const Text('بدء جرد مخزون'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: locationId,
-                  decoration: const InputDecoration(labelText: 'المستودع'),
-                  items: locations
-                      .map(
-                        (row) => DropdownMenuItem(
-                          value: row['id']?.toString(),
-                          child: Text(_text(row, 'name')),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) =>
-                      setDialogState(() => locationId = value),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: countMode,
-                  decoration: const InputDecoration(labelText: 'نطاق الجرد'),
-                  items: const [
-                    DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
-                    DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: locationId,
+                    decoration: const InputDecoration(labelText: 'المستودع'),
+                    items: locations
+                        .map(
+                          (row) => DropdownMenuItem(
+                            value: row['id']?.toString(),
+                            child: Text(_text(row, 'name')),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) =>
+                        setDialogState(() => locationId = value),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: countMode,
+                    decoration: const InputDecoration(labelText: 'نطاق الجرد'),
+                    items: const [
+                      DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
+                      DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => countMode = value);
+                      }
+                    },
+                  ),
+                  if (countMode == 'PARTIAL') ...[
+                    const SizedBox(height: 8),
+                    const Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('اختر المنتجات المشمولة في الجرد الجزئي'),
+                    ),
+                    ...products.map((product) {
+                      final productId = product['id'] as String;
+                      return CheckboxListTile(
+                        key: Key('inventory-count-product-$productId'),
+                        contentPadding: EdgeInsets.zero,
+                        value: selectedProductIds.contains(productId),
+                        title: Text(_text(product, 'name')),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        onChanged: saving
+                            ? null
+                            : (selected) => setDialogState(() {
+                                if (selected == true) {
+                                  selectedProductIds.add(productId);
+                                } else {
+                                  selectedProductIds.remove(productId);
+                                }
+                              }),
+                      );
+                    }),
                   ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setDialogState(() => countMode = value);
-                    }
-                  },
-                ),
-                TextField(
-                  controller: reason,
-                  decoration: const InputDecoration(labelText: 'سبب الجرد'),
-                ),
-              ],
+                  TextField(
+                    controller: reason,
+                    decoration: const InputDecoration(labelText: 'سبب الجرد'),
+                  ),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -1952,15 +2202,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     ? null
                     : () async {
                         if (locationId == null) return;
+                        if (countMode == 'PARTIAL' &&
+                            selectedProductIds.isEmpty) {
+                          _showMessage('اختر منتجاً واحداً على الأقل للجرد الجزئي.');
+                          return;
+                        }
                         setDialogState(() => saving = true);
                         try {
                           await _operationQueue().createInventoryCount(
                             locationId: locationId!,
                             countMode: countMode,
                             reason: reason.text,
-                            productIds:
-                                countMode == 'PARTIAL' && products.isNotEmpty
-                                ? [products.first['id'].toString()]
+                            productIds: countMode == 'PARTIAL'
+                                ? selectedProductIds.toList()
                                 : const [],
                           );
                           if (dialogContext.mounted) {
@@ -2288,15 +2542,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final stock = records['stock']!;
     final alerts = records['stock_alerts']!;
     final movements = records['stock_movements']!;
+    final activeProductIds = products
+        .where((product) =>
+            product['is_active'] != false && product['deleted_at'] == null)
+        .map((product) => product['id'])
+        .whereType<String>()
+        .toSet();
+    final productsWithBalance = stock
+        .where((row) =>
+            activeProductIds.contains(row['product_id']) &&
+            _decimal(row['quantity']).scaledValue != 0)
+        .map((row) => row['product_id'])
+        .whereType<String>()
+        .toSet();
+    final unacknowledgedAlerts = alerts
+        .where((alert) => alert['is_acknowledged'] != true)
+        .length;
     return [
-      _summary(
-        'أصناف لها رصيد',
-        stock
-            .where((row) => _decimal(row['quantity']).scaledValue != 0)
-            .length
-            .toString(),
-      ),
-      _summary('تنبيهات المخزون', alerts.length.toString()),
+      _summary('أصناف لها رصيد', productsWithBalance.length.toString()),
+      _summary('تنبيهات المخزون', unacknowledgedAlerts.toString()),
       _summary('حركات المخزون', movements.length.toString()),
       if (stock.isEmpty) _emptyState(),
       ...stock.map((row) {
@@ -2499,17 +2763,109 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     }
   }
 
+  Widget _accountSearchField() => TextField(
+    key: const Key('owner-account-search'),
+    decoration: const InputDecoration(
+      prefixIcon: Icon(Icons.search),
+      labelText: 'بحث بالاسم أو الهاتف أو الرمز',
+      border: OutlineInputBorder(),
+    ),
+    onChanged: (value) => setState(
+      () => _accountSearchQuery = value.trim().toLowerCase(),
+    ),
+  );
+
+  bool _matchesAccountSearch(Map<String, dynamic> row) {
+    if (_accountSearchQuery.isEmpty) return true;
+    return ['name', 'phone', 'code', 'city']
+        .map((key) => row[key]?.toString().toLowerCase() ?? '')
+        .any((value) => value.contains(_accountSearchQuery));
+  }
+
+  Future<void> _showAccountStatement({
+    required String accountName,
+    required String accountType,
+    required List<Map<String, dynamic>> entries,
+  }) async {
+    final orderedEntries = [...entries]
+      ..sort((left, right) {
+        final leftDate = DateTime.tryParse(
+          left['created_at']?.toString() ?? '',
+        );
+        final rightDate = DateTime.tryParse(
+          right['created_at']?.toString() ?? '',
+        );
+        return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0))
+            .compareTo(leftDate ?? DateTime.fromMillisecondsSinceEpoch(0));
+      });
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('كشف حساب $accountType — $accountName'),
+        content: SizedBox(
+          width: 640,
+          height: 420,
+          child: orderedEntries.isEmpty
+              ? const Center(child: Text('لا توجد حركات حساب محلية لهذا الطرف.'))
+              : ListView.separated(
+                  itemCount: orderedEntries.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final entry = orderedEntries[index];
+                    final balance = entry['balance'];
+                    return ListTile(
+                      title: Text(_text(entry, 'type')),
+                      subtitle: Text(
+                        '${_text(entry, 'description')}\n'
+                        '${_text(entry, 'created_at')} · '
+                        'مرجع: ${_text(entry, 'reference_id')}',
+                      ),
+                      isThreeLine: true,
+                      trailing: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(_amount(entry['amount'])),
+                          Text(
+                            balance == null
+                                ? 'الرصيد: —'
+                                : 'الرصيد: ${_amount(balance)}',
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
   List<Widget> _buildCustomers(
     Map<String, List<Map<String, dynamic>>> records,
   ) {
-    final customers = records['customers']!;
+    final allCustomers = records['customers']!;
+    final customers = allCustomers.where(_matchesAccountSearch).toList();
     final payments = records['customer_payments']!;
+    final ledgers = records['customer_ledgers']!;
     return [
-      _summary('العملاء', customers.length.toString()),
+      _summary('العملاء النشطون', _activeCount(allCustomers).toString()),
       _summary('دفعات مسجلة', payments.length.toString()),
-      if (customers.isEmpty) _emptyState(),
-      ...customers.map(
-        (customer) => Card(
+      _accountSearchField(),
+      if (customers.isEmpty)
+        _emptyState(),
+      ...customers.map((customer) {
+        final customerId = customer['id']?.toString();
+        final statement = ledgers
+            .where((row) => row['customer_id']?.toString() == customerId)
+            .toList();
+        return Card(
           child: ListTile(
             title: Text(_text(customer, 'name')),
             subtitle: Text(
@@ -2517,34 +2873,163 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               'الدين: ${_amount(customer['current_debt'])} · '
               'الرصيد الدائن: ${_amount(customer['credit_balance'])}',
             ),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  key: Key('customer-statement-$customerId'),
+                  tooltip: 'كشف حساب العميل',
+                  onPressed: () => _showAccountStatement(
+                    accountName: _text(customer, 'name'),
+                    accountType: 'العميل',
+                    entries: statement,
+                  ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+                IconButton(
+                  key: Key('customer-edit-$customerId'),
+                  tooltip: 'تعديل بيانات العميل',
+                  onPressed: () => _editCustomer(customer),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     ];
   }
 
   List<Widget> _buildPurchases(
     Map<String, List<Map<String, dynamic>>> records,
   ) {
-    final suppliers = records['suppliers']!;
+    final allSuppliers = records['suppliers']!;
+    final suppliers = allSuppliers.where(_matchesAccountSearch).toList();
     final purchases = records['purchases']!;
     final supplierPayments = records['supplier_payments']!;
+    final supplierLedger = records['supplier_ledger']!;
+    final purchaseItems = records['purchase_items']!;
+    final receipts = records['purchase_receipts']!;
+    final receiptItems = records['purchase_receipt_items']!;
+    final closures = records['purchase_closures']!;
+    final closureItems = records['purchase_closure_items']!;
+    final amendments = records['purchase_amendments']!;
+    final returns = records['purchase_returns']!;
+    final returnItems = records['purchase_return_items']!;
+    final products = records['products']!;
+    String productName(Object? id) {
+      final product = _findById(products, id);
+      return product == null ? (id?.toString() ?? '—') : _text(product, 'name');
+    }
+
     return [
-      _summary('الموردون', suppliers.length.toString()),
-      _summary('المشتريات', purchases.length.toString()),
+      _summary('الموردون النشطون', _activeCount(allSuppliers).toString()),
+      _summary(
+        'المشتريات غير المحذوفة',
+        purchases.where((row) => row['deleted_at'] == null).length.toString(),
+      ),
       _summary('دفعات الموردين', supplierPayments.length.toString()),
+      _accountSearchField(),
       if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
       ...purchases.map((purchase) {
-        final supplier = _findById(suppliers, purchase['supplier_id']);
+        final purchaseId = purchase['id']?.toString();
+        final lines = purchaseItems
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final purchaseReceipts = receipts
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final receiptIds = purchaseReceipts.map((row) => row['id']?.toString()).toSet();
+        final relatedReceiptItems = receiptItems
+            .where((row) => receiptIds.contains(row['receipt_id']?.toString()))
+            .toList();
+        final purchaseClosures = closures
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final closureIds = purchaseClosures.map((row) => row['id']?.toString()).toSet();
+        final relatedClosureItems = closureItems
+            .where((row) => closureIds.contains(row['closure_id']?.toString()))
+            .toList();
+        final purchaseAmendments = amendments
+            .where((row) => row['purchase_id']?.toString() == purchaseId)
+            .toList();
+        final purchaseReturns = returns
+            .where((row) => row['original_purchase_id']?.toString() == purchaseId)
+            .toList();
+        final returnIds = purchaseReturns.map((row) => row['id']?.toString()).toSet();
+        final relatedReturnItems = returnItems
+            .where((row) => returnIds.contains(row['return_id']?.toString()))
+            .toList();
+        final supplier = _findById(allSuppliers, purchase['supplier_id']);
         return Card(
-          child: ListTile(
+          child: ExpansionTile(
+            key: Key('owner-purchase-details-' + (purchaseId ?? '')),
             title: Text(_text(purchase, 'purchase_number')),
             subtitle: Text(
-              'المورد: ${supplier == null ? '—' : _text(supplier, 'name')} · '
-              'الإجمالي: ${_amount(purchase['total_amount'])} · '
-              'المتبقي: ${_amount(purchase['remaining_amount'])} · '
-              'الحالة: ${_text(purchase, 'status')}',
+              'المورد: ' + (supplier == null ? '—' : _text(supplier, 'name')) +
+              ' · الإجمالي: ' + _amount(purchase['total_amount']) +
+              ' · المتبقي: ' + _amount(purchase['remaining_amount']) +
+              ' · الحالة: ' + _text(purchase, 'status'),
             ),
+            children: [
+              if (lines.isEmpty)
+                const ListTile(title: Text('لا توجد تفاصيل أصناف محلية لهذا الشراء.')),
+              ...lines.map((line) {
+                final lineId = line['id']?.toString();
+                final relatedLineReceipts = relatedReceiptItems
+                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .toList();
+                final relatedLineClosures = relatedClosureItems
+                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .toList();
+                return ListTile(
+                  dense: true,
+                  title: Text(productName(line['product_id'])),
+                  subtitle: Text(
+                    'المطلوب: ' + _amount(line['quantity']) +
+                    ' · المقبول: ' + _sum(relatedLineReceipts.map((row) => row['accepted_quantity'])) +
+                    ' · المرفوض: ' + _sum(relatedLineReceipts.map((row) => row['rejected_quantity'])) +
+                    ' · المغلق: ' + _sum(relatedLineClosures.map((row) => row['quantity'])),
+                  ),
+                );
+              }),
+              if (purchaseReceipts.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: Text('سجلات الاستلام: ' + purchaseReceipts.length.toString()),
+                  subtitle: Text(
+                    'الكمية المقبولة: ' + _sum(relatedReceiptItems.map((row) => row['accepted_quantity'])) +
+                    ' · المرفوضة: ' + _sum(relatedReceiptItems.map((row) => row['rejected_quantity'])),
+                  ),
+                ),
+              if (purchaseClosures.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text('إغلاقات المتبقي: ' + purchaseClosures.length.toString()),
+                  subtitle: Text(
+                    purchaseClosures.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                  ),
+                ),
+              if (purchaseAmendments.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.edit_note),
+                  title: Text('تعديلات موثقة: ' + purchaseAmendments.length.toString()),
+                  subtitle: Text(
+                    purchaseAmendments.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                  ),
+                ),
+              if (purchaseReturns.isNotEmpty)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.assignment_return_outlined),
+                  title: Text('مرتجعات المشتريات: ' + purchaseReturns.length.toString()),
+                  subtitle: Text(
+                    'إجمالي قيمة المرتجعات المسجلة: ' + _sum(relatedReturnItems.map((row) => row['line_total'])),
+                  ),
+                ),
+            ],
           ),
         );
       }),
@@ -2553,18 +3038,41 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           padding: EdgeInsets.only(top: 12),
           child: Text('أرصدة الموردين'),
         ),
-      ...suppliers.map(
-        (supplier) => Card(
+      ...suppliers.map((supplier) {
+        final supplierId = supplier['id']?.toString();
+        final statement = supplierLedger
+            .where((row) => row['supplier_id']?.toString() == supplierId)
+            .toList();
+        return Card(
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
-              'الهاتف: ${_text(supplier, 'phone')} · '
-              'الدين: ${_amount(supplier['current_debt'])} · '
-              'الرصيد الدائن: ${_amount(supplier['credit_balance'])}',
+              'الهاتف: ' + _text(supplier, 'phone') +
+              ' · الدين: ' + _amount(supplier['current_debt']),
+            ),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  key: Key('supplier-statement-' + (supplierId ?? '')),
+                  tooltip: 'كشف حساب المورد',
+                  onPressed: () => _showAccountStatement(
+                    accountName: _text(supplier, 'name'),
+                    accountType: 'المورد',
+                    entries: statement,
+                  ),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+                IconButton(
+                  key: Key('supplier-edit-' + (supplierId ?? '')),
+                  tooltip: 'تعديل بيانات المورد',
+                  onPressed: () => _editSupplier(supplier),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             ),
           ),
-        ),
-      ),
+        );
+      }),
     ];
   }
 
@@ -2644,7 +3152,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   int _activeCount(List<Map<String, dynamic>> rows) =>
-      rows.where((row) => row['is_active'] != false).length;
+      rows
+          .where((row) =>
+              row['is_active'] != false && row['deleted_at'] == null)
+          .length;
 
   String? _cashOrBankMethod(
     List<Map<String, dynamic>> accounts,
