@@ -167,10 +167,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       'purchases',
       'purchase_items',
       'purchase_returns',
+      'purchase_return_items',
       'supplier_ledger',
       'supplier_payments',
       'purchase_receipts',
+      'purchase_receipt_items',
       'purchase_closures',
+      'purchase_closure_items',
       'purchase_amendments',
     ],
     OwnerBusinessModule.finance => const [
