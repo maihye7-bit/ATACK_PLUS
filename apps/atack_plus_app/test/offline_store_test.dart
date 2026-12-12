@@ -153,6 +153,115 @@ void main() {
     },
   );
 
+  test(
+    'optimistic local updates preserve the last server sync cursor',
+    () async {
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'customers',
+        page: <String, dynamic>{
+          'delivery_id': 'customer-seed',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'customers',
+              'record_uuid': 'customer-a',
+              'event_type': 'INSERT',
+              'sync_cursor': 12,
+              'record_json': <String, dynamic>{
+                'id': 'customer-a',
+                'store_id': 'store-a',
+                'name': 'Server name',
+              },
+            },
+          ],
+        },
+      );
+      await store.enqueueOperation(
+        operationId: 'customer-update-local',
+        storeId: 'store-a',
+        userId: 'owner-a',
+        operationType: SyncOperationType.customerUpdate,
+        entityId: 'customer-a',
+        payload: <String, Object?>{'id': 'customer-a', 'name': 'Local name'},
+        localRecords: <String, List<Map<String, Object?>>>{
+          'customers': [
+            <String, Object?>{
+              'id': 'customer-a',
+              'store_id': 'store-a',
+              'name': 'Local name',
+            },
+          ],
+        },
+      );
+      expect(
+        (await store.records(
+          storeId: 'store-a',
+          tableName: 'customers',
+        )).single['name'],
+        'Local name',
+      );
+      final rows = await (await database.open()).query(
+        'sync_records',
+        columns: <String>['sync_cursor'],
+        where: 'store_id = ? AND table_name = ? AND record_uuid = ?',
+        whereArgs: <Object?>['store-a', 'customers', 'customer-a'],
+      );
+      expect(rows.single['sync_cursor'], 12);
+      expect(await store.pendingOperations('store-a'), hasLength(1));
+    },
+  );
+
+  test(
+    'local Outbox writes cannot resurrect a tombstoned record',
+    () async {
+      await store.applyPullPage(
+        storeId: 'store-a',
+        tableName: 'tombstones',
+        page: <String, dynamic>{
+          'delivery_id': 'customer-delete',
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'table_name': 'customers',
+              'record_uuid': 'customer-deleted',
+              'event_type': 'DELETE',
+              'tombstone_id': 'customer-tombstone',
+              'sync_cursor': 18,
+              'record_json': <String, dynamic>{
+                'store_id': 'store-a',
+                'deleted_at': '2026-12-12T00:00:00Z',
+              },
+            },
+          ],
+        },
+      );
+      await expectLater(
+        store.enqueueOperation(
+          operationId: 'customer-resurrection',
+          storeId: 'store-a',
+          userId: 'owner-a',
+          operationType: SyncOperationType.customerUpdate,
+          entityId: 'customer-deleted',
+          payload: <String, Object?>{'id': 'customer-deleted'},
+          localRecords: <String, List<Map<String, Object?>>>{
+            'customers': [
+              <String, Object?>{
+                'id': 'customer-deleted',
+                'store_id': 'store-a',
+                'name': 'Must not return',
+              },
+            ],
+          },
+        ),
+        throwsStateError,
+      );
+      expect(await store.pendingOperations('store-a'), isEmpty);
+      expect(
+        await store.records(storeId: 'store-a', tableName: 'customers'),
+        isEmpty,
+      );
+    },
+  );
+
   test('offline sale outbox entry survives reopening SQLite', () async {
     const invoiceId = 'invoice-reopen-a';
     await store.enqueueOperation(

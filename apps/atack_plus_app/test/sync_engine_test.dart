@@ -439,6 +439,7 @@ void main() {
 
   test('pushes each Outbox type to its explicit RPC contract', () async {
     final calls = <String, Map<String, Object?>>{};
+    final genericPushTables = <String>[];
     var index = 0;
     for (final operationType in SyncOperationType.values) {
       final operationId = 'outbox-operation-${index++}';
@@ -454,6 +455,7 @@ void main() {
 
     final gateway = _FakeSyncRpcGateway((function, parameters) async {
       if (function == 'create_outbox_entry') {
+        genericPushTables.add(parameters['p_table_name']! as String);
         calls[function] = parameters;
         return 'server-outbox-id';
       }
@@ -492,7 +494,7 @@ void main() {
       deviceToken,
     );
     expect(calls['process_purchase']!['p_device_token'], isNull);
-    expect(calls['create_outbox_entry']!['p_table_name'], 'products');
+    expect(genericPushTables.toSet(), {'products', 'customers', 'suppliers'});
     expect(calls['create_outbox_entry']!['p_device_token'], deviceToken);
     expect(calls['apply_outbox_operation']!['p_outbox_id'], 'server-outbox-id');
   });

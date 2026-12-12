@@ -289,14 +289,35 @@ class OfflineStore {
               'Local business record belongs to another store',
             );
           }
-          await transaction.insert('sync_records', <String, Object?>{
-            'store_id': storeId,
-            'table_name': entry.key,
-            'record_uuid': recordId,
-            'record_json': jsonEncode(record),
-            'sync_cursor': 0,
-            'updated_at': now,
-          });
+          final tombstones = await transaction.query(
+            'sync_tombstones',
+            columns: <String>['record_uuid'],
+            where: 'store_id = ? AND table_name = ? AND record_uuid = ?',
+            whereArgs: <Object?>[storeId, entry.key, recordId],
+            limit: 1,
+          );
+          if (tombstones.isNotEmpty) {
+            throw StateError(
+              'Cannot enqueue a local record for a tombstoned entity',
+            );
+          }
+          await transaction.rawInsert(
+            '''
+            INSERT INTO sync_records(
+              store_id, table_name, record_uuid, record_json, sync_cursor, updated_at
+            ) VALUES (?, ?, ?, ?, 0, ?)
+            ON CONFLICT(store_id, table_name, record_uuid) DO UPDATE SET
+              record_json = excluded.record_json,
+              updated_at = excluded.updated_at
+            ''',
+            <Object?>[
+              storeId,
+              entry.key,
+              recordId,
+              jsonEncode(record),
+              now,
+            ],
+          );
         }
       }
     });
