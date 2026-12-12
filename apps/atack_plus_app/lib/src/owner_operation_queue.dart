@@ -66,7 +66,11 @@ class OwnerOperationQueue {
       tableName: 'customers',
     );
     if (existing.any((row) => row['code'] == normalizedCode)) {
-      throw ArgumentError.value(code, 'code', 'Customer code already exists locally');
+      throw ArgumentError.value(
+        code,
+        'code',
+        'Customer code already exists locally',
+      );
     }
     final id = _uuid.v4();
     final operationId = _uuid.v4();
@@ -133,9 +137,16 @@ class OwnerOperationQueue {
       }
     }
     if (normalized['code'] case final String code) {
-      final rows = await store.records(storeId: storeId, tableName: 'customers');
+      final rows = await store.records(
+        storeId: storeId,
+        tableName: 'customers',
+      );
       if (rows.any((row) => row['id'] != id && row['code'] == code)) {
-        throw ArgumentError.value(code, 'code', 'Customer code already exists locally');
+        throw ArgumentError.value(
+          code,
+          'code',
+          'Customer code already exists locally',
+        );
       }
     }
     final operationId = _uuid.v4();
@@ -145,11 +156,7 @@ class OwnerOperationQueue {
       userId: userId,
       operationType: SyncOperationType.customerUpdate,
       entityId: id,
-      payload: <String, Object?>{
-        'id': id,
-        'store_id': storeId,
-        ...normalized,
-      },
+      payload: <String, Object?>{'id': id, 'store_id': storeId, ...normalized},
       localRecords: <String, List<Map<String, Object?>>>{
         'customers': [
           <String, Object?>{
@@ -180,7 +187,11 @@ class OwnerOperationQueue {
       tableName: 'suppliers',
     );
     if (existing.any((row) => row['code'] == normalizedCode)) {
-      throw ArgumentError.value(code, 'code', 'Supplier code already exists locally');
+      throw ArgumentError.value(
+        code,
+        'code',
+        'Supplier code already exists locally',
+      );
     }
     final id = _uuid.v4();
     final operationId = _uuid.v4();
@@ -256,9 +267,16 @@ class OwnerOperationQueue {
       }
     }
     if (normalized['code'] case final String code) {
-      final rows = await store.records(storeId: storeId, tableName: 'suppliers');
+      final rows = await store.records(
+        storeId: storeId,
+        tableName: 'suppliers',
+      );
       if (rows.any((row) => row['id'] != id && row['code'] == code)) {
-        throw ArgumentError.value(code, 'code', 'Supplier code already exists locally');
+        throw ArgumentError.value(
+          code,
+          'code',
+          'Supplier code already exists locally',
+        );
       }
     }
     final operationId = _uuid.v4();
@@ -268,11 +286,7 @@ class OwnerOperationQueue {
       userId: userId,
       operationType: SyncOperationType.supplierUpdate,
       entityId: id,
-      payload: <String, Object?>{
-        'id': id,
-        'store_id': storeId,
-        ...normalized,
-      },
+      payload: <String, Object?>{'id': id, 'store_id': storeId, ...normalized},
       localRecords: <String, List<Map<String, Object?>>>{
         'suppliers': [
           <String, Object?>{

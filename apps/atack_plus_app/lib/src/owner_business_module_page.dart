@@ -486,8 +486,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     // This avoids disposing controllers while the reverse transition is still
     // rebuilding the outgoing dialog.
     final values = <String, String>{
-      for (final field in fields)
-        field: existing?[field]?.toString() ?? '',
+      for (final field in fields) field: existing?[field]?.toString() ?? '',
     };
     var saving = false;
     await showDialog<void>(
@@ -569,23 +568,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     ),
   );
 
-  Future<void> _editCustomer(Map<String, dynamic> customer) =>
-      _showPartyEditor(
-        title: 'تعديل بيانات العميل',
-        existing: customer,
-        fields: const [
-          'code',
-          'name',
-          'phone',
-          'address',
-          'city',
-          'tax_number',
-        ],
-        save: (values) => _operationQueue().updateCustomer(
-          existing: customer.cast<String, Object?>(),
-          changes: _partyChanges(values),
-        ),
-      );
+  Future<void> _editCustomer(Map<String, dynamic> customer) => _showPartyEditor(
+    title: 'تعديل بيانات العميل',
+    existing: customer,
+    fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
+    save: (values) => _operationQueue().updateCustomer(
+      existing: customer.cast<String, Object?>(),
+      changes: _partyChanges(values),
+    ),
+  );
 
   Future<void> _createSupplier() => _showPartyEditor(
     title: 'مورد جديد',
@@ -611,25 +602,24 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     ),
   );
 
-  Future<void> _editSupplier(Map<String, dynamic> supplier) =>
-      _showPartyEditor(
-        title: 'تعديل بيانات المورد',
-        existing: supplier,
-        fields: const [
-          'code',
-          'name',
-          'phone',
-          'address',
-          'city',
-          'tax_number',
-          'contact_person',
-          'payment_terms',
-        ],
-        save: (values) => _operationQueue().updateSupplier(
-          existing: supplier.cast<String, Object?>(),
-          changes: _partyChanges(values),
-        ),
-      );
+  Future<void> _editSupplier(Map<String, dynamic> supplier) => _showPartyEditor(
+    title: 'تعديل بيانات المورد',
+    existing: supplier,
+    fields: const [
+      'code',
+      'name',
+      'phone',
+      'address',
+      'city',
+      'tax_number',
+      'contact_person',
+      'payment_terms',
+    ],
+    save: (values) => _operationQueue().updateSupplier(
+      existing: supplier.cast<String, Object?>(),
+      changes: _partyChanges(values),
+    ),
+  );
 
   Future<void> _createProduct() async {
     final name = TextEditingController();
@@ -2129,7 +2119,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     decoration: const InputDecoration(labelText: 'نطاق الجرد'),
                     items: const [
                       DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
-                      DropdownMenuItem(value: 'PARTIAL', child: Text('جرد جزئي')),
+                      DropdownMenuItem(
+                        value: 'PARTIAL',
+                        child: Text('جرد جزئي'),
+                      ),
                     ],
                     onChanged: (value) {
                       if (value != null) {
@@ -2182,7 +2175,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         if (locationId == null) return;
                         if (countMode == 'PARTIAL' &&
                             selectedProductIds.isEmpty) {
-                          _showMessage('اختر منتجاً واحداً على الأقل للجرد الجزئي.');
+                          _showMessage(
+                            'اختر منتجاً واحداً على الأقل للجرد الجزئي.',
+                          );
                           return;
                         }
                         setDialogState(() => saving = true);
@@ -2521,15 +2516,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final alerts = records['stock_alerts']!;
     final movements = records['stock_movements']!;
     final activeProductIds = products
-        .where((product) =>
-            product['is_active'] != false && product['deleted_at'] == null)
+        .where(
+          (product) =>
+              product['is_active'] != false && product['deleted_at'] == null,
+        )
         .map((product) => product['id'])
         .whereType<String>()
         .toSet();
     final productsWithBalance = stock
-        .where((row) =>
-            activeProductIds.contains(row['product_id']) &&
-            _decimal(row['quantity']).scaledValue != 0)
+        .where(
+          (row) =>
+              activeProductIds.contains(row['product_id']) &&
+              _decimal(row['quantity']).scaledValue != 0,
+        )
         .map((row) => row['product_id'])
         .whereType<String>()
         .toSet();
@@ -2748,9 +2747,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       labelText: 'بحث بالاسم أو الهاتف أو الرمز',
       border: OutlineInputBorder(),
     ),
-    onChanged: (value) => setState(
-      () => _accountSearchQuery = value.trim().toLowerCase(),
-    ),
+    onChanged: (value) =>
+        setState(() => _accountSearchQuery = value.trim().toLowerCase()),
   );
 
   bool _matchesAccountSearch(Map<String, dynamic> row) {
@@ -2773,8 +2771,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         final rightDate = DateTime.tryParse(
           right['created_at']?.toString() ?? '',
         );
-        return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0))
-            .compareTo(leftDate ?? DateTime.fromMillisecondsSinceEpoch(0));
+        return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(
+          leftDate ?? DateTime.fromMillisecondsSinceEpoch(0),
+        );
       });
     await showDialog<void>(
       context: context,
@@ -2784,7 +2783,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           width: 640,
           height: 420,
           child: orderedEntries.isEmpty
-              ? const Center(child: Text('لا توجد حركات حساب محلية لهذا الطرف.'))
+              ? const Center(
+                  child: Text('لا توجد حركات حساب محلية لهذا الطرف.'),
+                )
               : ListView.separated(
                   itemCount: orderedEntries.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
@@ -2836,8 +2837,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       _summary('العملاء النشطون', _activeCount(allCustomers).toString()),
       _summary('دفعات مسجلة', payments.length.toString()),
       _accountSearchField(),
-      if (customers.isEmpty)
-        _emptyState(),
+      if (customers.isEmpty) _emptyState(),
       ...customers.map((customer) {
         final customerId = customer['id']?.toString();
         final statement = ledgers
@@ -2916,14 +2916,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         final purchaseReceipts = receipts
             .where((row) => row['purchase_id']?.toString() == purchaseId)
             .toList();
-        final receiptIds = purchaseReceipts.map((row) => row['id']?.toString()).toSet();
+        final receiptIds = purchaseReceipts
+            .map((row) => row['id']?.toString())
+            .toSet();
         final relatedReceiptItems = receiptItems
             .where((row) => receiptIds.contains(row['receipt_id']?.toString()))
             .toList();
         final purchaseClosures = closures
             .where((row) => row['purchase_id']?.toString() == purchaseId)
             .toList();
-        final closureIds = purchaseClosures.map((row) => row['id']?.toString()).toSet();
+        final closureIds = purchaseClosures
+            .map((row) => row['id']?.toString())
+            .toSet();
         final relatedClosureItems = closureItems
             .where((row) => closureIds.contains(row['closure_id']?.toString()))
             .toList();
@@ -2931,9 +2935,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             .where((row) => row['purchase_id']?.toString() == purchaseId)
             .toList();
         final purchaseReturns = returns
-            .where((row) => row['original_purchase_id']?.toString() == purchaseId)
+            .where(
+              (row) => row['original_purchase_id']?.toString() == purchaseId,
+            )
             .toList();
-        final returnIds = purchaseReturns.map((row) => row['id']?.toString()).toSet();
+        final returnIds = purchaseReturns
+            .map((row) => row['id']?.toString())
+            .toSet();
         final relatedReturnItems = returnItems
             .where((row) => returnIds.contains(row['return_id']?.toString()))
             .toList();
@@ -2943,30 +2951,52 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             key: Key('owner-purchase-details-' + (purchaseId ?? '')),
             title: Text(_text(purchase, 'purchase_number')),
             subtitle: Text(
-              'المورد: ' + (supplier == null ? '—' : _text(supplier, 'name')) +
-              ' · الإجمالي: ' + _amount(purchase['total_amount']) +
-              ' · المتبقي: ' + _amount(purchase['remaining_amount']) +
-              ' · الحالة: ' + _text(purchase, 'status'),
+              'المورد: ' +
+                  (supplier == null ? '—' : _text(supplier, 'name')) +
+                  ' · الإجمالي: ' +
+                  _amount(purchase['total_amount']) +
+                  ' · المتبقي: ' +
+                  _amount(purchase['remaining_amount']) +
+                  ' · الحالة: ' +
+                  _text(purchase, 'status'),
             ),
             children: [
               if (lines.isEmpty)
-                const ListTile(title: Text('لا توجد تفاصيل أصناف محلية لهذا الشراء.')),
+                const ListTile(
+                  title: Text('لا توجد تفاصيل أصناف محلية لهذا الشراء.'),
+                ),
               ...lines.map((line) {
                 final lineId = line['id']?.toString();
                 final relatedLineReceipts = relatedReceiptItems
-                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .where(
+                      (row) => row['purchase_item_id']?.toString() == lineId,
+                    )
                     .toList();
                 final relatedLineClosures = relatedClosureItems
-                    .where((row) => row['purchase_item_id']?.toString() == lineId)
+                    .where(
+                      (row) => row['purchase_item_id']?.toString() == lineId,
+                    )
                     .toList();
                 return ListTile(
                   dense: true,
                   title: Text(productName(line['product_id'])),
                   subtitle: Text(
-                    'المطلوب: ' + _amount(line['quantity']) +
-                    ' · المقبول: ' + _sum(relatedLineReceipts.map((row) => row['accepted_quantity'])) +
-                    ' · المرفوض: ' + _sum(relatedLineReceipts.map((row) => row['rejected_quantity'])) +
-                    ' · المغلق: ' + _sum(relatedLineClosures.map((row) => row['quantity'])),
+                    'المطلوب: ' +
+                        _amount(line['quantity']) +
+                        ' · المقبول: ' +
+                        _sum(
+                          relatedLineReceipts.map(
+                            (row) => row['accepted_quantity'],
+                          ),
+                        ) +
+                        ' · المرفوض: ' +
+                        _sum(
+                          relatedLineReceipts.map(
+                            (row) => row['rejected_quantity'],
+                          ),
+                        ) +
+                        ' · المغلق: ' +
+                        _sum(relatedLineClosures.map((row) => row['quantity'])),
                   ),
                 );
               }),
@@ -2974,37 +3004,64 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.inventory_2_outlined),
-                  title: Text('سجلات الاستلام: ' + purchaseReceipts.length.toString()),
+                  title: Text(
+                    'سجلات الاستلام: ' + purchaseReceipts.length.toString(),
+                  ),
                   subtitle: Text(
-                    'الكمية المقبولة: ' + _sum(relatedReceiptItems.map((row) => row['accepted_quantity'])) +
-                    ' · المرفوضة: ' + _sum(relatedReceiptItems.map((row) => row['rejected_quantity'])),
+                    'الكمية المقبولة: ' +
+                        _sum(
+                          relatedReceiptItems.map(
+                            (row) => row['accepted_quantity'],
+                          ),
+                        ) +
+                        ' · المرفوضة: ' +
+                        _sum(
+                          relatedReceiptItems.map(
+                            (row) => row['rejected_quantity'],
+                          ),
+                        ),
                   ),
                 ),
               if (purchaseClosures.isNotEmpty)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.lock_outline),
-                  title: Text('إغلاقات المتبقي: ' + purchaseClosures.length.toString()),
+                  title: Text(
+                    'إغلاقات المتبقي: ' + purchaseClosures.length.toString(),
+                  ),
                   subtitle: Text(
-                    purchaseClosures.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                    purchaseClosures
+                        .map((row) => _text(row, 'reason'))
+                        .where((value) => value != '—')
+                        .join(' · '),
                   ),
                 ),
               if (purchaseAmendments.isNotEmpty)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.edit_note),
-                  title: Text('تعديلات موثقة: ' + purchaseAmendments.length.toString()),
+                  title: Text(
+                    'تعديلات موثقة: ' + purchaseAmendments.length.toString(),
+                  ),
                   subtitle: Text(
-                    purchaseAmendments.map((row) => _text(row, 'reason')).where((value) => value != '—').join(' · '),
+                    purchaseAmendments
+                        .map((row) => _text(row, 'reason'))
+                        .where((value) => value != '—')
+                        .join(' · '),
                   ),
                 ),
               if (purchaseReturns.isNotEmpty)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.assignment_return_outlined),
-                  title: Text('مرتجعات المشتريات: ' + purchaseReturns.length.toString()),
+                  title: Text(
+                    'مرتجعات المشتريات: ' + purchaseReturns.length.toString(),
+                  ),
                   subtitle: Text(
-                    'إجمالي قيمة المرتجعات المسجلة: ' + _sum(relatedReturnItems.map((row) => row['line_total'])),
+                    'إجمالي قيمة المرتجعات المسجلة: ' +
+                        _sum(
+                          relatedReturnItems.map((row) => row['line_total']),
+                        ),
                   ),
                 ),
             ],
@@ -3025,8 +3082,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
-              'الهاتف: ' + _text(supplier, 'phone') +
-              ' · الدين: ' + _amount(supplier['current_debt']),
+              'الهاتف: ' +
+                  _text(supplier, 'phone') +
+                  ' · الدين: ' +
+                  _amount(supplier['current_debt']),
             ),
             trailing: Wrap(
               children: [
