@@ -51,6 +51,64 @@ void main() {
   });
 
   test(
+    'queues customer and supplier create/update operations in the local Outbox',
+    () async {
+      await queue.createCustomer(
+        code: 'C-100',
+        name: 'Customer One',
+        phone: '0550000000',
+      );
+      await queue.createSupplier(
+        code: 'S-100',
+        name: 'Supplier One',
+        phone: '0660000000',
+      );
+
+      final customer = (await store.records(
+        storeId: _storeId,
+        tableName: 'customers',
+      )).single;
+      final supplier = (await store.records(
+        storeId: _storeId,
+        tableName: 'suppliers',
+      )).single;
+      await queue.updateCustomer(
+        existing: customer.cast<String, Object?>(),
+        changes: {'name': 'Customer Updated'},
+      );
+      await queue.updateSupplier(
+        existing: supplier.cast<String, Object?>(),
+        changes: {'name': 'Supplier Updated'},
+      );
+
+      final operations = await store.pendingOperations(_storeId);
+      expect(
+        operations.map((operation) => operation.operationType).toList(),
+        [
+          SyncOperationType.customerCreate,
+          SyncOperationType.supplierCreate,
+          SyncOperationType.customerUpdate,
+          SyncOperationType.supplierUpdate,
+        ],
+      );
+      expect(
+        (await store.records(
+          storeId: _storeId,
+          tableName: 'customers',
+        )).single['name'],
+        'Customer Updated',
+      );
+      expect(
+        (await store.records(
+          storeId: _storeId,
+          tableName: 'suppliers',
+        )).single['name'],
+        'Supplier Updated',
+      );
+    },
+  );
+
+  test(
     'queues a purchase and its local projection in one offline operation',
     () async {
       await queue.createPurchase(
@@ -161,40 +219,39 @@ void main() {
     },
   );
 
-  test(
-    'creates a product with its initial sale price atomically offline',
-    () async {
-      final operationId = await queue.createProduct(
-        name: 'Coffee',
-        primaryUnitId: 'pcs',
-        barcode: '12345',
-        defaultSalePrice: '15.50',
-      );
+  test('creates a product and queues its base sale price after the insert', () async {
+    await queue.createProduct(
+      name: 'Detergent',
+      primaryUnitId: 'liter',
+      defaultSalePrice: '125.5000',
+    );
+    final pending = await store.pendingOperations(_storeId);
+    expect(pending, hasLength(2));
+    expect(pending[0].operationType, SyncOperationType.productCreate);
+    expect(pending[0].payload, isNot(contains('default_sale_price')));
+    expect(pending[1].operationType, SyncOperationType.productPriceUpdate);
+    expect(pending[1].payload['expected_default_sale_price'], '0.0000');
+    expect(pending[1].payload['default_sale_price'], '125.5000');
+    final product = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(product['default_sale_price'], '125.5000');
+  });
 
-      final pending = (await store.pendingOperations(_storeId)).single;
-      expect(pending.operationId, operationId);
-      expect(pending.operationType, SyncOperationType.productCreate);
-      expect(pending.operationType.usesGenericPush, isTrue);
-      expect(pending.operationType.genericPushTable, 'products');
-      expect(pending.operationType.genericPushOperation, 'INSERT');
-      expect(pending.payload['default_sale_price'], '15.5000');
-
-      final product = (await store.records(
-        storeId: _storeId,
-        tableName: 'products',
-      )).single;
-      expect(product['default_sale_price'], '15.5000');
-      expect(product['status'], 'PENDING_SYNC');
-      expect(await store.countOperations(_storeId, 'PENDING'), 1);
-    },
-  );
-
-  test('keeps product metadata updates separate from price changes', () async {
+  test('keeps product metadata pushes separate from price changes', () async {
     await queue.createProduct(
       name: 'Coffee',
       primaryUnitId: 'pcs',
-      defaultSalePrice: '15.50',
+      barcode: '12345',
     );
+    var pending = (await store.pendingOperations(_storeId)).single;
+    expect(pending.operationType, SyncOperationType.productCreate);
+    expect(pending.operationType.usesGenericPush, isTrue);
+    expect(pending.operationType.genericPushTable, 'products');
+    expect(pending.operationType.genericPushOperation, 'INSERT');
+    expect(pending.payload, isNot(contains('default_sale_price')));
+
     final product = (await store.records(
       storeId: _storeId,
       tableName: 'products',
@@ -203,9 +260,15 @@ void main() {
       existing: product.cast<String, Object?>(),
       changes: const {'name': 'Coffee beans'},
     );
-    var pending = (await store.pendingOperations(_storeId)).last;
+    pending = (await store.pendingOperations(_storeId)).last;
     expect(pending.operationType, SyncOperationType.productUpdate);
     expect(pending.operationType.genericPushOperation, 'UPDATE');
+    var localProduct = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(localProduct['name'], 'Coffee beans');
+    expect(localProduct['local_sync_status'], 'PENDING');
 
     await expectLater(
       queue.updateProduct(
@@ -221,9 +284,15 @@ void main() {
     pending = (await store.pendingOperations(_storeId)).last;
     expect(pending.operationId, operationId);
     expect(pending.operationType, SyncOperationType.productPriceUpdate);
-    expect(pending.payload['expected_default_sale_price'], '15.5000');
+    expect(pending.payload['expected_default_sale_price'], '0.0000');
     expect(pending.payload['default_sale_price'], '45.6700');
     expect(pending.payload, isNot(contains('device_token')));
+    localProduct = (await store.records(
+      storeId: _storeId,
+      tableName: 'products',
+    )).single;
+    expect(localProduct['default_sale_price'], '45.6700');
+    expect(localProduct['local_sync_status'], 'PENDING');
     await expectLater(
       queue.updateProductBasePrice(
         existing: product.cast<String, Object?>(),

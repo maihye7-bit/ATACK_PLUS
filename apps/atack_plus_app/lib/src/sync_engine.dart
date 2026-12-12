@@ -92,8 +92,8 @@ class SyncEngine {
     ),
     _SnapshotTable(
       'customers',
-      'id,store_id,code,name,phone,credit_limit,current_debt,credit_balance,'
-          'is_active',
+      'id,store_id,code,name,phone,address,city,tax_number,credit_limit,'
+          'current_debt,credit_balance,is_active',
     ),
     _SnapshotTable('locations', 'id,store_id,code,name,is_default,is_active'),
     _SnapshotTable(

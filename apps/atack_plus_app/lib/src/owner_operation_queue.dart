@@ -38,6 +38,254 @@ class OwnerOperationQueue {
   final String userId;
   final Uuid _uuid;
 
+  String _requiredPartyText(String value, String field) {
+    final normalized = value.trim();
+    if (normalized.isEmpty) {
+      throw ArgumentError.value(value, field, 'This field is required');
+    }
+    return normalized;
+  }
+
+  String? _optionalPartyText(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? null : normalized;
+  }
+
+  Future<String> createCustomer({
+    required String code,
+    required String name,
+    String? phone,
+    String? address,
+    String? city,
+    String? taxNumber,
+  }) async {
+    final normalizedCode = _requiredPartyText(code, 'code');
+    final normalizedName = _requiredPartyText(name, 'name');
+    final existing = await store.records(
+      storeId: storeId,
+      tableName: 'customers',
+    );
+    if (existing.any((row) => row['code'] == normalizedCode)) {
+      throw ArgumentError.value(code, 'code', 'Customer code already exists locally');
+    }
+    final id = _uuid.v4();
+    final operationId = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final payload = <String, Object?>{
+      'id': id,
+      'store_id': storeId,
+      'code': normalizedCode,
+      'name': normalizedName,
+      'phone': _optionalPartyText(phone),
+      'address': _optionalPartyText(address),
+      'city': _optionalPartyText(city),
+      'tax_number': _optionalPartyText(taxNumber),
+    };
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.customerCreate,
+      entityId: id,
+      payload: payload,
+      localRecords: <String, List<Map<String, Object?>>>{
+        'customers': [
+          <String, Object?>{
+            ...payload,
+            'credit_limit': '0.0000',
+            'current_debt': '0.0000',
+            'total_sales': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+            'created_at': now,
+            'updated_at': now,
+          },
+        ],
+      },
+    );
+    return operationId;
+  }
+
+  Future<String> updateCustomer({
+    required Map<String, Object?> existing,
+    required Map<String, Object?> changes,
+  }) async {
+    final id = existing['id'];
+    if (id is! String || id.isEmpty || existing['store_id'] != storeId) {
+      throw ArgumentError('Customer must belong to the current store');
+    }
+    const editable = {'code', 'name', 'phone', 'address', 'city', 'tax_number'};
+    if (changes.isEmpty || changes.keys.any((key) => !editable.contains(key))) {
+      throw ArgumentError('Customer update contains unsupported fields');
+    }
+    final normalized = <String, Object?>{};
+    for (final entry in changes.entries) {
+      if (entry.key == 'code' || entry.key == 'name') {
+        final value = entry.value;
+        if (value is! String) throw ArgumentError.value(value, entry.key);
+        normalized[entry.key] = _requiredPartyText(value, entry.key);
+      } else {
+        final value = entry.value;
+        if (value != null && value is! String) {
+          throw ArgumentError.value(value, entry.key);
+        }
+        normalized[entry.key] = _optionalPartyText(value as String?);
+      }
+    }
+    if (normalized['code'] case final String code) {
+      final rows = await store.records(storeId: storeId, tableName: 'customers');
+      if (rows.any((row) => row['id'] != id && row['code'] == code)) {
+        throw ArgumentError.value(code, 'code', 'Customer code already exists locally');
+      }
+    }
+    final operationId = _uuid.v4();
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.customerUpdate,
+      entityId: id,
+      payload: <String, Object?>{
+        'id': id,
+        'store_id': storeId,
+        ...normalized,
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'customers': [
+          <String, Object?>{
+            ...existing,
+            ...normalized,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+      },
+    );
+    return operationId;
+  }
+
+  Future<String> createSupplier({
+    required String code,
+    required String name,
+    String? phone,
+    String? address,
+    String? city,
+    String? taxNumber,
+    String? contactPerson,
+    String? paymentTerms,
+  }) async {
+    final normalizedCode = _requiredPartyText(code, 'code');
+    final normalizedName = _requiredPartyText(name, 'name');
+    final existing = await store.records(
+      storeId: storeId,
+      tableName: 'suppliers',
+    );
+    if (existing.any((row) => row['code'] == normalizedCode)) {
+      throw ArgumentError.value(code, 'code', 'Supplier code already exists locally');
+    }
+    final id = _uuid.v4();
+    final operationId = _uuid.v4();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final payload = <String, Object?>{
+      'id': id,
+      'store_id': storeId,
+      'code': normalizedCode,
+      'name': normalizedName,
+      'phone': _optionalPartyText(phone),
+      'address': _optionalPartyText(address),
+      'city': _optionalPartyText(city),
+      'tax_number': _optionalPartyText(taxNumber),
+      'contact_person': _optionalPartyText(contactPerson),
+      'payment_terms': _optionalPartyText(paymentTerms),
+    };
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.supplierCreate,
+      entityId: id,
+      payload: payload,
+      localRecords: <String, List<Map<String, Object?>>>{
+        'suppliers': [
+          <String, Object?>{
+            ...payload,
+            'current_debt': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+            'created_at': now,
+            'updated_at': now,
+          },
+        ],
+      },
+    );
+    return operationId;
+  }
+
+  Future<String> updateSupplier({
+    required Map<String, Object?> existing,
+    required Map<String, Object?> changes,
+  }) async {
+    final id = existing['id'];
+    if (id is! String || id.isEmpty || existing['store_id'] != storeId) {
+      throw ArgumentError('Supplier must belong to the current store');
+    }
+    const editable = {
+      'code',
+      'name',
+      'phone',
+      'address',
+      'city',
+      'tax_number',
+      'contact_person',
+      'payment_terms',
+    };
+    if (changes.isEmpty || changes.keys.any((key) => !editable.contains(key))) {
+      throw ArgumentError('Supplier update contains unsupported fields');
+    }
+    final normalized = <String, Object?>{};
+    for (final entry in changes.entries) {
+      if (entry.key == 'code' || entry.key == 'name') {
+        final value = entry.value;
+        if (value is! String) throw ArgumentError.value(value, entry.key);
+        normalized[entry.key] = _requiredPartyText(value, entry.key);
+      } else {
+        final value = entry.value;
+        if (value != null && value is! String) {
+          throw ArgumentError.value(value, entry.key);
+        }
+        normalized[entry.key] = _optionalPartyText(value as String?);
+      }
+    }
+    if (normalized['code'] case final String code) {
+      final rows = await store.records(storeId: storeId, tableName: 'suppliers');
+      if (rows.any((row) => row['id'] != id && row['code'] == code)) {
+        throw ArgumentError.value(code, 'code', 'Supplier code already exists locally');
+      }
+    }
+    final operationId = _uuid.v4();
+    await store.enqueueOperation(
+      operationId: operationId,
+      storeId: storeId,
+      userId: userId,
+      operationType: SyncOperationType.supplierUpdate,
+      entityId: id,
+      payload: <String, Object?>{
+        'id': id,
+        'store_id': storeId,
+        ...normalized,
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'suppliers': [
+          <String, Object?>{
+            ...existing,
+            ...normalized,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+      },
+    );
+    return operationId;
+  }
+
   Future<String> createProduct({
     required String name,
     required String primaryUnitId,
@@ -51,24 +299,19 @@ class OwnerOperationQueue {
     if (trimmedName.isEmpty || primaryUnitId.trim().isEmpty) {
       throw ArgumentError('Product name and primary unit are required');
     }
-
-    FixedDecimal? parsedSalePrice;
-    if (defaultSalePrice != null && defaultSalePrice.trim().isNotEmpty) {
-      parsedSalePrice = _nonNegative(defaultSalePrice, 'defaultSalePrice');
-      if (parsedSalePrice.scaledValue <= 0) {
-        throw ArgumentError.value(
-          defaultSalePrice,
-          'defaultSalePrice',
-          'Sale price must be greater than zero',
-        );
-      }
+    final parsedSalePrice = defaultSalePrice == null
+        ? null
+        : _nonNegative(defaultSalePrice, 'defaultSalePrice');
+    if (parsedSalePrice != null && parsedSalePrice.scaledValue <= 0) {
+      throw ArgumentError.value(
+        defaultSalePrice,
+        'defaultSalePrice',
+        'Sale price must be greater than zero',
+      );
     }
-
     final productId = _uuid.v4();
     final operationId = _uuid.v4();
     final now = DateTime.now().toUtc().toIso8601String();
-    final initialPrice = parsedSalePrice?.toString() ?? '0.0000';
-
     final payload = <String, Object?>{
       'id': productId,
       'store_id': storeId,
@@ -79,9 +322,7 @@ class OwnerOperationQueue {
       'description': description?.trim(),
       'category_id': categoryId,
       'brand_id': brandId,
-      'default_sale_price': initialPrice,
     };
-
     await store.enqueueOperation(
       operationId: operationId,
       storeId: storeId,
@@ -89,17 +330,27 @@ class OwnerOperationQueue {
       operationType: SyncOperationType.productCreate,
       entityId: productId,
       payload: payload,
-      localRecords: <String, List<Map<String, Object?>>>{ 
+      localRecords: <String, List<Map<String, Object?>>>{
         'products': [
           <String, Object?>{
             ...payload,
+            'default_sale_price': '0.0000',
             'status': 'PENDING_SYNC',
             'created_at': now,
           },
         ],
       },
     );
-
+    if (parsedSalePrice != null) {
+      await updateProductBasePrice(
+        existing: <String, Object?>{
+          'id': productId,
+          'store_id': storeId,
+          'default_sale_price': '0.0000',
+        },
+        newPrice: parsedSalePrice.toString(),
+      );
+    }
     return operationId;
   }
 
@@ -136,6 +387,17 @@ class OwnerOperationQueue {
     if (changes['name'] case final String name when name.trim().isEmpty) {
       throw ArgumentError.value(name, 'name');
     }
+    final normalizedChanges = <String, Object?>{
+      for (final entry in changes.entries)
+        entry.key: entry.value is String
+            ? (entry.value as String).trim().isEmpty
+                  ? null
+                  : (entry.value as String).trim()
+            : entry.value,
+    };
+    if (normalizedChanges['name'] == null) {
+      throw ArgumentError.value(changes['name'], 'name');
+    }
     final operationId = _uuid.v4();
     await store.enqueueOperation(
       operationId: operationId,
@@ -146,7 +408,17 @@ class OwnerOperationQueue {
       payload: <String, Object?>{
         'id': productId,
         'store_id': storeId,
-        ...changes,
+        ...normalizedChanges,
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'products': [
+          <String, Object?>{
+            ...existing,
+            ...normalizedChanges,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+            'local_sync_status': 'PENDING',
+          },
+        ],
       },
     );
     return operationId;
@@ -180,6 +452,16 @@ class OwnerOperationQueue {
         'id': productId,
         'expected_default_sale_price': currentPrice.toString(),
         'default_sale_price': parsedPrice.toString(),
+      },
+      localRecords: <String, List<Map<String, Object?>>>{
+        'products': [
+          <String, Object?>{
+            ...existing,
+            'default_sale_price': parsedPrice.toString(),
+            'local_sync_status': 'PENDING',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
       },
     );
     return operationId;
