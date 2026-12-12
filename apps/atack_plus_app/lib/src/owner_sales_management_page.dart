@@ -4,10 +4,7 @@ import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef _LoadedSellers = ({
-  List<SellerProfile> profiles,
-  bool unavailable,
-});
+typedef _LoadedSellers = ({List<SellerProfile> profiles, bool unavailable});
 
 typedef _OwnerSalesData = ({
   OwnerModuleSnapshot snapshot,
@@ -98,11 +95,8 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     }
   }
 
-  Future<OwnerModuleSnapshot> _loadSnapshot() =>
-      OfflineStore(widget.database).ownerModuleSnapshot(
-        storeId: widget.storeId,
-        tableNames: _tableNames,
-      );
+  Future<OwnerModuleSnapshot> _loadSnapshot() => OfflineStore(widget.database)
+      .ownerModuleSnapshot(storeId: widget.storeId, tableNames: _tableNames);
 
   // Resolve seller identities and the SQLite dashboard snapshot as one value.
   // This avoids rendering a completed invoice snapshot with a still-pending
@@ -139,10 +133,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     return value == null || value.toString().isEmpty ? '—' : value.toString();
   }
 
-  Map<String, dynamic>? _findById(
-    List<Map<String, dynamic>> rows,
-    Object? id,
-  ) {
+  Map<String, dynamic>? _findById(List<Map<String, dynamic>> rows, Object? id) {
     for (final row in rows) {
       if (row['id'] == id) return row;
     }
@@ -182,17 +173,17 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
         _sellerName(invoice['created_by'], sellers),
         _text(invoice, 'created_by'),
       ].any((value) => value.toLowerCase().contains(query));
-    }).toList()
-      ..sort((left, right) {
-        final leftDate = DateTime.tryParse(
-          left['invoice_date']?.toString() ?? '',
-        );
-        final rightDate = DateTime.tryParse(
-          right['invoice_date']?.toString() ?? '',
-        );
-        return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0))
-            .compareTo(leftDate ?? DateTime.fromMillisecondsSinceEpoch(0));
-      });
+    }).toList()..sort((left, right) {
+      final leftDate = DateTime.tryParse(
+        left['invoice_date']?.toString() ?? '',
+      );
+      final rightDate = DateTime.tryParse(
+        right['invoice_date']?.toString() ?? '',
+      );
+      return (rightDate ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(
+        leftDate ?? DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    });
   }
 
   @override
@@ -259,13 +250,14 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     required bool sellerProfilesUnavailable,
   }) {
     final sales = _visibleSales(invoices, customers, sellers);
-    final sellerIds = invoices
-        .where((row) => row['type'] == 'SALE')
-        .map((row) => row['created_by']?.toString())
-        .whereType<String>()
-        .toSet()
-        .toList()
-      ..sort();
+    final sellerIds =
+        invoices
+            .where((row) => row['type'] == 'SALE')
+            .map((row) => row['created_by']?.toString())
+            .whereType<String>()
+            .toSet()
+            .toList()
+          ..sort();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -306,10 +298,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
           initialValue: _sellerFilter,
           decoration: const InputDecoration(labelText: 'تصفية حسب البائع'),
           items: [
-            const DropdownMenuItem(
-              value: '',
-              child: Text('جميع البائعين'),
-            ),
+            const DropdownMenuItem(value: '', child: Text('جميع البائعين')),
             ...sellerIds.map(
               (id) => DropdownMenuItem(
                 value: id,

@@ -2974,15 +2974,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   title: Text(productName(line['product_id'])),
                   subtitle: Text(
-                    'المطلوب: ${_amount(line['quantity'])} · المقبول: ${_sum(
-                          relatedLineReceipts.map(
-                            (row) => row['accepted_quantity'],
-                          ),
-                        )} · المرفوض: ${_sum(
-                          relatedLineReceipts.map(
-                            (row) => row['rejected_quantity'],
-                          ),
-                        )} · المغلق: ${_sum(relatedLineClosures.map((row) => row['quantity']))}',
+                    'المطلوب: ${_amount(line['quantity'])} · المقبول: ${_sum(relatedLineReceipts.map((row) => row['accepted_quantity']))} · المرفوض: ${_sum(relatedLineReceipts.map((row) => row['rejected_quantity']))} · المغلق: ${_sum(relatedLineClosures.map((row) => row['quantity']))}',
                   ),
                 );
               }),
@@ -2990,28 +2982,16 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.inventory_2_outlined),
-                  title: Text(
-                    'سجلات الاستلام: ${purchaseReceipts.length}',
-                  ),
+                  title: Text('سجلات الاستلام: ${purchaseReceipts.length}'),
                   subtitle: Text(
-                    'الكمية المقبولة: ${_sum(
-                          relatedReceiptItems.map(
-                            (row) => row['accepted_quantity'],
-                          ),
-                        )} · المرفوضة: ${_sum(
-                          relatedReceiptItems.map(
-                            (row) => row['rejected_quantity'],
-                          ),
-                        )}',
+                    'الكمية المقبولة: ${_sum(relatedReceiptItems.map((row) => row['accepted_quantity']))} · المرفوضة: ${_sum(relatedReceiptItems.map((row) => row['rejected_quantity']))}',
                   ),
                 ),
               if (purchaseClosures.isNotEmpty)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.lock_outline),
-                  title: Text(
-                    'إغلاقات المتبقي: ${purchaseClosures.length}',
-                  ),
+                  title: Text('إغلاقات المتبقي: ${purchaseClosures.length}'),
                   subtitle: Text(
                     purchaseClosures
                         .map((row) => _text(row, 'reason'))
@@ -3023,9 +3003,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.edit_note),
-                  title: Text(
-                    'تعديلات موثقة: ${purchaseAmendments.length}',
-                  ),
+                  title: Text('تعديلات موثقة: ${purchaseAmendments.length}'),
                   subtitle: Text(
                     purchaseAmendments
                         .map((row) => _text(row, 'reason'))
@@ -3037,13 +3015,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.assignment_return_outlined),
-                  title: Text(
-                    'مرتجعات المشتريات: ${purchaseReturns.length}',
-                  ),
+                  title: Text('مرتجعات المشتريات: ${purchaseReturns.length}'),
                   subtitle: Text(
-                    'إجمالي قيمة المرتجعات المسجلة: ${_sum(
-                          relatedReturnItems.map((row) => row['line_total']),
-                        )}',
+                    'إجمالي قيمة المرتجعات المسجلة: ${_sum(relatedReturnItems.map((row) => row['line_total']))}',
                   ),
                 ),
             ],

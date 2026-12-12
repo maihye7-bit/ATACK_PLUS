@@ -315,9 +315,7 @@ FROM sync_conflicts
       'ALTER TABLE sync_outbox RENAME TO sync_outbox_backup',
     );
 
-    await database.execute(
-      'ALTER TABLE sync_outbox_new RENAME TO sync_outbox',
-    );
+    await database.execute('ALTER TABLE sync_outbox_new RENAME TO sync_outbox');
     await database.execute(
       'ALTER TABLE sync_conflicts_new RENAME TO sync_conflicts',
     );

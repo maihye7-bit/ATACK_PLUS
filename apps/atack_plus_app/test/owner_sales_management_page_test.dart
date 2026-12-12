@@ -70,22 +70,14 @@ void main() {
         storeId: _storeId,
         tableName: 'customers',
         records: [
-          {
-            'id': 'customer-a',
-            'store_id': _storeId,
-            'name': 'عميل الاختبار',
-          },
+          {'id': 'customer-a', 'store_id': _storeId, 'name': 'عميل الاختبار'},
         ],
       );
       await store.applySnapshotRecords(
         storeId: _storeId,
         tableName: 'products',
         records: [
-          {
-            'id': 'product-a',
-            'store_id': _storeId,
-            'name': 'منظف أرضيات',
-          },
+          {'id': 'product-a', 'store_id': _storeId, 'name': 'منظف أرضيات'},
         ],
       );
       await store.applySnapshotRecords(
@@ -284,10 +276,7 @@ void main() {
     );
     await pumpUntilSalesSnapshotLoads(tester);
 
-    await tester.enterText(
-      find.byKey(const Key('owner-sales-search')),
-      '2002',
-    );
+    await tester.enterText(find.byKey(const Key('owner-sales-search')), '2002');
     await tester.pumpAndSettle();
 
     expect(find.text('INV-2002'), findsOneWidget);

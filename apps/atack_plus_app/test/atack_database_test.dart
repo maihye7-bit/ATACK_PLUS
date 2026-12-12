@@ -513,25 +513,23 @@ void main() {
     },
   );
 
-  test(
-    'migrates v4 Outbox constraints to include customer and supplier operations',
-    () async {
-      final fixture = await databaseFactoryFfi.openDatabase(
-        databasePath,
-        options: OpenDatabaseOptions(
-          version: 4,
-          onCreate: (database, version) async {
-            await database.execute('''
+  test('migrates v4 Outbox constraints to include customer and supplier operations', () async {
+    final fixture = await databaseFactoryFfi.openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(
+        version: 4,
+        onCreate: (database, version) async {
+          await database.execute('''
               CREATE TABLE _atack_runtime_metadata (
                 key TEXT PRIMARY KEY NOT NULL,
                 value TEXT NOT NULL
               )
             ''');
-            await database.insert('_atack_runtime_metadata', <String, Object?>{
-              'key': 'database_format',
-              'value': 'atack_plus_sqlite_v4',
-            });
-            await database.execute('''
+          await database.insert('_atack_runtime_metadata', <String, Object?>{
+            'key': 'database_format',
+            'value': 'atack_plus_sqlite_v4',
+          });
+          await database.execute('''
               CREATE TABLE sync_outbox (
                 operation_id TEXT PRIMARY KEY NOT NULL,
                 store_id TEXT NOT NULL,
@@ -549,11 +547,11 @@ void main() {
                 updated_at TEXT NOT NULL
               )
             ''');
-            await database.execute('''
+          await database.execute('''
               CREATE INDEX idx_sync_outbox_pending
               ON sync_outbox(store_id, status, created_at)
             ''');
-            await database.execute('''
+          await database.execute('''
               CREATE TABLE sync_conflicts (
                 operation_id TEXT PRIMARY KEY NOT NULL
                   REFERENCES sync_outbox(operation_id) ON DELETE RESTRICT,
@@ -562,72 +560,71 @@ void main() {
                 resolved_at TEXT
               )
             ''');
-            await database.insert('sync_outbox', <String, Object?>{
-              'operation_id': 'v4-sale',
-              'store_id': 'store',
-              'user_id': 'user',
-              'operation_type': 'SALE_INVOICE',
-              'entity_id': 'invoice',
-              'payload_json': '{}',
-              'status': 'CONFLICT',
-              'attempt_count': 2,
-              'last_error_code': '23514',
-              'created_at': '2026-12-12T00:00:00Z',
-              'updated_at': '2026-12-12T00:00:01Z',
-            });
-            await database.insert('sync_conflicts', <String, Object?>{
-              'operation_id': 'v4-sale',
-              'error_code': '23514',
-              'created_at': '2026-12-12T00:00:01Z',
-            });
-          },
-        ),
-      );
-      await fixture.close();
+          await database.insert('sync_outbox', <String, Object?>{
+            'operation_id': 'v4-sale',
+            'store_id': 'store',
+            'user_id': 'user',
+            'operation_type': 'SALE_INVOICE',
+            'entity_id': 'invoice',
+            'payload_json': '{}',
+            'status': 'CONFLICT',
+            'attempt_count': 2,
+            'last_error_code': '23514',
+            'created_at': '2026-12-12T00:00:00Z',
+            'updated_at': '2026-12-12T00:00:01Z',
+          });
+          await database.insert('sync_conflicts', <String, Object?>{
+            'operation_id': 'v4-sale',
+            'error_code': '23514',
+            'created_at': '2026-12-12T00:00:01Z',
+          });
+        },
+      ),
+    );
+    await fixture.close();
 
-      final owner = AtackDatabase(
-        dbFactory: databaseFactoryFfi,
-        databasePath: databasePath,
-      );
-      final database = await owner.open();
+    final owner = AtackDatabase(
+      dbFactory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    final database = await owner.open();
 
-      expect(await database.getVersion(), 5);
-      final preserved = (await database.query('sync_outbox')).single;
-      expect(preserved['operation_id'], 'v4-sale');
-      expect(preserved['status'], 'CONFLICT');
-      expect(preserved['attempt_count'], 2);
-      expect(
-        (await database.query('sync_conflicts')).single['error_code'],
-        '23514',
-      );
-      final metadata = await database.query(
-        '_atack_runtime_metadata',
-        where: 'key = ?',
-        whereArgs: <Object?>['database_format'],
-      );
-      expect(metadata.single['value'], 'atack_plus_sqlite_v5');
+    expect(await database.getVersion(), 5);
+    final preserved = (await database.query('sync_outbox')).single;
+    expect(preserved['operation_id'], 'v4-sale');
+    expect(preserved['status'], 'CONFLICT');
+    expect(preserved['attempt_count'], 2);
+    expect(
+      (await database.query('sync_conflicts')).single['error_code'],
+      '23514',
+    );
+    final metadata = await database.query(
+      '_atack_runtime_metadata',
+      where: 'key = ?',
+      whereArgs: <Object?>['database_format'],
+    );
+    expect(metadata.single['value'], 'atack_plus_sqlite_v5');
 
-      for (final operationType in [
-        'CUSTOMER_CREATE',
-        'CUSTOMER_UPDATE',
-        'SUPPLIER_CREATE',
-        'SUPPLIER_UPDATE',
-      ]) {
-        await database.insert('sync_outbox', <String, Object?>{
-          'operation_id': operationType,
-          'store_id': 'store',
-          'user_id': 'owner',
-          'operation_type': operationType,
-          'entity_id': operationType,
-          'payload_json': '{}',
-          'created_at': '2026-12-12T00:00:02Z',
-          'updated_at': '2026-12-12T00:00:02Z',
-        });
-      }
-      expect(await database.query('sync_outbox'), hasLength(5));
-      await owner.close();
-    },
-  );
+    for (final operationType in [
+      'CUSTOMER_CREATE',
+      'CUSTOMER_UPDATE',
+      'SUPPLIER_CREATE',
+      'SUPPLIER_UPDATE',
+    ]) {
+      await database.insert('sync_outbox', <String, Object?>{
+        'operation_id': operationType,
+        'store_id': 'store',
+        'user_id': 'owner',
+        'operation_type': operationType,
+        'entity_id': operationType,
+        'payload_json': '{}',
+        'created_at': '2026-12-12T00:00:02Z',
+        'updated_at': '2026-12-12T00:00:02Z',
+      });
+    }
+    expect(await database.query('sync_outbox'), hasLength(5));
+    await owner.close();
+  });
 
   test('concurrent first opens share one connection', () async {
     final owner = AtackDatabase(
