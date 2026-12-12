@@ -27,7 +27,7 @@ FULL_NAME="Manual Owner Regression"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "Creating a disposable Dashboard-equivalent internal Auth identity..."
+echo "Creating a disposable confirmed owner Auth identity with a test email..."
 CREATE_BODY="$(jq -nc --arg email "$OWNER_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password,email_confirm:true}')"
 CREATE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/create.json" --write-out '%{http_code}' \
@@ -289,6 +289,12 @@ if [[ ! "$OTHER_SIGNIN_STATUS" =~ ^2 ]]; then
   exit 1
 fi
 OTHER_OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/other-owner-signin.json")"
+OTHER_OWNER_CONTEXT="$(curl --fail-with-body --silent --show-error \
+  -X POST "${API_URL%/}/rest/v1/rpc/get_my_account_context" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer $OTHER_OWNER_TOKEN" \
+  -H 'Content-Type: application/json' --data '{}')"
+[[ "$(jq -r '.store_id' <<<"$OTHER_OWNER_CONTEXT")" == "$OTHER_STORE_ID" ]]
+[[ "$(jq -r '.role_id' <<<"$OTHER_OWNER_CONTEXT")" == "owner" ]]
 OTHER_OWNER_REPLAY_STATUS="$(seller_request "$OTHER_OWNER_TOKEN" "$SELLER_REQUEST_ID" \
   "$SELLER_NAME" "$SELLER_PHONE" "$TMP_DIR/seller-other-owner-replay.json")"
 if [[ "$OTHER_OWNER_REPLAY_STATUS" != "409" ]] ||
