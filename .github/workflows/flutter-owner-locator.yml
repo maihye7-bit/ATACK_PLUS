@@ -35,6 +35,9 @@ jobs:
       - name: Apply Dart formatting to integrated owner files
         working-directory: apps/atack_plus_app
         run: dart format lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart
+      - name: Apply Dart analyzer quick fixes to integrated files
+        working-directory: apps/atack_plus_app
+        run: dart fix --apply
       - name: Commit formatting corrections to integration branch
         run: |
           git config user.name "github-actions[bot]"
