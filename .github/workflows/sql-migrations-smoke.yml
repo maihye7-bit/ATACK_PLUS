@@ -8,6 +8,7 @@ on:
       - fix/phase-zero-stabilization
       - feature/phase-2b-sync-diagnostics
       - ci/seller-profile-lookup-pg16
+      - integration/phase-b-owner-login
   pull_request:
     branches:
       - main
