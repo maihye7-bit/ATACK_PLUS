@@ -166,15 +166,11 @@ class AccountAuthService implements AccountAuthGateway {
     required String password,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-        .hasMatch(normalizedEmail)) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
       throw const AccountAuthFailure('أدخل بريداً إلكترونياً صالحاً.');
     }
 
-    final user = await _signIn(
-      email: normalizedEmail,
-      password: password,
-    );
+    final user = await _signIn(email: normalizedEmail, password: password);
     final account = await _loadAccount(user);
     if (!account.isOwner) {
       await signOut();
