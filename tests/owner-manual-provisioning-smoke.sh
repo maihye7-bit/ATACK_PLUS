@@ -21,14 +21,14 @@ fi
 
 PASSWORD='AtackManualOwner!2026'
 STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
-INTERNAL_EMAIL="owner-${STORE_ID}@auth.atack.invalid"
+OWNER_EMAIL="owner-${STORE_ID}@example.test"
 STORE_NAME="Manual owner regression ${GITHUB_RUN_ID:-local}"
 FULL_NAME="Manual Owner Regression"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Creating a disposable Dashboard-equivalent internal Auth identity..."
-CREATE_BODY="$(jq -nc --arg email "$INTERNAL_EMAIL" --arg password "$PASSWORD" \
+CREATE_BODY="$(jq -nc --arg email "$OWNER_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password,email_confirm:true}')"
 CREATE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/create.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/admin/users" \
@@ -43,19 +43,19 @@ AUTH_USER_ID="$(jq -er '.id' "$TMP_DIR/create.json")"
 jq -e '.email_confirmed_at != null' "$TMP_DIR/create.json" >/dev/null
 
 run_manual_sql_for() {
-  local store_id="$1" auth_user_id="$2" internal_email="$3"
+  local store_id="$1" auth_user_id="$2" owner_email="$3"
   local store_name="$4" full_name="$5"
   psql "$DB_URL" -v ON_ERROR_STOP=1 \
     -v store_id="$store_id" \
     -v auth_user_id="$auth_user_id" \
-    -v internal_email="$internal_email" \
+    -v owner_email="$owner_email" \
     -v store_name="$store_name" \
     -v full_name="$full_name" \
     -f docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql
 }
 
 run_manual_sql() {
-  run_manual_sql_for "$STORE_ID" "$AUTH_USER_ID" "$INTERNAL_EMAIL" \
+  run_manual_sql_for "$STORE_ID" "$AUTH_USER_ID" "$OWNER_EMAIL" \
     "$STORE_NAME" "$FULL_NAME"
 }
 
@@ -77,15 +77,15 @@ run_manual_sql >/dev/null
 echo "Checking conflicting replay fails closed..."
 if psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_id="$STORE_ID" -v auth_user_id="$AUTH_USER_ID" \
-  -v internal_email="$INTERNAL_EMAIL" -v store_name="$STORE_NAME" \
+  -v owner_email="$OWNER_EMAIL" -v store_name="$STORE_NAME" \
   -v full_name="Different Owner Name" \
   -f docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql >"$TMP_DIR/mismatch.log" 2>&1; then
   echo "FAIL: conflicting manual provisioning replay unexpectedly succeeded" >&2
   exit 1
 fi
 
-echo "Signing in with the locator-derived internal email and owner password..."
-SIGNIN_BODY="$(jq -nc --arg email "$INTERNAL_EMAIL" --arg password "$PASSWORD" \
+echo "Signing in with the real owner email and owner password..."
+SIGNIN_BODY="$(jq -nc --arg email "$OWNER_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password}')"
 SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/signin.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
@@ -97,9 +97,17 @@ if [[ ! "$SIGNIN_STATUS" =~ ^2 ]]; then
 fi
 OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/signin.json")"
 [[ "$(jq -er '.user.id' "$TMP_DIR/signin.json")" == "$AUTH_USER_ID" ]]
+OWNER_CONTEXT="$(curl --fail-with-body --silent --show-error \
+  -X POST "${API_URL%/}/rest/v1/rpc/get_my_account_context" \
+  -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer $OWNER_TOKEN" \
+  -H 'Content-Type: application/json' --data '{}')"
+[[ "$(jq -r '.user_id' <<<"$OWNER_CONTEXT")" == "$APP_USER_ID" ]]
+[[ "$(jq -r '.store_id' <<<"$OWNER_CONTEXT")" == "$STORE_ID" ]]
+[[ "$(jq -r '.role_id' <<<"$OWNER_CONTEXT")" == "owner" ]]
 
-echo "Simulating a clean second device using the same non-secret store locator..."
-SECOND_DEVICE_EMAIL="owner-${STORE_ID}@auth.atack.invalid"
+
+echo "Simulating a clean second device using the same owner email..."
+SECOND_DEVICE_EMAIL="$OWNER_EMAIL"
 SECOND_SIGNIN_BODY="$(jq -nc --arg email "$SECOND_DEVICE_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password}')"
 SECOND_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/second-signin.json" --write-out '%{http_code}' \
@@ -107,12 +115,12 @@ SECOND_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/second-sig
   -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$SECOND_SIGNIN_BODY")"
 if [[ ! "$SECOND_SIGNIN_STATUS" =~ ^2 ]] || \
    [[ "$(jq -er '.user.id' "$TMP_DIR/second-signin.json")" != "$AUTH_USER_ID" ]]; then
-  echo "FAIL: second-device locator/password sign-in did not resolve the same owner identity" >&2
+  echo "FAIL: second-device email/password sign-in did not resolve the same owner identity" >&2
   exit 1
 fi
 
-echo "Checking that the locator alone and an incorrect password cannot authenticate..."
-WRONG_PASSWORD_BODY="$(jq -nc --arg email "$INTERNAL_EMAIL" '{email:$email,password:"incorrect-password-for-regression"}')"
+echo "Checking that the email alone and an incorrect password cannot authenticate..."
+WRONG_PASSWORD_BODY="$(jq -nc --arg email "$OWNER_EMAIL" '{email:$email,password:"incorrect-password-for-regression"}')"
 WRONG_PASSWORD_STATUS="$(curl --silent --show-error --output "$TMP_DIR/wrong-password.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
   -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$WRONG_PASSWORD_BODY")"
@@ -121,43 +129,45 @@ if [[ "$WRONG_PASSWORD_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/wrong
   exit 1
 fi
 
-UNKNOWN_STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
-UNKNOWN_EMAIL="owner-${UNKNOWN_STORE_ID}@auth.atack.invalid"
-UNKNOWN_LOCATOR_BODY="$(jq -nc --arg email "$UNKNOWN_EMAIL" --arg password "$PASSWORD" \
+UNKNOWN_EMAIL_SUFFIX="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
+UNKNOWN_EMAIL="unknown-owner-${UNKNOWN_EMAIL_SUFFIX}@example.test"
+UNKNOWN_EMAIL_BODY="$(jq -nc --arg email "$UNKNOWN_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password}')"
-UNKNOWN_LOCATOR_STATUS="$(curl --silent --show-error --output "$TMP_DIR/unknown-locator.json" --write-out '%{http_code}' \
+UNKNOWN_EMAIL_STATUS="$(curl --silent --show-error --output "$TMP_DIR/unknown-email.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
-  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$UNKNOWN_LOCATOR_BODY")"
-if [[ "$UNKNOWN_LOCATOR_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/unknown-locator.json" >/dev/null 2>&1; then
-  echo "FAIL: unknown store locator unexpectedly created an owner session" >&2
+  -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$UNKNOWN_EMAIL_BODY")"
+if [[ "$UNKNOWN_EMAIL_STATUS" =~ ^2 ]] || jq -e '.access_token' "$TMP_DIR/unknown-email.json" >/dev/null 2>&1; then
+  echo "FAIL: unknown email unexpectedly created an owner session" >&2
   exit 1
 fi
 
-# Unknown locator and wrong password must be indistinguishable to a client.
+# Unknown email and wrong password must be indistinguishable to a client.
 # Compare only the public Auth error fields; never print the response bodies.
 WRONG_ERROR="$(jq -c '{error_code:(.error_code // .code // null), message:(.msg // .message // null)}' "$TMP_DIR/wrong-password.json")"
-UNKNOWN_ERROR="$(jq -c '{error_code:(.error_code // .code // null), message:(.msg // .message // null)}' "$TMP_DIR/unknown-locator.json")"
+UNKNOWN_ERROR="$(jq -c '{error_code:(.error_code // .code // null), message:(.msg // .message // null)}' "$TMP_DIR/unknown-email.json")"
 if [[ "$WRONG_ERROR" == '{"error_code":null,"message":null}' ]] ||
    [[ "$UNKNOWN_ERROR" == '{"error_code":null,"message":null}' ]] ||
    [[ "$WRONG_ERROR" != "$UNKNOWN_ERROR" ]]; then
-  echo "FAIL: Auth exposes distinguishable errors for wrong password vs unknown locator" >&2
+  echo "FAIL: Auth exposes distinguishable errors for wrong password vs unknown email" >&2
   exit 1
 fi
 
 echo "Verifying owner/store/permission invariants..."
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
-  -v store_id="$STORE_ID" -v auth_user_id="$AUTH_USER_ID" -v app_user_id="$APP_USER_ID" <<'SQL'
+  -v store_id="$STORE_ID" -v auth_user_id="$AUTH_USER_ID" -v app_user_id="$APP_USER_ID" -v owner_email="$OWNER_EMAIL" <<'SQL'
 SELECT set_config('atack.manual_test.store_id', :'store_id', false);
 SELECT set_config('atack.manual_test.auth_user_id', :'auth_user_id', false);
 SELECT set_config('atack.manual_test.app_user_id', :'app_user_id', false);
+SELECT set_config('atack.manual_test.owner_email', :'owner_email', false);
 DO $manual_owner_assert$
 DECLARE
   v_store UUID := current_setting('atack.manual_test.store_id')::uuid;
   v_auth UUID := current_setting('atack.manual_test.auth_user_id')::uuid;
   v_user UUID := current_setting('atack.manual_test.app_user_id')::uuid;
+  v_email TEXT := lower(current_setting('atack.manual_test.owner_email'));
 BEGIN
   IF (SELECT count(*) FROM public.stores WHERE id = v_store) <> 1
-     OR (SELECT count(*) FROM public.users WHERE auth_user_id = v_auth AND id = v_user AND store_id = v_store AND is_active AND password_hash IS NULL) <> 1
+     OR (SELECT count(*) FROM public.users WHERE auth_user_id = v_auth AND id = v_user AND store_id = v_store AND is_active AND password_hash IS NULL AND lower(email) = v_email) <> 1
      OR (SELECT count(*) FROM public.user_roles WHERE user_id = v_user AND role_id = 'owner') <> 1
      OR NOT EXISTS (
        SELECT 1 FROM public.role_permissions rp
@@ -170,14 +180,14 @@ END
 $manual_owner_assert$;
 SQL
 
-echo "Checking that the store locator and public anon key cannot register a device without an owner session..."
+echo "Checking that the anonymous caller without an owner session cannot register a device without an owner session..."
 DEVICE_BODY="$(jq -nc --arg user "$APP_USER_ID" \
-  '{p_target_user_id:$user,p_device_name:"Unauthenticated Locator Attempt",p_device_type:"DESKTOP"}')"
+  '{p_target_user_id:$user,p_device_name:"Unauthenticated Device Attempt",p_device_type:"DESKTOP"}')"
 ANON_DEVICE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/anon-device.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/rest/v1/rpc/register_sync_device" \
   -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' --data "$DEVICE_BODY")"
 if [[ "$ANON_DEVICE_STATUS" =~ ^2 ]]; then
-  echo "FAIL: unauthenticated caller registered a device using only public locator context" >&2
+  echo "FAIL: unauthenticated caller registered a device using only public client context" >&2
   exit 1
 fi
 
@@ -252,8 +262,8 @@ fi
 
 echo "Creating a second disposable owner in another store to verify request ownership binding..."
 OTHER_STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
-OTHER_INTERNAL_EMAIL="owner-${OTHER_STORE_ID}@auth.atack.invalid"
-OTHER_CREATE_BODY="$(jq -nc --arg email "$OTHER_INTERNAL_EMAIL" --arg password "$PASSWORD" \
+OTHER_OWNER_EMAIL="owner-${OTHER_STORE_ID}@example.test"
+OTHER_CREATE_BODY="$(jq -nc --arg email "$OTHER_OWNER_EMAIL" --arg password "$PASSWORD" \
   '{email:$email,password:$password,email_confirm:true}')"
 OTHER_CREATE_STATUS="$(curl --silent --show-error --output "$TMP_DIR/other-owner-create.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/admin/users" \
@@ -266,12 +276,12 @@ if [[ ! "$OTHER_CREATE_STATUS" =~ ^2 ]]; then
 fi
 OTHER_AUTH_USER_ID="$(jq -er '.id' "$TMP_DIR/other-owner-create.json")"
 OTHER_STORE_NAME="Manual owner isolation regression ${GITHUB_RUN_ID:-local}"
-run_manual_sql_for "$OTHER_STORE_ID" "$OTHER_AUTH_USER_ID" "$OTHER_INTERNAL_EMAIL" \
+run_manual_sql_for "$OTHER_STORE_ID" "$OTHER_AUTH_USER_ID" "$OTHER_OWNER_EMAIL" \
   "$OTHER_STORE_NAME" "Other Manual Owner"
 OTHER_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/other-owner-signin.json" --write-out '%{http_code}' \
   -X POST "${API_URL%/}/auth/v1/token?grant_type=password" \
   -H "apikey: $ANON_KEY" -H 'Content-Type: application/json' \
-  --data "$(jq -nc --arg email "$OTHER_INTERNAL_EMAIL" --arg password "$PASSWORD" \
+  --data "$(jq -nc --arg email "$OTHER_OWNER_EMAIL" --arg password "$PASSWORD" \
     '{email:$email,password:$password}')")"
 if [[ ! "$OTHER_SIGNIN_STATUS" =~ ^2 ]]; then
   echo "FAIL: second owner password sign-in returned HTTP $OTHER_SIGNIN_STATUS" >&2

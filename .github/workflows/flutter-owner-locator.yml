@@ -34,25 +34,25 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib/src/owner_store_locator.dart lib/src/owner_store_qr_scanner.dart lib/src/owner_device_secure_storage.dart test/owner_store_locator_test.dart test/owner_device_secure_storage_test.dart
       - name: Apply Dart formatting to integrated owner files
         working-directory: apps/atack_plus_app
-        run: dart format lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/owner_sales_management_page.dart lib/src/atack_database.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/owner_sales_management_page_test.dart test/atack_database_test.dart lib/src/offline_store.dart test/offline_store_test.dart test/sync_engine_test.dart
+        run: dart format lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/owner_sales_management_page.dart lib/src/account_auth_service.dart lib/src/account_login_page.dart test/widget_test.dart lib/src/atack_database.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/owner_sales_management_page_test.dart test/atack_database_test.dart lib/src/offline_store.dart test/offline_store_test.dart test/sync_engine_test.dart
       - name: Apply Dart analyzer quick fixes to integrated files
         working-directory: apps/atack_plus_app
         run: dart fix --apply
       - name: Reformat Dart files after analyzer fixes
         working-directory: apps/atack_plus_app
-        run: dart format lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/owner_sales_management_page.dart lib/src/atack_database.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/owner_sales_management_page_test.dart test/atack_database_test.dart lib/src/offline_store.dart test/offline_store_test.dart test/sync_engine_test.dart
+        run: dart format lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/owner_sales_management_page.dart lib/src/account_auth_service.dart lib/src/account_login_page.dart test/widget_test.dart lib/src/atack_database.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/owner_sales_management_page_test.dart test/atack_database_test.dart lib/src/offline_store.dart test/offline_store_test.dart test/sync_engine_test.dart
       - name: Commit formatting corrections to integration branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apps/atack_plus_app/lib/src/owner_business_module_page.dart apps/atack_plus_app/lib/src/owner_operation_queue.dart apps/atack_plus_app/lib/src/owner_sales_management_page.dart apps/atack_plus_app/lib/src/atack_database.dart apps/atack_plus_app/test/owner_business_module_page_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart apps/atack_plus_app/test/owner_sales_management_page_test.dart apps/atack_plus_app/test/atack_database_test.dart apps/atack_plus_app/lib/src/offline_store.dart apps/atack_plus_app/test/offline_store_test.dart apps/atack_plus_app/test/sync_engine_test.dart
+          git add apps/atack_plus_app/lib/src/owner_business_module_page.dart apps/atack_plus_app/lib/src/owner_operation_queue.dart apps/atack_plus_app/lib/src/owner_sales_management_page.dart apps/atack_plus_app/lib/src/account_auth_service.dart apps/atack_plus_app/lib/src/account_login_page.dart apps/atack_plus_app/test/widget_test.dart apps/atack_plus_app/lib/src/atack_database.dart apps/atack_plus_app/test/owner_business_module_page_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart apps/atack_plus_app/test/owner_sales_management_page_test.dart apps/atack_plus_app/test/atack_database_test.dart apps/atack_plus_app/lib/src/offline_store.dart apps/atack_plus_app/test/offline_store_test.dart apps/atack_plus_app/test/sync_engine_test.dart
           if ! git diff --cached --quiet; then
             git commit -m "Apply Dart formatting to integrated owner files"
             git push
           fi
       - name: Verify offline business operation formatting
         working-directory: apps/atack_plus_app
-        run: dart format --output=none --set-exit-if-changed lib/main.dart lib/src/owner_dashboard_page.dart lib/src/owner_business_module_page.dart lib/src/owner_operation_queue.dart lib/src/sync_operation_type.dart lib/src/offline_store.dart lib/src/sync_engine.dart lib/src/seller_business_page.dart lib/src/atack_database.dart test/atack_database_test.dart test/owner_dashboard_page_test.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/sync_snapshot_contract_test.dart test/sync_operation_type_test.dart test/offline_store_test.dart test/sync_engine_test.dart test/seller_business_page_test.dart
+        run: dart format --output=none --set-exit-if-changed lib/main.dart lib/src/account_auth_service.dart lib/src/account_login_page.dart test/widget_test.dart lib/src/owner_dashboard_page.dart lib/src/owner_business_module_page.dart lib/src/owner_sales_management_page.dart test/owner_sales_management_page_test.dart lib/src/owner_operation_queue.dart lib/src/sync_operation_type.dart lib/src/offline_store.dart lib/src/sync_engine.dart lib/src/seller_business_page.dart lib/src/atack_database.dart test/atack_database_test.dart test/owner_dashboard_page_test.dart test/owner_business_module_page_test.dart test/owner_operation_queue_test.dart test/sync_snapshot_contract_test.dart test/sync_operation_type_test.dart test/offline_store_test.dart test/sync_engine_test.dart test/seller_business_page_test.dart
       - name: Analyze Flutter app
         working-directory: apps/atack_plus_app
         run: flutter analyze

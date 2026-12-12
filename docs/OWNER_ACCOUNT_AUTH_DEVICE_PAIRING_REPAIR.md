@@ -1,3 +1,5 @@
+> **Current superseding decision — 2026-12-12:** Normal owner sign-in now uses the owner's real email address + password. Seller sign-in remains phone + password, and seller creation remains name + phone only without OTP. This supersedes earlier sections below that describe QR/store-locator-based owner login. The store UUID is an internal database identifier; after Auth sign-in, `get_my_account_context` binds the authenticated identity to its active owner profile and store. The manual provisioning SQL accepts the real owner email and stores it in `public.users.email`. The owner-bootstrap Edge Function remains disabled/test-only. Historical QR/locator work below is retained as history, not the current login contract.
+
 # Owner Account, Authentication, Device Pairing and Recovery — Repair Record
 
 **Branch:** `repair/verified-fixes`  

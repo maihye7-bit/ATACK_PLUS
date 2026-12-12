@@ -1,118 +1,61 @@
-# ATACK PLUS — Manual First-Owner Provisioning Runbook
+# ATACK PLUS — Manual first-owner provisioning runbook
 
-**Status:** operational draft; disposable CI verified, hosted Dashboard behavior not yet verified  
-**Branch:** `repair/verified-fixes`  
-**Applies to:** the first owner of a new ATACK PLUS store only
+**Current contract:** owner email + password; seller phone + password. No SMS OTP is used for seller creation or login.
 
-> This document is a controlled procedure for a future approved setup. Do not execute its SQL against the hosted project until a separate explicit approval is given. Never paste service-role keys, passwords, recovery codes, or device tokens into GitHub, chat, source files, or logs.
+## 1. Identity and authorization model
 
-## 1. What this procedure establishes
+- The owner signs in with the real email address registered in Supabase Auth and the owner's password.
+- The same normalized email is stored on the linked row in `public.users.email`.
+- The owner’s store is **not** supplied by the login form and is not derived from a QR code. After password sign-in, the app calls `get_my_account_context`; the server resolves the active application user, role and `store_id` from `auth.uid()`.
+- A user is accepted by the owner UI only when the returned server context has the active `owner` role.
+- Sellers continue to sign in with their phone number and password. The owner creates seller accounts by entering the seller's name and phone number only. Seller OTP is not part of this flow.
 
-- One Supabase Auth identity for the store owner.
-- One ATACK PLUS store linked to that Auth identity.
-- One active application profile with the `owner` role.
-- The owner permission set, including `sync.manage`.
-- A non-secret store locator that can be encoded in a QR code.
-- No phone number or real email address is required from the owner for normal sign-in.
+## 2. Create the first owner Auth identity
 
-The Supabase Auth email is a technical identifier only. The owner must never need to type or remember it.
+1. Generate a fresh random lowercase UUIDv4 for the new store's database `store_id`. This is an internal database identifier, not a login name, QR locator, password or authorization token.
+2. In Supabase Dashboard → Authentication → Users, create a new user (not an invitation) using the owner's **real email address** and a strong initial password.
+3. If the Dashboard offers **Auto Confirm User**, enable it for this controlled first-owner setup. The provisioning SQL requires `email_confirmed_at` to be non-NULL. Do not change hosted Auth confirmation settings to make the script pass.
+4. Record the resulting Auth user UUID. Do not put the password in the SQL script, logs, repository or setup record.
+5. If the Dashboard cannot create a confirmed user without sending an invitation or requiring an email/OTP interaction, stop and record the exact behavior. Do not substitute the old synthetic `.invalid` email or enable the test-only owner bootstrap function.
 
-## 2. Before creating the Auth user
+## 3. Run the provisioning transaction
 
-1. Sign in to the correct Supabase project Dashboard using an authorized project-admin account.
-2. Confirm the project reference and environment (never confuse production with a test project).
-3. Generate a fresh random UUIDv4 for the store locator using a trusted local UUID generator. Do not use a sequential ID, a guessed value, or a UUID copied from another store.
-4. Derive the internal Auth identifier exactly as:
+Use `docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql` in the Supabase SQL Editor as one batch. Replace the psql tokens with SQL-quoted values:
 
-   `owner-<lowercase-store-uuid>@auth.atack.invalid`
+- `store_id`: the UUIDv4 generated in §2.
+- `auth_user_id`: the Auth user UUID returned by the Dashboard.
+- `owner_email`: the owner's real email address, normalized to lowercase.
+- `store_name`: the store display name.
+- `full_name`: the owner's display name.
 
-5. Record the locator and derived identifier in the controlled setup record for this store. The locator is not a password, but should not be published unnecessarily. Do not store the owner's password in that record.
+The transaction verifies that the Auth identity exists, its email matches and is confirmed, the email is not linked to another application user, and the active owner role has `sync.manage`. It creates the store, owner profile and owner role atomically. An exact completed replay is a no-op; partial or conflicting state fails closed. Do not run concurrent provisioning batches for the same store.
 
-## 3. Create the Auth identity in Dashboard
+## 4. First login and device registration
 
-1. Open **Authentication → Users → Add user → Create new user**. Do not choose **Send invitation**.
-2. Enter the derived internal Auth email.
-3. Set a strong initial password chosen securely with the owner.
-4. If the dialog offers **Auto Confirm User**, enable it. The manual SQL procedure requires `email_confirmed_at` to be non-NULL.
-5. Create the user and record the resulting Auth user UUID (UID).
-6. Verify in the user details that the identity is confirmed.
+1. Open ATACK PLUS and choose **مالك**.
+2. Enter the same real email and password used for the Auth identity.
+3. The app signs in through Supabase password Auth, then calls `get_my_account_context`. The app must not send a client-selected `store_id` to establish ownership.
+4. Confirm the returned `user_id`, `store_id` and `role_id = owner` before showing the owner dashboard.
+5. Register the device only after the authenticated owner context exists, through the authenticated `register_sync_device` RPC. Store the returned raw device token only in platform-protected storage; never place it in SQLite, QR data, logs or ordinary preferences.
+6. On another device, the owner uses the same email and password. The server again resolves the store from the authenticated user identity.
 
-**Stop conditions:** If the Dashboard rejects the `.invalid` address, does not expose a way to create a confirmed user without an invitation, sends an email, or does not show the identity as confirmed, stop. Do not disable hosted email confirmation, invent another domain, or use the old public bootstrap prototype as a workaround. Record the exact behavior for review.
+A QR/store locator alone is not part of owner login and must never create a session, reveal store data or register a device.
 
-The current disposable CI proves the local Auth Admin API accepts the candidate address and a confirmed identity can sign in. It does not prove the hosted Dashboard dialog behaves identically.
+## 5. Seller account flow
 
-## 4. Provision the ATACK PLUS store and owner profile
+- The owner creates a seller by entering the seller's name and phone number.
+- The server creates the seller Auth identity and application profile through the authenticated `create-seller-account` Edge Function.
+- The seller signs in with phone + password. The phone is normalized and mapped to the server-managed Auth identity.
+- Do not add SMS OTP or require a seller email address.
 
-1. Open the reviewed file `docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql`.
-2. Prepare the five exact values:
-   - `store_id`: the UUIDv4 locator generated in step 2.
-   - `auth_user_id`: the Auth UID returned by Dashboard.
-   - `internal_email`: the derived internal identifier.
-   - `store_name`: the intended store name.
-   - `full_name`: the owner's display name.
-3. In a copy of the SQL script, replace each psql token (for example, `:'store_id'`) with the corresponding SQL-quoted literal. Do not alter the validation logic.
-4. Have the complete batch reviewed against the intended project and values before execution.
-5. Execute the entire transaction as one batch in SQL Editor only after separate explicit approval for this persistent database write.
-6. Confirm the transaction completed and the expected store/profile/role were created. If it reports a conflict or partial state, stop for manual review; do not delete rows or retry with altered identifiers.
+## 6. Stop conditions and recovery limitations
 
-The script checks the Auth UID/email/confirmation, verifies the owner role and `sync.manage`, creates the store/profile/role atomically, and treats an exact completed replay as a no-op. Do not run two provisioning batches for the same store concurrently.
+Stop if the Auth email differs from the requested owner email, the Auth identity is unconfirmed, an email is already linked to another application profile, more than one owner profile exists for the store, `get_my_account_context` returns a different store/role, or device registration fails.
 
-## 5. QR locator contract
+Password recovery is a separate unfinished feature. Do not assume that email login means recovery is implemented; do not add paid SMS/OTP as a workaround.
 
-The proposed QR payload is versioned and contains only the store locator:
+## 7. Verification and scope
 
-```json
-{"v":1,"store_id":"<lowercase-store-uuid>"}
-```
+Run `tests/owner-manual-provisioning-smoke.sh` against disposable local Supabase resources. It verifies actual-email password sign-in, server-side owner/store context, exact and conflicting provisioning replay, wrong-password/unknown-email rejection, anonymous device-registration denial, authenticated device registration, and the unchanged seller phone/password flow.
 
-- The QR code does not contain an email, password, recovery code, Auth session, device token, or administrative secret.
-- The app derives the technical Auth email from the UUID using the fixed format in §2.
-- The UUID only identifies the account. It does not authenticate the owner or authorize access.
-- A copied QR code must never grant a session, read store data, register a device, or bypass RLS.
-- The app must reject unsupported versions, malformed UUIDs, and non-v4 UUIDs before attempting sign-in.
-
-The Flutter source parses this payload and accepts it in the owner login form. The widget test uses a fake authentication gateway; it does not verify a camera scan or a real Supabase sign-in.
-
-## 6. First login and device registration
-
-1. On a new device, the owner scans the store QR (or enters the store locator) and enters the password.
-2. The app derives the internal Auth email and calls the ordinary Supabase password sign-in API. It must not use a service-role key.
-3. After receiving a valid Auth session, the app must verify that the authenticated identity maps to exactly one active owner profile in the selected store and that the expected owner role is present.
-4. The app registers the device through the existing authenticated `register_sync_device` RPC using the owner application-user UUID and the platform type (`PHONE`, `TABLET`, or `DESKTOP`).
-5. Store the returned raw device token once in platform-protected storage. The server stores only its SHA-256 hash. Never put the token in QR, logs, analytics, or ordinary preferences.
-6. On a previously paired device, retain the non-secret store locator and use the password for subsequent sign-in. Revoke a device server-side if it is lost.
-
-A valid Auth session and owner profile are prerequisites to device registration. The QR locator alone is never sufficient.
-
-## 7. Recovery and failure handling
-
-Recovery-code issuance, verification, password reset and rotation are not implemented yet. Do not improvise a manual code format or store a plaintext recovery code in the database.
-
-The implementation must use a trusted server-side operation for Supabase Auth password administration; it must not expose the service-role key to Flutter. The recovery code must be high entropy, shown once, stored only as a verifier/hash, single-use, rate-limited, and replaced after successful use. Concurrent replay and crashes between Auth password update and code consumption must be handled by an idempotent state machine. A lost recovery code must require a separately controlled project-admin recovery process.
-
-## 8. Current verification boundary
-
-The latest GitHub Actions runs verified on commit
-`3cc7c07eee1fd7eb8aaaaaa640d6daaf03fdf836` passed:
-
-- [SQL migration smoke test, run 47138087557](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47138087557), including the canonical PostgreSQL migration chain, security/RBAC, business, device and Push/Outbox regressions.
-- [Supabase Auth integration smoke test, run 47138087820](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47138087820), including manual owner provisioning and owner-managed seller provisioning against disposable local Supabase.
-
-These are disposable CI environments; they do not establish the hosted project's configuration or migration state.
-
-- Owner-to-store/profile/role invariants, exact replay and conflicting replay rejection.
-- Password sign-in derived from the locator on a simulated second device.
-- Rejection of incorrect password and unknown locator.
-- Authenticated first-device registration and one-time raw device token/hash storage assertion.
-- The existing D3.2 Auth/PostgREST synchronization regression.
-
-These tests use disposable local Supabase resources. They do not prove hosted Dashboard UI behavior, hosted Auth settings, hosted SQL execution, a real QR scan, recovery, Flutter sign-in, or production device storage.
-
-## 9. Explicitly not authorized by this runbook
-
-- Running `OWNER_ACCOUNT_MANUAL_PROVISIONING.sql` on the hosted project.
-- Changing hosted Auth provider/confirmation settings.
-- Deploying or enabling `owner-bootstrap`.
-- Publishing or exposing the old public bootstrap prototype.
-- Deploying any Edge Function or changing project secrets.
-- Starting Flutter Auth integration before the recovery and device-pairing contracts pass their tests.
+These tests do not prove the hosted Dashboard UI, hosted Auth configuration, hosted SQL execution, physical Android/Windows secure storage, or production readiness. This runbook is not authorization to execute SQL, change Auth settings, deploy functions, or modify Production.
