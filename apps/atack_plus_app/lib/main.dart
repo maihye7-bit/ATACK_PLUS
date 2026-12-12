@@ -7,6 +7,7 @@ import 'package:atack_plus/src/app_config.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
+import 'package:atack_plus/src/owner_sales_management_page.dart';
 import 'package:atack_plus/src/owner_seller_management_page.dart';
 import 'package:atack_plus/src/secure_auth_local_storage.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
@@ -155,10 +156,11 @@ class _AuthGateState extends State<_AuthGate> {
           onSignedOut: _signedOut,
           onOpenSales: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => SellerBusinessPage(
+              builder: (_) => OwnerSalesManagementPage(
                 storeId: account.storeId,
-                userId: account.userId,
+                ownerUserId: account.userId,
                 database: widget.database,
+                loadSellers: () => widget.service.listSellers(account.storeId),
               ),
             ),
           ),

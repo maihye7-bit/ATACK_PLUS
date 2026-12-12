@@ -166,6 +166,51 @@ BEGIN
     v_denied:=TRUE;
   END;
   IF NOT v_denied THEN RAISE EXCEPTION 'Derived customer balances entered generic Outbox'; END IF;
+ 
+  -- Supplier debt is also server-derived and must never be writable through generic Push.
+  v_denied:=FALSE;
+  BEGIN
+    PERFORM public.create_outbox_entry(
+      v_store,v_device,'suppliers','UPDATE',
+      '93000000-0000-4000-8000-000000000032',
+      '95000000-0000-4000-8000-000000000032',
+      jsonb_build_object('id','93000000-0000-4000-8000-000000000032',
+        'store_id',v_store,'current_debt',0),
+      v_device_token
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    IF v_error NOT LIKE '%Outbox payload contains protected or unsupported fields%' THEN RAISE; END IF;
+    v_denied:=TRUE;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Derived supplier debt entered generic Outbox'; END IF;
+
+  -- A valid supplier metadata INSERT must complete through the same credential-bound contract.
+  v_outbox := public.create_outbox_entry(
+    v_store,v_device,'suppliers','INSERT',
+    '93000000-0000-4000-8000-000000000031',
+    '95000000-0000-4000-8000-000000000031',
+    jsonb_build_object(
+      'id','93000000-0000-4000-8000-000000000031',
+      'store_id',v_store,
+      'code','OUTBOX-SUPPLIER-31',
+      'name','Outbox supplier metadata',
+      'phone','0550000031',
+      'contact_person','Supplier contact',
+      'payment_terms','30 days'
+    ),
+    v_device_token
+  );
+  v_result := public.apply_outbox_operation(v_outbox,v_device,v_device_token);
+  IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Valid supplier metadata Push failed: %',v_result;
+  END IF;
+  SELECT name INTO v_name FROM public.suppliers
+   WHERE id='93000000-0000-4000-8000-000000000031' AND store_id=v_store;
+  IF v_name IS DISTINCT FROM 'Outbox supplier metadata' THEN
+    RAISE EXCEPTION 'Valid supplier metadata Push did not persist';
+  END IF;
+
 
   v_denied:=FALSE;
   BEGIN

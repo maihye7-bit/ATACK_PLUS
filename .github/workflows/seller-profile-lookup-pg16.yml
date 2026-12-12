@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ci/seller-profile-lookup-pg16
+      - integration/unified-pg16-phase-b-owner-auth
 
 permissions:
   contents: read

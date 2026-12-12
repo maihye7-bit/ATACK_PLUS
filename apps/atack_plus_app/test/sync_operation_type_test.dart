@@ -6,6 +6,10 @@ void main() {
     const expected = <SyncOperationType, String>{
       SyncOperationType.productCreate: 'apply_outbox_operation',
       SyncOperationType.productUpdate: 'apply_outbox_operation',
+      SyncOperationType.customerCreate: 'apply_outbox_operation',
+      SyncOperationType.customerUpdate: 'apply_outbox_operation',
+      SyncOperationType.supplierCreate: 'apply_outbox_operation',
+      SyncOperationType.supplierUpdate: 'apply_outbox_operation',
       SyncOperationType.productPriceUpdate: 'process_product_price_update',
       SyncOperationType.productUnitUpsert: 'process_product_unit_upsert',
       SyncOperationType.expenseCreate: 'process_expense',

@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - repair/verified-fixes
+      - integration/unified-pg16-phase-b-owner-auth
   pull_request:
     branches:
       - main
