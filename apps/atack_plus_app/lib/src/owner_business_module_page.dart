@@ -666,7 +666,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     onChanged: (value) => salePrice = value,
                     decoration: const InputDecoration(
                       labelText: 'سعر البيع الأساسي',
-                      helperText: 'أدخل السعر الذي سيُستخدم افتراضياً عند البيع',
+                      helperText:
+                          'أدخل السعر الذي سيُستخدم افتراضياً عند البيع',
                     ),
                   ),
                   DropdownButtonFormField<String>(
@@ -701,54 +702,54 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               ),
             ),
           ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setDialogState(() => saving = true);
-                        try {
-                          await _operationQueue().createProduct(
-                            name: name,
-                            primaryUnitId: primaryUnitId,
-                            barcode: barcode,
-                            description: description,
-                            defaultSalePrice: salePrice,
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                          _reload();
-                          _showMessage(
-                            'حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.',
-                          );
-                        } on FormatException catch (error) {
-                          _showMessage(error.message);
-                          setDialogState(() => saving = false);
-                        } on ArgumentError catch (error) {
-                          _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
-                          );
-                          if (dialogContext.mounted) {
-                            setDialogState(() => saving = false);
-                          }
-                        } catch (error) {
-                          _showMessage('تعذر حفظ المنتج محلياً: $error');
-                          if (dialogContext.mounted) {
-                            setDialogState(() => saving = false);
-                          }
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() => saving = true);
+                      try {
+                        await _operationQueue().createProduct(
+                          name: name,
+                          primaryUnitId: primaryUnitId,
+                          barcode: barcode,
+                          description: description,
+                          defaultSalePrice: salePrice,
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
                         }
-                      },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
-              ),
-            ],
-          ),
+                        _reload();
+                        _showMessage(
+                          'حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.',
+                        );
+                      } on FormatException catch (error) {
+                        _showMessage(error.message);
+                        setDialogState(() => saving = false);
+                      } on ArgumentError catch (error) {
+                        _showMessage(
+                          error.message?.toString() ?? 'قيمة غير صالحة.',
+                        );
+                        if (dialogContext.mounted) {
+                          setDialogState(() => saving = false);
+                        }
+                      } catch (error) {
+                        _showMessage('تعذر حفظ المنتج محلياً: $error');
+                        if (dialogContext.mounted) {
+                          setDialogState(() => saving = false);
+                        }
+                      }
+                    },
+              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+            ),
+          ],
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _manageProductUnits(
