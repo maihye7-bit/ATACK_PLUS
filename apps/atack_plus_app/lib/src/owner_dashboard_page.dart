@@ -362,7 +362,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   Text(
                     'عمليات أُرسلت: ${result.syncedOperations} · '
                     'تعارضات: ${result.conflictedOperations} · '
-                    'مرفوضة: ${result.failedOperations} · '
+                    'فاشلة: ${result.failedOperations} · '
                     'قيد الانتظار: ${result.pendingOperations} · '
                     'أحداث مستلمة: ${result.pulledEvents}',
                   ),
