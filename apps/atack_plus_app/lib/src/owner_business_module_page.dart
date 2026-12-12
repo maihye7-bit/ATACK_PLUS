@@ -622,32 +622,52 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   Future<void> _createProduct() async {
-    final name = TextEditingController();
-    final barcode = TextEditingController();
-    final description = TextEditingController();
+    var name = '';
+    var barcode = '';
+    var description = '';
+    var salePrice = '';
     var primaryUnitId = 'pcs';
     var saving = false;
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('منتج جديد'),
-            content: SingleChildScrollView(
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('منتج جديد'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    controller: name,
+                  TextFormField(
+                    key: const Key('product-name-field'),
+                    initialValue: name,
+                    onChanged: (value) => name = value,
                     decoration: const InputDecoration(labelText: 'الاسم'),
                   ),
-                  TextField(
-                    controller: barcode,
+                  TextFormField(
+                    key: const Key('product-barcode-field'),
+                    initialValue: barcode,
+                    onChanged: (value) => barcode = value,
                     decoration: const InputDecoration(labelText: 'الباركود'),
                   ),
-                  TextField(
-                    controller: description,
+                  TextFormField(
+                    key: const Key('product-description-field'),
+                    initialValue: description,
+                    onChanged: (value) => description = value,
                     decoration: const InputDecoration(labelText: 'الوصف'),
+                  ),
+                  TextFormField(
+                    key: const Key('product-sale-price-field'),
+                    initialValue: salePrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (value) => salePrice = value,
+                    decoration: const InputDecoration(
+                      labelText: 'سعر البيع الأساسي',
+                      helperText: 'أدخل السعر الذي سيُستخدم افتراضياً عند البيع',
+                    ),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: primaryUnitId,
@@ -677,12 +697,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       }
                     },
                   ),
-                  const Text(
-                    'السعر غير قابل للتعيين حالياً؛ سيبقى 0، وسيمنع الخادم البيع حتى إضافة مسار سعر معتمد.',
-                  ),
                 ],
               ),
             ),
+          ),
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
@@ -695,17 +713,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         setDialogState(() => saving = true);
                         try {
                           await _operationQueue().createProduct(
-                            name: name.text,
+                            name: name,
                             primaryUnitId: primaryUnitId,
-                            barcode: barcode.text,
-                            description: description.text,
+                            barcode: barcode,
+                            description: description,
+                            defaultSalePrice: salePrice,
                           );
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext);
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ المنتج محلياً؛ لا يمكن بيعه قبل ضبط سعر معتمد.',
+                            'حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.',
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
@@ -714,7 +733,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           _showMessage(
                             error.message?.toString() ?? 'قيمة غير صالحة.',
                           );
-                          setDialogState(() => saving = false);
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
+                        } catch (error) {
+                          _showMessage('تعذر حفظ المنتج محلياً: $error');
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
                         }
                       },
                 child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
@@ -723,11 +749,6 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           ),
         ),
       );
-    } finally {
-      name.dispose();
-      barcode.dispose();
-      description.dispose();
-    }
   }
 
   Future<void> _manageProductUnits(
