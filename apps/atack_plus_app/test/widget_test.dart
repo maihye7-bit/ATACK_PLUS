@@ -113,7 +113,7 @@ void main() {
     expect(find.byKey(const Key('owner-email-field')), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('owner-email-field')),
-      'maihye7@gmail.com',
+      'owner@example.com',
     );
     await tester.enterText(
       find.byKey(const Key('password-field')),
@@ -122,7 +122,7 @@ void main() {
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(gateway.signedInEmail, 'maihye7@gmail.com');
+    expect(gateway.signedInEmail, 'owner@example.com');
     expect(authenticated?.roleId, 'owner');
   });
 
