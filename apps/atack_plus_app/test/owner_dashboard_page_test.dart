@@ -260,7 +260,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(synchronizedCredential, credential);
-    expect(find.text('اكتملت المزامنة.'), findsOneWidget);
+    expect(
+      find.text('انتهت المزامنة مع 1 عمليات فاشلة تحتاج إلى تصحيح.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('عمليات أُرسلت: 2'), findsOneWidget);
     expect(find.textContaining('فاشلة: 1'), findsOneWidget);
     expect(find.text('تشخيص مراحل المزامنة'), findsOneWidget);
