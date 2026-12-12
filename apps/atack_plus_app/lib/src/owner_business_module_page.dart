@@ -55,71 +55,71 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     var price = _amount(product['default_sale_price']);
     var saving = false;
     await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('تعديل السعر الأساسي'),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      key: const Key('product-base-price-field'),
-                      initialValue: price,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      onChanged: (value) => price = value,
-                      decoration: const InputDecoration(labelText: 'السعر'),
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('تعديل السعر الأساسي'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    key: const Key('product-base-price-field'),
+                    initialValue: price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
-                      'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
-                    ),
-                  ],
-                ),
+                    onChanged: (value) => price = value,
+                    decoration: const InputDecoration(labelText: 'السعر'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
+                    'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
+                  ),
+                ],
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setDialogState(() => saving = true);
-                        try {
-                          await _operationQueue().updateProductBasePrice(
-                            existing: product.cast<String, Object?>(),
-                            newPrice: price,
-                          );
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                          _reload();
-                          _showMessage(
-                            'حُفظ تغيير السعر محلياً؛ يطبّق بعد تحقق الخادم.',
-                          );
-                        } on FormatException catch (error) {
-                          _showMessage(error.message);
-                          setDialogState(() => saving = false);
-                        } on ArgumentError catch (error) {
-                          _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
-                          );
-                          setDialogState(() => saving = false);
-                        }
-                      },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() => saving = true);
+                      try {
+                        await _operationQueue().updateProductBasePrice(
+                          existing: product.cast<String, Object?>(),
+                          newPrice: price,
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        _reload();
+                        _showMessage(
+                          'حُفظ تغيير السعر محلياً؛ يطبّق بعد تحقق الخادم.',
+                        );
+                      } on FormatException catch (error) {
+                        _showMessage(error.message);
+                        setDialogState(() => saving = false);
+                      } on ArgumentError catch (error) {
+                        _showMessage(
+                          error.message?.toString() ?? 'قيمة غير صالحة.',
+                        );
+                        setDialogState(() => saving = false);
+                      }
+                    },
+              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+            ),
+          ],
         ),
+      ),
     );
   }
 
