@@ -14,7 +14,7 @@ import 'sync_operation_type.dart';
 class AtackDatabase {
   AtackDatabase({required this.dbFactory, required this.databasePath});
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
@@ -122,6 +122,16 @@ class AtackDatabase {
             return;
           }
           if (oldVersion == 3 && newVersion >= 4) {
+            await _migrateOutboxOperationTypes(database);
+            await database.update(
+              _metadataTable,
+              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
+              where: 'key = ?',
+              whereArgs: <Object?>['database_format'],
+            );
+            return;
+          }
+          if (oldVersion == 4 && newVersion >= 5) {
             await _migrateOutboxOperationTypes(database);
             await database.update(
               _metadataTable,
