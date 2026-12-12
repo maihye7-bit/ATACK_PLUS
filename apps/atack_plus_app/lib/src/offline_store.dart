@@ -310,13 +310,7 @@ class OfflineStore {
               record_json = excluded.record_json,
               updated_at = excluded.updated_at
             ''',
-            <Object?>[
-              storeId,
-              entry.key,
-              recordId,
-              jsonEncode(record),
-              now,
-            ],
+            <Object?>[storeId, entry.key, recordId, jsonEncode(record), now],
           );
         }
       }
