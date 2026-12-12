@@ -4,15 +4,18 @@ import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/sync_operation_type.dart';
+import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:material_ui/material_ui.dart'
     show
+        AlertDialog,
         CircularProgressIndicator,
         DropdownButtonFormField,
         MaterialApp,
-        TextField;
+        TextField,
+        TextFormField;
 
 const _storeId = '123e4567-e89b-42d3-a456-426614174012';
 
@@ -49,6 +52,31 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   }
 
+  Future<void> pumpUntilPartyEditorCloses(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 200; attempt++) {
+      // Advance the route transition as well as real asynchronous SQLite
+      // work. A zero-duration pump leaves a popped dialog in its reverse
+      // animation forever, even after the save has completed.
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.byType(AlertDialog).evaluate().isEmpty) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    throw TestFailure('Party editor did not finish its asynchronous save');
+  }
+
+  Future<void> pumpUntilDialogCloses(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 200; attempt++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.byType(AlertDialog).evaluate().isEmpty) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    throw TestFailure('Product dialog did not finish its asynchronous save');
+  }
+
   Future<void> mountOwnerModule(
     WidgetTester tester,
     OwnerBusinessModule module, {
@@ -74,6 +102,30 @@ void main() {
         'stock_transfer_items',
         'stock_count_sessions',
         'stock_count_items',
+      ],
+      OwnerBusinessModule.customers => const [
+        'customers',
+        'invoices',
+        'customer_ledgers',
+        'customer_payments',
+        'payment_allocations',
+        'sales_returns',
+      ],
+      OwnerBusinessModule.purchases => const [
+        'products',
+        'locations',
+        'suppliers',
+        'purchases',
+        'purchase_items',
+        'purchase_returns',
+        'purchase_return_items',
+        'supplier_ledger',
+        'supplier_payments',
+        'purchase_receipts',
+        'purchase_receipt_items',
+        'purchase_closures',
+        'purchase_closure_items',
+        'purchase_amendments',
       ],
       OwnerBusinessModule.finance => const [
         'expenses',
@@ -105,6 +157,136 @@ void main() {
       ),
     );
   }
+
+
+  testWidgets('customer module opens a statement from stored ledger rows', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: [
+          {
+            'id': 'customer-a',
+            'store_id': _storeId,
+            'name': 'عميل الجملة',
+            'phone': '0550000000',
+            'current_debt': '125.0000',
+            'credit_balance': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customer_ledgers',
+        records: [
+          {
+            'id': 'customer-ledger-a',
+            'customer_id': 'customer-a',
+            'type': 'SALE',
+            'amount': '150.0000',
+            'balance': '150.0000',
+            'description': 'فاتورة بيع C-001',
+            'reference_id': 'invoice-a',
+            'created_at': '2026-12-05T10:00:00Z',
+          },
+          {
+            'id': 'customer-ledger-b',
+            'customer_id': 'customer-a',
+            'type': 'PAYMENT',
+            'amount': '-25.0000',
+            'balance': '125.0000',
+            'description': 'دفعة نقدية',
+            'reference_id': 'payment-a',
+            'created_at': '2026-12-06T10:00:00Z',
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    expect(find.text('عميل الجملة'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('customer-statement-customer-a')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('كشف حساب العميل — عميل الجملة'), findsOneWidget);
+    expect(find.textContaining('فاتورة بيع C-001'), findsOneWidget);
+    expect(find.textContaining('دفعة نقدية'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 125.0000'), findsOneWidget);
+  });
+
+  testWidgets('supplier module searches suppliers and opens ledger statement', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-a',
+            'store_id': _storeId,
+            'name': 'مورد المنظفات',
+            'phone': '0660000000',
+            'current_debt': '80.0000',
+          },
+          {
+            'id': 'supplier-b',
+            'store_id': _storeId,
+            'name': 'مورد آخر',
+            'phone': '0770000000',
+            'current_debt': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'supplier_ledger',
+        records: [
+          {
+            'id': 'supplier-ledger-a',
+            'supplier_id': 'supplier-a',
+            'type': 'PURCHASE',
+            'amount': '100.0000',
+            'balance': '100.0000',
+            'description': 'شراء P-001',
+            'reference_id': 'purchase-a',
+            'created_at': '2026-12-05T10:00:00Z',
+          },
+          {
+            'id': 'supplier-ledger-b',
+            'supplier_id': 'supplier-a',
+            'type': 'PAYMENT',
+            'amount': '-20.0000',
+            'balance': '80.0000',
+            'description': 'دفعة للمورد',
+            'reference_id': 'payment-b',
+            'created_at': '2026-12-06T10:00:00Z',
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    expect(find.text('مورد المنظفات'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('owner-account-search')),
+      '0660',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('مورد المنظفات'), findsOneWidget);
+    expect(find.text('مورد آخر'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('supplier-statement-supplier-a')));
+    await tester.pumpAndSettle();
+    expect(find.text('كشف حساب المورد — مورد المنظفات'), findsOneWidget);
+    expect(find.textContaining('شراء P-001'), findsOneWidget);
+    expect(find.textContaining('دفعة للمورد'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 80.0000'), findsOneWidget);
+  });
 
   testWidgets('products module reads product and stock data from SQLite', (
     tester,
@@ -182,27 +364,31 @@ void main() {
     await tester.tap(find.text('إضافة منتج دون اتصال'));
     await tester.pumpAndSettle();
 
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'Coffee');
+    await tester.enterText(find.byKey(const Key('product-name-field')), 'Coffee');
+    await tester.enterText(find.byKey(const Key('product-sale-price-field')), '45.6700');
     final unitDropdown = find.byType(DropdownButtonFormField<String>);
     await tester.tap(unitDropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text('كيلو (kg)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilDialogCloses(tester);
 
-    final operation = (await tester.runAsync(
+    final operations = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
-    ))!.single;
-    expect(operation.operationType.storageValue, 'PRODUCT_CREATE');
-    expect(operation.payload['name'], 'Coffee');
-    expect(operation.payload['primary_unit_id'], 'kg');
-    expect(operation.payload, isNot(contains('default_sale_price')));
+    ))!;
+    expect(operations, hasLength(2));
+    expect(operations.first.operationType.storageValue, 'PRODUCT_CREATE');
+    expect(operations.first.payload['name'], 'Coffee');
+    expect(operations.first.payload['primary_unit_id'], 'kg');
+    expect(operations.first.payload, isNot(contains('default_sale_price')));
+    expect(operations.last.operationType, SyncOperationType.productPriceUpdate);
+    expect(operations.last.payload['expected_default_sale_price'], '0.0000');
+    expect(operations.last.payload['default_sale_price'], '45.6700');
     final localProduct = (await tester.runAsync(
       () => store.records(storeId: _storeId, tableName: 'products'),
     ))!.single;
-    expect(localProduct['default_sale_price'], '0.0000');
+    expect(localProduct['default_sale_price'], '45.6700');
   });
 
   testWidgets('product base price changes are queued as a separate RPC', (
@@ -230,7 +416,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '12.5000');
     await tester.tap(find.text('حفظ محلي'));
-    await tester.pumpAndSettle();
+    await pumpUntilDialogCloses(tester);
 
     final operation = (await tester.runAsync(
       () => store.pendingOperations(_storeId),
@@ -321,6 +507,160 @@ void main() {
 
     expect(find.textContaining('المتاح: 3.5000'), findsOneWidget);
     expect(find.textContaining('المحجوز: 0.5000'), findsOneWidget);
+  });
+
+  testWidgets('owner creates a customer through the offline Outbox', (
+    tester,
+  ) async {
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('إضافة عميل دون اتصال'));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(fields.at(0), 'C-100');
+    await tester.enterText(fields.at(1), 'عميل جديد');
+    await tester.enterText(fields.at(2), '0551234567');
+    await tester.tap(find.text('حفظ محلي'));
+    await pumpUntilPartyEditorCloses(tester);
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.customerCreate);
+    expect(operation.payload['code'], 'C-100');
+    expect(operation.payload['name'], 'عميل جديد');
+    final customers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'customers'),
+    ))!;
+    expect(customers.single['name'], 'عميل جديد');
+  });
+
+  testWidgets('owner creates a supplier through the offline Outbox', (
+    tester,
+  ) async {
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('إضافة مورد دون اتصال'));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(fields.at(0), 'S-100');
+    await tester.enterText(fields.at(1), 'مورد جديد');
+    await tester.enterText(fields.at(2), '0661234567');
+    await tester.tap(find.text('حفظ محلي'));
+    await pumpUntilPartyEditorCloses(tester);
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.supplierCreate);
+    expect(operation.payload['code'], 'S-100');
+    expect(operation.payload['name'], 'مورد جديد');
+    final suppliers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'suppliers'),
+    ))!;
+    expect(suppliers.single['name'], 'مورد جديد');
+  });
+
+  testWidgets('owner edits customer metadata through the offline Outbox', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: [
+          {
+            'id': 'customer-edit-a',
+            'store_id': _storeId,
+            'code': 'C-OLD',
+            'name': 'الاسم القديم',
+            'phone': '0550000000',
+            'current_debt': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+          },
+        ],
+      ),
+    );
+    await mountOwnerModule(tester, OwnerBusinessModule.customers);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.byKey(const Key('customer-edit-customer-edit-a')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      ).at(1),
+      'الاسم الجديد',
+    );
+    await tester.tap(find.text('حفظ محلي'));
+    await pumpUntilPartyEditorCloses(tester);
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.customerUpdate);
+    expect(operation.payload['name'], 'الاسم الجديد');
+    final customers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'customers'),
+    ))!;
+    expect(customers.single['name'], 'الاسم الجديد');
+  });
+
+  testWidgets('owner edits supplier metadata through the offline Outbox', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-edit-a',
+            'store_id': _storeId,
+            'code': 'S-OLD',
+            'name': 'المورد القديم',
+            'phone': '0660000000',
+            'current_debt': '0.0000',
+            'credit_balance': '0.0000',
+            'is_active': true,
+          },
+        ],
+      ),
+    );
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.byKey(const Key('supplier-edit-supplier-edit-a')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      ).at(1),
+      'المورد الجديد',
+    );
+    await tester.tap(find.text('حفظ محلي'));
+    await pumpUntilPartyEditorCloses(tester);
+
+    final operation = (await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    ))!.single;
+    expect(operation.operationType, SyncOperationType.supplierUpdate);
+    expect(operation.payload['name'], 'المورد الجديد');
+    final suppliers = (await tester.runAsync(
+      () => store.records(storeId: _storeId, tableName: 'suppliers'),
+    ))!;
+    expect(suppliers.single['name'], 'المورد الجديد');
   });
 
   testWidgets('finance module offers chart accounts for expense and payment', (
@@ -491,4 +831,236 @@ void main() {
 
     expect(find.text('0.3000'), findsOneWidget);
   });
+  testWidgets('partial inventory count allows selecting multiple products', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174031',
+            'store_id': _storeId,
+            'name': 'منظف أرضيات',
+            'primary_unit_id': 'liter',
+            'is_active': true,
+          },
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174032',
+            'store_id': _storeId,
+            'name': 'سائل جلي',
+            'primary_unit_id': 'liter',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'locations',
+        records: [
+          {
+            'id': '123e4567-e89b-42d3-a456-426614174033',
+            'name': 'المستودع الرئيسي',
+            'is_default': true,
+          },
+        ],
+      );
+    });
+    await mountOwnerModule(tester, OwnerBusinessModule.inventory);
+    await pumpOwnerPage(tester);
+
+    await tester.tap(find.text('بدء جرد'));
+    await tester.pumpAndSettle();
+    final countModeDropdown = find.byType(DropdownButtonFormField<String>).at(1);
+    await tester.tap(countModeDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جرد جزئي'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const Key('inventory-count-product-123e4567-e89b-42d3-a456-426614174031'),
+      ),
+    );
+    await tester.tap(
+      find.byKey(
+        const Key('inventory-count-product-123e4567-e89b-42d3-a456-426614174032'),
+      ),
+    );
+    // The count workflow requires a reason before it can be queued.
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'جرد دوري',
+    );
+    await tester.tap(find.text('حفظ محلي'));
+    await tester.pumpAndSettle();
+
+    final operations = await tester.runAsync(
+      () => store.pendingOperations(_storeId),
+    );
+    final countOperation = operations!.single;
+    expect(countOperation.operationType, SyncOperationType.inventoryCountCreate);
+    expect(
+      (countOperation.payload['product_ids'] as List).toSet(),
+      {
+        '123e4567-e89b-42d3-a456-426614174031',
+        '123e4567-e89b-42d3-a456-426614174032',
+      },
+    );
+  });
+
+  testWidgets('purchase details show accepted rejected closed and returned quantities', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'products',
+        records: [
+          {
+            'id': 'product-a',
+            'store_id': _storeId,
+            'name': 'منظف متعدد الاستعمالات',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: [
+          {
+            'id': 'supplier-a',
+            'store_id': _storeId,
+            'name': 'المورد الرئيسي',
+            'current_debt': '0.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchases',
+        records: [
+          {
+            'id': 'purchase-a',
+            'store_id': _storeId,
+            'purchase_number': 'PO-TEST-01',
+            'supplier_id': 'supplier-a',
+            'total_amount': '100.0000',
+            'remaining_amount': '20.0000',
+            'status': 'PARTIALLY_RECEIVED',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_items',
+        records: [
+          {
+            'id': 'purchase-item-a',
+            'purchase_id': 'purchase-a',
+            'product_id': 'product-a',
+            'quantity': '10.0000',
+            'unit_price': '10.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_receipts',
+        records: [
+          {
+            'id': 'receipt-a',
+            'store_id': _storeId,
+            'purchase_id': 'purchase-a',
+            'receipt_number': 'RC-01',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_receipt_items',
+        records: [
+          {
+            'id': 'receipt-item-a',
+            'store_id': _storeId,
+            'receipt_id': 'receipt-a',
+            'purchase_item_id': 'purchase-item-a',
+            'accepted_quantity': '6.0000',
+            'rejected_quantity': '2.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_closures',
+        records: [
+          {
+            'id': 'closure-a',
+            'store_id': _storeId,
+            'purchase_id': 'purchase-a',
+            'reason': 'المتبقي غير متاح',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_closure_items',
+        records: [
+          {
+            'id': 'closure-item-a',
+            'store_id': _storeId,
+            'closure_id': 'closure-a',
+            'purchase_item_id': 'purchase-item-a',
+            'quantity': '2.0000',
+            'reason': 'نفد لدى المورد',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_returns',
+        records: [
+          {
+            'id': 'return-a',
+            'store_id': _storeId,
+            'return_number': 'RET-01',
+            'original_purchase_id': 'purchase-a',
+            'total_amount': '10.0000',
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'purchase_return_items',
+        records: [
+          {
+            'id': 'return-item-a',
+            'return_id': 'return-a',
+            'product_id': 'product-a',
+            'quantity': '1.0000',
+            'line_total': '10.0000',
+          },
+        ],
+      );
+    });
+
+    await mountOwnerModule(tester, OwnerBusinessModule.purchases);
+    await pumpOwnerPage(tester);
+    expect(find.text('PO-TEST-01'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('owner-purchase-details-purchase-a')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('منظف متعدد الاستعمالات'), findsOneWidget);
+    expect(find.textContaining('المقبول: 6.0000'), findsOneWidget);
+    expect(find.textContaining('المرفوض: 2.0000'), findsOneWidget);
+    expect(find.textContaining('المغلق: 2.0000'), findsOneWidget);
+    expect(find.textContaining('إغلاقات المتبقي: 1'), findsOneWidget);
+    expect(find.textContaining('مرتجعات المشتريات: 1'), findsOneWidget);
+    expect(find.textContaining('10.0000'), findsWidgets);
+  });
+
 }
