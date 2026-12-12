@@ -419,7 +419,7 @@ void main() {
     await pumpOwnerPage(tester);
     await tester.tap(find.byTooltip('تعديل السعر الأساسي'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '12.5000');
+    await tester.enterText(find.byKey(const Key('product-base-price-field')), '12.5000');
     await tester.tap(find.text('حفظ محلي'));
     await pumpUntilDialogCloses(tester);
 

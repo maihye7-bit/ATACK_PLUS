@@ -52,32 +52,36 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   String _accountSearchQuery = '';
 
   Future<void> _updateProductBasePrice(Map<String, dynamic> product) async {
-    final controller = TextEditingController(
-      text: _amount(product['default_sale_price']),
-    );
+    var price = _amount(product['default_sale_price']);
     var saving = false;
-    try {
-      await showDialog<void>(
+    await showDialog<void>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: const Text('تعديل السعر الأساسي'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'السعر'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      key: const Key('product-base-price-field'),
+                      initialValue: price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (value) => price = value,
+                      decoration: const InputDecoration(labelText: 'السعر'),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
+                      'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
-                  'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
-                ),
-              ],
+              ),
             ),
             actions: [
               TextButton(
@@ -92,7 +96,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         try {
                           await _operationQueue().updateProductBasePrice(
                             existing: product.cast<String, Object?>(),
-                            newPrice: controller.text,
+                            newPrice: price,
                           );
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext);
@@ -116,10 +120,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             ],
           ),
         ),
-      );
-    } finally {
-      controller.dispose();
-    }
+    );
   }
 
   @override
