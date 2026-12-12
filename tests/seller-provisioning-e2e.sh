@@ -23,7 +23,7 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 OWNER_PASSWORD='AtackE2EOwner!2026'
 STORE_ID="$(cat /proc/sys/kernel/random/uuid | tr '[:upper:]' '[:lower:]')"
-OWNER_EMAIL="owner-${STORE_ID}@auth.atack.invalid"
+OWNER_EMAIL="owner-${STORE_ID}@example.test"
 STORE_NAME="Seller lookup E2E ${GITHUB_RUN_ID:-local}"
 OWNER_NAME="Seller Lookup E2E Owner"
 
@@ -42,7 +42,7 @@ fi
 OWNER_AUTH_ID="$(jq -er '.id' "$TMP_DIR/owner-create.json")"
 psql "$DB_URL" -v ON_ERROR_STOP=1 \
   -v store_id="$STORE_ID" -v auth_user_id="$OWNER_AUTH_ID" \
-  -v internal_email="$OWNER_EMAIL" -v store_name="$STORE_NAME" \
+  -v owner_email="$OWNER_EMAIL" -v store_name="$STORE_NAME" \
   -v full_name="$OWNER_NAME" -f docs/OWNER_ACCOUNT_MANUAL_PROVISIONING.sql >/dev/null
 
 OWNER_SIGNIN_STATUS="$(curl --silent --show-error --output "$TMP_DIR/owner-signin.json" --write-out '%{http_code}' \
@@ -56,6 +56,13 @@ if [[ ! "$OWNER_SIGNIN_STATUS" =~ ^2 ]]; then
   exit 1
 fi
 OWNER_TOKEN="$(jq -er '.access_token' "$TMP_DIR/owner-signin.json")"
+OWNER_CONTEXT="$(curl --fail-with-body --silent --show-error \
+  -X POST "${API_URL%/}/rest/v1/rpc/get_my_account_context" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $OWNER_TOKEN" \
+  -H 'Content-Type: application/json' --data '{}')"
+[[ "$(jq -r '.store_id' <<<"$OWNER_CONTEXT")" == "$STORE_ID" ]]
+[[ "$(jq -r '.role_id' <<<"$OWNER_CONTEXT")" == "owner" ]]
+
 
 echo "Reserving seller provisioning request before creating the existing profile..."
 SELLER_PHONE_SUFFIX="$(printf '%06d' "$(( $(date +%s) % 1000000 ))")"
