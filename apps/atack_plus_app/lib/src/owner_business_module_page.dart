@@ -2948,17 +2948,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         final supplier = _findById(allSuppliers, purchase['supplier_id']);
         return Card(
           child: ExpansionTile(
-            key: Key('owner-purchase-details-' + (purchaseId ?? '')),
+            key: Key('owner-purchase-details-${purchaseId ?? ''}'),
             title: Text(_text(purchase, 'purchase_number')),
             subtitle: Text(
-              'المورد: ' +
-                  (supplier == null ? '—' : _text(supplier, 'name')) +
-                  ' · الإجمالي: ' +
-                  _amount(purchase['total_amount']) +
-                  ' · المتبقي: ' +
-                  _amount(purchase['remaining_amount']) +
-                  ' · الحالة: ' +
-                  _text(purchase, 'status'),
+              'المورد: ${supplier == null ? '—' : _text(supplier, 'name')} · الإجمالي: ${_amount(purchase['total_amount'])} · المتبقي: ${_amount(purchase['remaining_amount'])} · الحالة: ${_text(purchase, 'status')}',
             ),
             children: [
               if (lines.isEmpty)
@@ -2981,22 +2974,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   title: Text(productName(line['product_id'])),
                   subtitle: Text(
-                    'المطلوب: ' +
-                        _amount(line['quantity']) +
-                        ' · المقبول: ' +
-                        _sum(
+                    'المطلوب: ${_amount(line['quantity'])} · المقبول: ${_sum(
                           relatedLineReceipts.map(
                             (row) => row['accepted_quantity'],
                           ),
-                        ) +
-                        ' · المرفوض: ' +
-                        _sum(
+                        )} · المرفوض: ${_sum(
                           relatedLineReceipts.map(
                             (row) => row['rejected_quantity'],
                           ),
-                        ) +
-                        ' · المغلق: ' +
-                        _sum(relatedLineClosures.map((row) => row['quantity'])),
+                        )} · المغلق: ${_sum(relatedLineClosures.map((row) => row['quantity']))}',
                   ),
                 );
               }),
@@ -3005,21 +2991,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   leading: const Icon(Icons.inventory_2_outlined),
                   title: Text(
-                    'سجلات الاستلام: ' + purchaseReceipts.length.toString(),
+                    'سجلات الاستلام: ${purchaseReceipts.length}',
                   ),
                   subtitle: Text(
-                    'الكمية المقبولة: ' +
-                        _sum(
+                    'الكمية المقبولة: ${_sum(
                           relatedReceiptItems.map(
                             (row) => row['accepted_quantity'],
                           ),
-                        ) +
-                        ' · المرفوضة: ' +
-                        _sum(
+                        )} · المرفوضة: ${_sum(
                           relatedReceiptItems.map(
                             (row) => row['rejected_quantity'],
                           ),
-                        ),
+                        )}',
                   ),
                 ),
               if (purchaseClosures.isNotEmpty)
@@ -3027,7 +3010,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   leading: const Icon(Icons.lock_outline),
                   title: Text(
-                    'إغلاقات المتبقي: ' + purchaseClosures.length.toString(),
+                    'إغلاقات المتبقي: ${purchaseClosures.length}',
                   ),
                   subtitle: Text(
                     purchaseClosures
@@ -3041,7 +3024,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   leading: const Icon(Icons.edit_note),
                   title: Text(
-                    'تعديلات موثقة: ' + purchaseAmendments.length.toString(),
+                    'تعديلات موثقة: ${purchaseAmendments.length}',
                   ),
                   subtitle: Text(
                     purchaseAmendments
@@ -3055,13 +3038,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   leading: const Icon(Icons.assignment_return_outlined),
                   title: Text(
-                    'مرتجعات المشتريات: ' + purchaseReturns.length.toString(),
+                    'مرتجعات المشتريات: ${purchaseReturns.length}',
                   ),
                   subtitle: Text(
-                    'إجمالي قيمة المرتجعات المسجلة: ' +
-                        _sum(
+                    'إجمالي قيمة المرتجعات المسجلة: ${_sum(
                           relatedReturnItems.map((row) => row['line_total']),
-                        ),
+                        )}',
                   ),
                 ),
             ],
@@ -3082,15 +3064,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
-              'الهاتف: ' +
-                  _text(supplier, 'phone') +
-                  ' · الدين: ' +
-                  _amount(supplier['current_debt']),
+              'الهاتف: ${_text(supplier, 'phone')} · الدين: ${_amount(supplier['current_debt'])}',
             ),
             trailing: Wrap(
               children: [
                 IconButton(
-                  key: Key('supplier-statement-' + (supplierId ?? '')),
+                  key: Key('supplier-statement-${supplierId ?? ''}'),
                   tooltip: 'كشف حساب المورد',
                   onPressed: () => _showAccountStatement(
                     accountName: _text(supplier, 'name'),
@@ -3100,7 +3079,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   icon: const Icon(Icons.receipt_long_outlined),
                 ),
                 IconButton(
-                  key: Key('supplier-edit-' + (supplierId ?? '')),
+                  key: Key('supplier-edit-${supplierId ?? ''}'),
                   tooltip: 'تعديل بيانات المورد',
                   onPressed: () => _editSupplier(supplier),
                   icon: const Icon(Icons.edit_outlined),

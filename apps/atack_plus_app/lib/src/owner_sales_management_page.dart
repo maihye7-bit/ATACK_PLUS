@@ -154,7 +154,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     for (final seller in sellers) {
       if (seller.userId == sellerId) return seller.fullName;
     }
-    return 'بائع غير معروف (' + (sellerId?.toString() ?? '—') + ')';
+    return 'بائع غير معروف (${sellerId?.toString() ?? '—'})';
   }
 
   List<Map<String, dynamic>> _visibleSales(
@@ -337,12 +337,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             child: ListTile(
               title: Text(_text(invoice, 'invoice_number')),
               subtitle: Text(
-                'العميل: ' +
-                (customer == null ? '—' : _text(customer, 'name')) +
-                ' · البائع: ' +
-                _sellerName(invoice['created_by'], sellers) +
-                '\nالتاريخ: ' + _text(invoice, 'invoice_date') +
-                ' · الحالة: ' + _text(invoice, 'status'),
+                'العميل: ${customer == null ? '—' : _text(customer, 'name')} · البائع: ${_sellerName(invoice['created_by'], sellers)}\nالتاريخ: ${_text(invoice, 'invoice_date')} · الحالة: ${_text(invoice, 'status')}',
               ),
               isThreeLine: true,
               trailing: Column(
@@ -350,7 +345,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(_text(invoice, 'total_amount')),
-                  Text('متبقي: ' + _text(invoice, 'remaining_amount')),
+                  Text('متبقي: ${_text(invoice, 'remaining_amount')}'),
                 ],
               ),
               onTap: () => _showInvoiceDetails(
@@ -389,7 +384,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
       return Card(
         child: ListTile(
           title: Text(_sellerName(id, sellers)),
-          subtitle: Text('عدد الفواتير: ' + rows.length.toString()),
+          subtitle: Text('عدد الفواتير: ${rows.length}'),
           trailing: Text(_sum(rows.map((row) => row['total_amount']))),
         ),
       );
@@ -415,21 +410,20 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('الفاتورة ' + _text(invoice, 'invoice_number')),
+        title: Text('الفاتورة ${_text(invoice, 'invoice_number')}'),
         content: SizedBox(
           width: 680,
           height: 460,
           child: ListView(
             children: [
               Text(
-                'العميل: ' +
-                (customer == null ? '—' : _text(customer, 'name')),
+                'العميل: ${customer == null ? '—' : _text(customer, 'name')}',
               ),
-              Text('البائع: ' + _sellerName(invoice['created_by'], sellers)),
-              Text('الحالة: ' + _text(invoice, 'status')),
-              Text('الإجمالي: ' + _text(invoice, 'total_amount')),
-              Text('المدفوع: ' + _text(invoice, 'paid_amount')),
-              Text('المتبقي: ' + _text(invoice, 'remaining_amount')),
+              Text('البائع: ${_sellerName(invoice['created_by'], sellers)}'),
+              Text('الحالة: ${_text(invoice, 'status')}'),
+              Text('الإجمالي: ${_text(invoice, 'total_amount')}'),
+              Text('المدفوع: ${_text(invoice, 'paid_amount')}'),
+              Text('المتبقي: ${_text(invoice, 'remaining_amount')}'),
               const Divider(),
               const Text('الأصناف'),
               if (lines.isEmpty) const Text('لا توجد تفاصيل أصناف محلية.'),
@@ -442,8 +436,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
                         : _text(product, 'name'),
                   ),
                   subtitle: Text(
-                    'الكمية: ' + _text(line, 'quantity') +
-                    ' · سعر الوحدة: ' + _text(line, 'unit_price'),
+                    'الكمية: ${_text(line, 'quantity')} · سعر الوحدة: ${_text(line, 'unit_price')}',
                   ),
                   trailing: Text(_text(line, 'line_total')),
                 );
@@ -460,9 +453,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
                 return ListTile(
                   title: Text(_text(returnRow, 'return_number')),
                   subtitle: Text(
-                    _text(returnRow, 'reason') + ' · أصناف: ' +
-                    count.toString() + ' · ' +
-                    _text(returnRow, 'refund_method'),
+                    '${_text(returnRow, 'reason')} · أصناف: $count · ${_text(returnRow, 'refund_method')}',
                   ),
                   trailing: Text(_text(returnRow, 'total_amount')),
                 );
