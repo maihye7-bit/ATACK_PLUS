@@ -42,7 +42,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apps/atack_plus_app/lib/src/owner_business_module_page.dart apps/atack_plus_app/lib/src/owner_operation_queue.dart apps/atack_plus_app/test/owner_business_module_page_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart
+          git add apps/atack_plus_app/lib/src/owner_business_module_page.dart apps/atack_plus_app/lib/src/owner_operation_queue.dart apps/atack_plus_app/lib/src/owner_sales_management_page.dart apps/atack_plus_app/test/owner_business_module_page_test.dart apps/atack_plus_app/test/owner_operation_queue_test.dart apps/atack_plus_app/test/owner_sales_management_page_test.dart
           if ! git diff --cached --quiet; then
             git commit -m "Apply Dart formatting to integrated owner files"
             git push
