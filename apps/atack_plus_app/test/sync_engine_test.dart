@@ -898,6 +898,79 @@ void main() {
   );
 
   test(
+    'routes customer and supplier CRUD through their permitted generic Push tables',
+    () async {
+      const customerOperationId = '123e4567-e89b-42d3-a456-426614174060';
+      const customerId = '123e4567-e89b-42d3-a456-426614174061';
+      const supplierOperationId = '123e4567-e89b-42d3-a456-426614174062';
+      const supplierId = '123e4567-e89b-42d3-a456-426614174063';
+
+      await store.enqueueOperation(
+        operationId: customerOperationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.customerCreate,
+        entityId: customerId,
+        payload: <String, Object?>{
+          'id': customerId,
+          'store_id': storeId,
+          'code': 'C-060',
+          'name': 'Customer 060',
+        },
+      );
+      await store.enqueueOperation(
+        operationId: supplierOperationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: SyncOperationType.supplierUpdate,
+        entityId: supplierId,
+        payload: <String, Object?>{
+          'id': supplierId,
+          'store_id': storeId,
+          'code': 'S-062',
+          'name': 'Supplier 062',
+        },
+      );
+
+      final createdEntries = <Map<String, Object?>>[];
+      final appliedOutboxIds = <String>[];
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'create_outbox_entry') {
+          createdEntries.add(parameters);
+          return 'generic-outbox-${createdEntries.length}';
+        }
+        if (function == 'apply_outbox_operation') {
+          appliedOutboxIds.add(parameters['p_outbox_id']! as String);
+          return {'success': true, 'replayed': false};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+      ).synchronize();
+
+      expect(result.syncedOperations, 2);
+      expect(
+        createdEntries.map((entry) => entry['p_table_name']).toList(),
+        ['customers', 'suppliers'],
+      );
+      expect(
+        createdEntries.map((entry) => entry['p_operation']).toList(),
+        ['INSERT', 'UPDATE'],
+      );
+      expect(
+        createdEntries.map((entry) => entry['p_idempotency_key']).toList(),
+        [customerOperationId, supplierOperationId],
+      );
+      expect(appliedOutboxIds, ['generic-outbox-1', 'generic-outbox-2']);
+    },
+  );
+
+  test(
     'keeps rejected expense posting visible as a permanent failure',
     () async {
       const operationId = '123e4567-e89b-42d3-a456-426614174028';
