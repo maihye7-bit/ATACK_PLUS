@@ -32,6 +32,7 @@ DECLARE
   v_device TEXT;
   v_device_token TEXT;
   v_outbox UUID;
+  v_supplier_outbox UUID;
   v_replay UUID;
   v_result JSONB;
   v_denied BOOLEAN;
@@ -186,7 +187,7 @@ BEGIN
   IF NOT v_denied THEN RAISE EXCEPTION 'Derived supplier debt entered generic Outbox'; END IF;
 
   -- A valid supplier metadata INSERT must complete through the same credential-bound contract.
-  v_outbox := public.create_outbox_entry(
+  v_supplier_outbox := public.create_outbox_entry(
     v_store,v_device,'suppliers','INSERT',
     '93000000-0000-4000-8000-000000000031',
     '95000000-0000-4000-8000-000000000031',
@@ -201,7 +202,7 @@ BEGIN
     ),
     v_device_token
   );
-  v_result := public.apply_outbox_operation(v_outbox,v_device,v_device_token);
+  v_result := public.apply_outbox_operation(v_supplier_outbox,v_device,v_device_token);
   IF COALESCE((v_result->>'success')::BOOLEAN,FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'Valid supplier metadata Push failed: %',v_result;
   END IF;
