@@ -61,7 +61,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       _syncResult = null;
     });
     developer.log(
-      'Owner sync started.'
+      'Owner sync started.',
       name: 'ATACK_PLUS.sync.owner',
     );
     try {
@@ -83,9 +83,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       });
     } on PostgrestException catch (error, stackTrace) {
       developer.log(
-        'Owner sync failed with PostgrestException (code=${error.code}).'
+        'Owner sync failed with PostgrestException (code=${error.code}).',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (!mounted) return;
@@ -98,7 +97,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with AccountAuthFailure.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) setState(() => _syncMessage = error.message);
@@ -106,7 +104,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with SocketException.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) {
@@ -119,7 +116,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with TimeoutException.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) {
@@ -132,7 +128,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with FormatException.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) setState(() => _syncMessage = error.message);
@@ -140,7 +135,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with StateError.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) setState(() => _syncMessage = error.message);
@@ -148,7 +142,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       developer.log(
         'Owner sync failed with an unexpected error.',
         name: 'ATACK_PLUS.sync.owner',
-        error: error,
         stackTrace: stackTrace,
       );
       if (mounted) {
