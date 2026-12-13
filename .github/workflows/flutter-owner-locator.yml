@@ -23,7 +23,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version-file: apps/atack_plus_app/.fvmrc
           channel: stable
           cache: true
       - name: Install Flutter dependencies
@@ -59,7 +59,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version-file: apps/atack_plus_app/.fvmrc
           channel: stable
           cache: true
       - name: Install Flutter dependencies
@@ -80,7 +80,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version-file: apps/atack_plus_app/.fvmrc
           channel: stable
           cache: true
       - name: Enable Windows desktop
