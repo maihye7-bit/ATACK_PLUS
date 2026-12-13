@@ -1,3 +1,5 @@
+import 'dart:async' show TimeoutException;
+import 'dart:io' show SocketException;
 import 'dart:ui' show Size;
 
 import 'package:atack_plus/src/account_auth_service.dart';
@@ -8,6 +10,7 @@ import 'package:atack_plus/src/sync_engine.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ListView, MaterialApp;
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 Future<void> _scrollUntilVisible(WidgetTester tester, Finder finder) async {
   final list = find.byType(ListView);
@@ -260,7 +263,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(synchronizedCredential, credential);
-    expect(find.text('اكتملت المزامنة.'), findsOneWidget);
+    expect(
+      find.text('انتهت المزامنة مع 1 عمليات مرفوضة تحتاج إلى تصحيح.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('عمليات أُرسلت: 2'), findsOneWidget);
     expect(find.textContaining('فاشلة: 1'), findsOneWidget);
     expect(find.text('تشخيص مراحل المزامنة'), findsOneWidget);
@@ -272,5 +278,258 @@ void main() {
       find.textContaining('استقبال تحديثات الخادم: مكتملة'),
       findsOneWidget,
     );
+    expect(find.textContaining(credential.deviceToken), findsNothing);
+  });
+
+  testWidgets('does not report plain success when conflicts are stored', (
+    tester,
+  ) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async => const SyncRunResult(
+            syncedOperations: 1,
+            conflictedOperations: 2,
+            pendingOperations: 1,
+            pulledEvents: 0,
+          ),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('انتهت المزامنة مع 2 تعارضات تحتاج إلى مراجعة.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('اكتملت المزامنة دون عمليات معلقة أو تعارضات.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('reports stuck pending operations without claiming success', (
+    tester,
+  ) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async => const SyncRunResult(
+            syncedOperations: 0,
+            conflictedOperations: 0,
+            pendingOperations: 3,
+            pulledEvents: 0,
+            stageDiagnostics: <SyncStageDiagnostic>[
+              SyncStageDiagnostic(
+                stage: 'push',
+                status: 'completed_with_attention',
+                processedItems: 3,
+                detail: 'synced=0; failed=0; conflicts=0; pending=3',
+              ),
+            ],
+          ),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('انتهت دورة المزامنة وبقيت 3 عمليات قيد الانتظار.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('قيد الانتظار: 3'), findsOneWidget);
+  });
+
+  testWidgets('shows the device binding message on authorization failures', (
+    tester,
+  ) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async =>
+              throw const PostgrestException(message: 'denied', code: '403'),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('انتهت صلاحية الجلسة أو اعتماد الجهاز.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('تعذرت المزامنة من الخادم.'), findsNothing);
+  });
+
+  testWidgets('shows the server error message on non authorization failures', (
+    tester,
+  ) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async =>
+              throw const PostgrestException(message: 'boom', code: '500'),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('تعذرت المزامنة من الخادم.'), findsOneWidget);
+  });
+
+  testWidgets('keeps the queue message when the device is offline', (
+    tester,
+  ) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async => throw const SocketException('offline'),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('reports a timeout as a retryable local queue', (tester) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async => throw TimeoutException('slow'),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('hides unexpected error details from the owner', (tester) async {
+    const credential = SyncDeviceCredential(
+      storeId: '123e4567-e89b-42d3-a456-426614174012',
+      userId: '123e4567-e89b-42d3-a456-426614174011',
+      deviceId: '123e4567-e89b-42d3-a456-426614174013',
+      deviceToken:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => credential,
+          synchronize: (_) async => throw Exception('internal_table_9f3'),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async {},
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مزامنة الآن'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('حدث خطأ غير متوقع أثناء المزامنة. راجع سجل التشخيص.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('internal_table_9f3'), findsNothing);
+    expect(find.textContaining(credential.deviceToken), findsNothing);
   });
 }

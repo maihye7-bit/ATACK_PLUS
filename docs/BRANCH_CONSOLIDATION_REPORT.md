@@ -1,4 +1,4 @@
-# Branch consolidation report — Phase A and B1
+# Branch consolidation report — Phase A, B1 and B2
 
 This report records the approved transfer work. The base is
 `integration/unified-pg16-phase-b-owner-auth` at commit `6ab7119`.
@@ -103,15 +103,73 @@ The test now:
 
 No expectation was loosened. The test is stricter than before.
 
-## 5. Commits moved or excluded
+## 5. B2 record — Sync diagnostics
+
+### 5.1 Source check before any change
+
+The base is already newer than the source branch for this area.
+
+| Point | `integration/pg16-unified-merge-20261212` (`8842437`) | Base at `6ab7119` | Result |
+| --- | --- | --- | --- |
+| Stage label functions | Absent | `_stageTitle` and `_stageStatus` in `owner_dashboard_page.dart` | Base is newer; no transfer needed |
+| Stage list in the UI | Absent | Shows title, status, item count and detail per stage | Base is newer; no transfer needed |
+| Result counters line | Present | Present, with `فاشلة` before `تعارضات` | Base is newer |
+| `developer.log` traces | Present | Absent | Copied, with no token and no user or device ID |
+| Result message | Three-way: conflicts, pending, failed | Always "اكتملت المزامنة." even when work failed | Copied and extended with a plain success case |
+
+The owner page was not replaced. Only the missing parts were added.
+
+### 5.2 Change
+
+`lib/src/owner_dashboard_page.dart`:
+
+1. The result message now depends on the real outcome, in this order:
+   conflicts, pending, failed, clean success. A run with failed, pending or
+   conflicted work no longer says the sync is complete.
+2. `_stageStatus` maps `failed` and `pending` as well.
+3. `developer.log` records sync start, sync end with counters, and every
+   failure path with its exception. It never logs the device token. It logs
+   the store ID only, not the user ID or the device ID.
+4. An unexpected error now shows one neutral message, so internal error text
+   does not reach the owner. Known errors keep their current message.
+
+Stage detail strings come from `sync_engine.dart` and hold counters only
+(`synced`, `failed`, `conflicts`, `pending`, table count). No token,
+credential or record ID is shown. The push stage reports
+`completed_with_attention` when any failed, conflicted or pending operation
+exists, so the UI does not report success for a rejected operation.
+
+No SQL or RPC change. The engine already reports honest stage states.
+
+### 5.3 Tests added
+
+`test/owner_dashboard_page_test.dart` gained seven widget tests:
+
+| Case | Expected UI |
+| --- | --- |
+| Clean success | "اكتملت المزامنة دون عمليات معلقة أو تعارضات." |
+| Stored conflicts | Conflict count message, no plain success text |
+| Stuck pending operations | Pending message and pending counter |
+| Server rejected with 403 | Session or device binding message |
+| Server rejected with 500 | Saved-for-retry server message |
+| Offline (`SocketException`) | Queue kept message |
+| Timeout | Queue kept message |
+| Unexpected error | Neutral message, internal text hidden |
+
+Retry behaviour itself is covered by the existing `sync_engine_test.dart`
+tests (SQLSTATE 40001, retryable Push rejection, retry budget). The page
+test only checks that the owner sees the retry-safe message.
+
+## 6. Commits moved or excluded
 
 | Commit | Decision | Reason |
 | --- | --- | --- |
 | `8fd56c2` | New (group A) | Restore CI, format drift, add this report |
 | Outbox test change | New (group B1) | Stricter Outbox contract test, no SQL change |
+| Sync diagnostics change | New (group B2) | Honest result message, log traces, retry and failure messages. Missing parts from `8842437` copied without the token or internal IDs |
 | 21 commits unique to `ef87772` | Excluded | Superseded by newer commits on the base. No SQL content. See section 3 |
 
-## 6. Test evidence
+## 7. Test evidence
 
 | Run | Result |
 | --- | --- |
@@ -121,13 +179,17 @@ No expectation was loosened. The test is stricter than before.
 | `flutter test test/sync_engine_test.dart` in a copy without the two camera packages | 25 tests passed |
 | `flutter test` (whole suite) in a copy without the two camera packages | 153 tests passed |
 | `test/sync_engine_test.dart` with the stricter test, same copy | 25 tests passed |
+| `test/owner_dashboard_page_test.dart` and `test/sync_engine_test.dart`, same copy, after B2 | 36 tests passed |
+| `flutter test` (whole suite) in the same copy, after B2 | 160 tests passed |
+| `flutter analyze --no-pub` in the repo, after B2 | `No issues found!` |
+| `dart format --set-exit-if-changed` on both B2 files | 0 files changed |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
 build needs a compiler that this machine does not have. The repository
 `pubspec.yaml` is unchanged. The full suite must still run in CI.
 
-## 7. Open points
+## 8. Open points
 
 1. `flutter-ci.yml` and `flutter-owner-locator.yml` both build Android and
    Windows on the same push. This doubles build minutes. Decide later
