@@ -1,8 +1,74 @@
 # ATACK PLUS — Phase 1 Repair Implementation Plan
 
-**Status:** Living implementation tracker — work is in progress; stage gates and deployment approvals remain mandatory  
-**Baseline:** Approved `PHASE1_POST_IMPLEMENTATION_AUDIT_AND_FIX_PLAN.md`  
-**Environment:** Local PostgreSQL 16.15 / Ubuntu 24.04 / WSL2 first; real Supabase staging afterward.
+**Status:** Single consolidated implementation tracker. This file replaces every earlier copy of this plan on every branch.
+**Consolidated:** 2026-12-13
+**Reference branch:** `integration/unified-pg16-phase-b-owner-auth`
+**Baseline:** Approved `PHASE1_POST_IMPLEMENTATION_AUDIT_AND_FIX_PLAN.md`
+**Environment verified so far:** Disposable PostgreSQL 16 / Supabase Auth and PostgREST CI, plus managed Supabase Staging `ATACK-PLUS-STAGING`.
+
+## 0. Consolidated status — done and remaining (2026-12-13)
+
+### 0.1 Why this section exists
+
+Five different copies of this plan existed on the branches. Each copy stopped at a different date. Two copies (`fix/owner-email-login`, `feature/phase-b-owner-dashboard`) held sections 21 and 22 that the newer copies lost. This version merges all five copies into one file.
+
+| Source copy | Lines | Content merged into this file |
+|---|---:|---|
+| `main` | 306 | Sections 1–16 (original plan, superseded) |
+| `repair/verified-fixes`, `fix/phase-zero-stabilization` | 945 | Sections 17–20.8 (implementation register) |
+| `fix/owner-email-login*`, `feature/phase-b-owner-dashboard`, `fix/sync-reliability` | 1073 | **Sections 21–22, restored at the end of this file** |
+| `feature/phase-2b-sync-diagnostics` | 1423 | Sections 20.9–20.24 (Staging and CI evidence) |
+| `integration/*`, `ci/seller-profile-lookup-pg16` | 1898 | Newest history, used as the base of this file |
+
+`docs/PHASE1_POST_IMPLEMENTATION_AUDIT_AND_FIX_PLAN.md` (652 lines, blob `4292fa8c`) is identical on all 14 branches. It is the approved audit baseline; this plan implements it.
+
+**Rule:** the history below §1 is preserved as a dated record. When a statement below conflicts with this section, this section is correct. Every future repair must append its files, reason, test evidence, CI run ID and remaining deployment boundary here before it is reported closed.
+
+### 0.2 What is done
+
+| Area | State | Evidence |
+|---|---|---|
+| Stage 1 — same-store referential integrity | Implemented; automated SQL regression passed; **G1 not closed** | Migrations `PHASE1_REPAIR_001..003`; run `45995177555` (SQL), `45995177653` (Auth) |
+| Stage 2 — soft delete, tombstones, retention | Server side implemented and CI-verified; **G2 open for client and Staging acceptance** | 16 history FKs set to RESTRICT; fail-closed child Change Log; runs `46154120813`, `46154120793` |
+| Stage 3 — warehouses, stock, negative inventory (Parts A–E) | Implemented and CI-verified; **G3 open for Flutter UI and Staging** | Runs `46180611904`, `46180611924` |
+| Stage 4 — device lifecycle and cursor | Implemented and CI-verified; client acceptance open | Runs `46247420521`, `46247420534` |
+| Stage 5 — pull, ACK, change-log contract | Implemented and CI-verified; Flutter page-apply/ACK proof open | Runs `46250616852`, `46250616874` |
+| Stage 6 — safe conflict resolution | Metadata-only resolver CI-verified; **G6 partial** | Runs `46253490997`, `46253490993` |
+| Stage 7 — RLS, grants, function hardening, audit | Implemented and CI-verified (R1–R7) | Commit `90c530a` |
+| Stage 8 — full regression and Staging acceptance | **Open** | Not started as a formal stage |
+| Nine-function `search_path` hardening | Implemented, CI-verified, then applied to Staging | Run group `48633129392`; Staging S1 PASS |
+| Staging migration parity | 50 of 50 migrations applied | S1 addendum, 2026-12-10 |
+| Staging Edge Function | `create-seller-account` deployed, `verify_jwt=true`, version 1 | S2 addendum, 2026-12-10 |
+| Flutter owner features | Present: real email owner login, owner dashboard, six owner modules, sales administration, customer and supplier create/edit, customer and supplier account statements, local Outbox, sync diagnostics | Source and widget tests on the reference branch; `flutter analyze` = no issues on Flutter 3.50.3 |
+| Repository hygiene | Stray log files removed; Flutter pinned to `3.50.3` in `apps/atack_plus_app/.fvmrc`; CI reads that file | Commit `d38a785` on the reference branch |
+| Automated checks | 50 SQL migrations, 5 GitHub workflows, 70 test scripts, 20 Flutter test files | Repository tree, 2026-12-13 |
+
+**Caveat:** a green CI run proves only the steps that run in it. It is not device, Staging or Production acceptance.
+
+### 0.3 What must still be done, in order
+
+1. **G0 — baseline package.** Record file hashes, database inventory, a verified backup and restore/readability proof. Stage 0 is still open.
+2. **G1 — relationship-matrix sign-off.** Review the legacy-data preflight against the intended Staging data.
+3. **Staging S3 — first owner (user action).** Create the dedicated Staging owner and store through the approved manual first-owner procedure. No JWT test can start before this. Do not use `service_role` in place of owner or seller JWTs.
+4. **Staging S4 — real JWT flows.** Owner login, seller provisioning, seller login, role limits, device registration, sale/return queue, sync, replay, error recovery.
+5. **Staging S5 — closeout.** Pass Gates A–E in `STAGING_TEST_REPORT.md` with reviewable evidence. Gate A (Production backup and restore proof) is still PENDING / BLOCKED.
+6. **Stage 8 — full regression.** Run the accepted full regression set and record exact run IDs.
+7. **Flutter acceptance register.** Debug APK on the emulator, offline cold start, process kill and restart, one-device replay, then two-device delivery/ACK/tombstone. Record PASS / FAIL / BLOCKED / NOT RUN.
+8. **Printing and barcode hardware.** No invoice-printing or printer code exists in the repository. Barcode support is text search only; camera/scanner hardware is not verified.
+9. **Release metadata.** Set a stable Android application ID and namespace, app name and icon, Windows product metadata, release signing and version policy.
+10. **G6 conflict work.** No approved financial or inventory conflict-resolution contract exists. Flutter conflict UI and local-state handling remain deferred.
+11. **Security-linter disposition.** Record a final written decision for the 49 `SECURITY DEFINER` functions, the 9 mutable-`search_path` functions (hardening applied for the approved nine) and the 5 RLS tables without direct policies. The read-only triage is in §20.14; a final closure record is missing.
+12. **Branch consolidation decision.** These branches are not merged into the reference branch: `fix/owner-email-login`, `fix/owner-email-login-clean`, `fix/phase-b-regression-bundle`, `fix/sync-reliability`, `feature/phase-b-owner-dashboard`, `integration/pg16-phase-b-owner-login`, `integration/pg16-unified-merge-20261212`, `integration/phase-b-owner-login`. These four are already contained: `repair/verified-fixes`, `fix/phase-zero-stabilization`, `feature/phase-2b-sync-diagnostics`, `ci/seller-profile-lookup-pg16`. Deleting or merging a branch needs explicit approval.
+13. **Merge, Pull Request and Production.** Not authorized. `main` and Production stay untouched.
+
+### 0.4 What this document does not claim
+
+- CI is not acceptance.
+- Staging is not Production.
+- Source presence is not a delivered user flow.
+- The Flutter test suite was not run as part of this documentation change. A local `flutter test` is blocked here because `flutter_zxing` needs a native Linux toolchain that this environment does not have.
+
+---
 
 ## 1. Authorization boundary
 
@@ -470,6 +536,8 @@ deployment or change the acceptance gates above.
   it is not proof of staging, production, or client acceptance.
 
 ### 17.1 Stage-by-stage status
+
+> Historical snapshot dated 2026-11-27. The current status is in §0.
 
 | Stage | Current status | Verified work and evidence | Remaining acceptance work |
 |---|---|---|---|
@@ -1896,3 +1964,131 @@ This addendum records read-only preparation only. No Staging migrations, Edge Fu
 - Production: **untouched; no merge or deployment authorized**.
 
 This addendum supersedes older present-tense statements in this document that Flutter source is absent, that Flutter implementation has not started, or that client work must begin from an empty project. Historical records remain as historical checkpoints; they must not be read as the current repository state.
+
+
+> **Restored sections.** Sections 21 and 22 exist only in the `fix/*` copies of this plan. They are kept here so no evidence is lost. Their "tests not yet run" statements describe the 2026-12-06 state only. The code they describe was later merged into the reference branch and is now covered by the test files in `apps/atack_plus_app/test/`; see §0.2 for the current state.
+
+## 21. Integrated application review and Phase B handoff — 2026-12-06
+
+**Reviewed branch:** `repair/verified-fixes`  
+**Reviewed HEAD:** `209481de76d8a77b24f296617daa53a288b6778c`  
+**Review method:** GitHub source inspection, recursive repository tree, workflow runs and job-step results. No project files or databases were changed during the review.
+
+This section supersedes the older frontend checkpoint in §20.8 where it conflicts with the reviewed HEAD. It does not retroactively change historical results.
+
+### 21.1 Verified CI at reviewed HEAD
+
+The following workflow runs were completed successfully on the reviewed HEAD:
+
+- SQL migrations and business/security/sync regression suite: [run 47637816695](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637816695) — PASS.
+- Flutter owner/offline regression, Flutter analyze/tests, Android debug build and Windows debug build: [run 47637817130](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637817130) — PASS.
+- Local Supabase Auth/PostgREST integration and seller provisioning/sync regression: [run 47637817156](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/47637817156) — PASS.
+
+These are CI results. They do not establish physical-device acceptance, production-hosted acceptance, printer testing, or full multi-device offline acceptance.
+
+### 21.2 Stage A — backend, SQLite and offline synchronization
+
+**Assessment: substantially implemented; not fully accepted.**
+
+Source and CI evidence at the reviewed HEAD confirm:
+- Explicit sync operation types and RPC routing, including fail-closed handling for unsupported operation types.
+- Owner business Outbox operations for product metadata/base price/units, purchases and receipts, customer/supplier payments, inventory adjustments/transfers/counts, expenses and revenues.
+- Local SQLite owner-module snapshots and persisted Outbox state.
+- Server-side RLS/RBAC, device credential binding, delivery/ACK, tombstone, replay, stock and accounting regression coverage.
+
+Open acceptance gates:
+- Physical Android/Windows offline restart and recovery.
+- Real multi-device concurrency and offline replay on separate devices.
+- Production/staging backup-and-restore proof and isolated Staging acceptance.
+- Domain-specific financial/inventory conflict ingestion and corrective-resolution workflow; no generic overwrite or Last Write Wins is permitted.
+- Full end-to-end verification of every owner operation and its corresponding Pull data.
+
+### 21.3 Stage B — owner dashboard and seller experience
+
+**Assessment: partially implemented; active development stage.**
+
+Verified source:
+- `OwnerDashboardPage` exposes the eight requested owner destinations and adapts its section layout to phone/tablet/desktop widths.
+- Six owner business modules exist: products, inventory, customers, purchases, finance and reports.
+- Owner seller/device management remains a separate integrated destination.
+- Product metadata/base-price/unit operations, inventory adjustment/transfer/count operations, purchase/receipt/payment operations, customer payments, and expense/revenue operations have local Outbox paths.
+- The seller UI remains present with offline sale, return, local catalog/stock use and seller invoice history.
+
+Confirmed functional gaps:
+- The customer module currently lists customers and balances and offers customer payment; it does not yet provide a complete customer-management and statement experience.
+- The purchase module lists suppliers/purchases and offers purchase, receipt and payment operations; it does not yet provide complete supplier management and account-statement workflows.
+- The reports module currently displays local aggregate summaries and explicitly warns that these are not authoritative accounting statements or net profit. Trial balance, income statement and balance sheet are not yet delivered as server-authoritative reports.
+- Owner sales monitoring is routed through the sales destination and needs complete administrative search/filter/detail and seller-level views.
+- The owner modules are not yet a complete set of polished, end-to-end business workflows; visible data and write operations vary by module.
+- Seller page preservation is evidenced by source/tests, but broader usability and device acceptance remain open.
+
+### 21.4 Stage C — printing, barcode and final integration
+
+**Assessment: largely open.**
+
+- Barcode text search is present in the seller product-selection flow. This is not evidence of verified camera/scanner hardware integration.
+- The repository source tree does not currently contain a completed invoice-printing implementation or printer integration.
+- Android and Windows debug builds pass in CI, but physical runtime, barcode scanner/camera, and printer tests have not been demonstrated.
+
+### 21.5 Current overall assessment
+
+The previous review estimated the integrated task at approximately 52%: Stage A 85%, Stage B 50%, Stage C 15%. These are engineering estimates, not automated metrics, and should be revised only when new source changes and test evidence justify it.
+
+| Stage | Review estimate | Status |
+|---|---:|---|
+| A — Backend, SQLite, Offline Sync and security | 85% | Implemented substantially; physical/staging acceptance and conflict-resolution gates remain |
+| B — Owner dashboard and seller application | 50% | Partially implemented; active development |
+| C — Printing, barcode and final acceptance | 15% | Mostly open |
+
+### 21.6 Work boundary and handoff
+
+Phase B work is authorized on a dedicated feature branch based on the reviewed `209481d` checkpoint. Preserve `main` and `repair/verified-fixes`; do not merge or create a Pull Request without separate approval. Do not apply hosted migrations, deploy functions, or change production configuration.
+
+The next implementation work should complete real owner workflows in dependency order, preserve the seller sale/return/offline behavior, and add focused tests for each delivered user flow. A section is not complete merely because its navigation tile exists or its data can be displayed.
+
+
+## 22. Phase B implementation update — customer and supplier statements (2026-12-06)
+
+**Implementation branch:** `feature/phase-b-owner-dashboard`  
+**Base:** reviewed `repair/verified-fixes` HEAD `209481de76d8a77b24f296617daa53a288b6778c`  
+**Implementation HEAD at this update:** `13b5474c71a5e608746c6ab896f887731cfea4eb`
+
+The first Phase B slice adds owner-facing account visibility without inventing a new accounting or write contract:
+
+- Customer module: local search by name, phone, code or city; per-customer read-only statement from the matching `customer_ledgers` rows.
+- Supplier module: local search by name, phone, code or city; per-supplier read-only statement from matching `supplier_ledger` rows.
+- Statement rows show stored ledger type, amount, balance, description, reference and timestamp, newest first.
+- The UI does not recalculate balances from partial local records. It displays the ledger balance recorded by the business operation.
+- Existing payment Outbox operations and server RPCs are unchanged.
+
+Focused widget tests were added for customer statement rendering, supplier search and supplier statement rendering. **Those tests have not yet been run on this revision**; no CI run is currently associated with this feature-branch HEAD. Therefore this implementation is recorded as code-complete for this slice but not test-accepted. Do not mark B1 closed until the focused tests and full Flutter CI pass on the exact commit.
+
+No changes were made to `main`, `repair/verified-fixes`, hosted Supabase, production migrations, or production secrets. No Pull Request was created.
+
+
+### 22.1 Phase B — owner sales administration (2026-12-06)
+
+A further gap was confirmed in the owner route: the dashboard's `onOpenSales` callback opened `SellerBusinessPage`, which is the seller's sale/return workflow, not an owner-wide sales administration view.
+
+Implemented on `feature/phase-b-owner-dashboard`:
+- Added `OwnerSalesManagementPage` and routed the owner sales destination to it.
+- The page reads local invoice, invoice-item, product, customer, return and return-item records.
+- Added invoice/customer search, seller filtering, seller-level invoice counts and gross invoice totals, invoice detail display, and related return visibility.
+- Seller display names are requested through the existing owner-scoped `AccountAuthService.listSellers` and cached locally for offline review. If neither online data nor a cache is available, the invoice list remains accessible and displays seller IDs. No user-profile table was added to generic synchronization and no sync/RLS permission was widened.
+- Added widget tests for the owner sales list, invoice details/returns and search.
+- Added the server-recorded `customer_ledgers.balance` to the initial SQLite snapshot selection for the customer account statement.
+
+**Verification:** tests have been authored but not run. The GitHub connector did not create Actions runs for the feature branch commits; this environment has no Flutter/Dart SDK and could not clone GitHub because DNS/network access is unavailable. These Phase B slices remain unaccepted until focused tests, Flutter analyze, full tests, and Android/Windows builds run against the exact revision.
+
+**Current safety boundary:** no hosted database changes, no production permission changes, no merge to `main`, and no Pull Request.
+
+
+### 22.2 Phase B — customer and supplier maintenance workflows (2026-12-06)
+
+- Added owner-facing customer and supplier creation and metadata editing forms.
+- Added `CUSTOMER_CREATE`, `CUSTOMER_UPDATE`, `SUPPLIER_CREATE`, and `SUPPLIER_UPDATE` operation types. Each uses the existing generic Push INSERT/UPDATE contract for `customers` and `suppliers`; the server's existing column allowlists and `customers.write` / `suppliers.write` permission checks remain authoritative.
+- The queue stores the local record and Outbox operation together. Required code/name fields are validated; optional contact fields are normalized; local duplicate-code checks provide early feedback while the server remains authoritative for final uniqueness. Local record updates now upsert transactionally while preserving the last applied Pull cursor, so an older event cannot overwrite the local edit.
+- Customer and supplier list cards now expose edit actions alongside the read-only account statement. Existing payment and purchase flows remain intact.
+- Added widget tests for offline customer and supplier creation and metadata editing, plus an OfflineStore regression for atomic upsert and stale-cursor preservation.
+
+**Verification:** tests have not yet been run. These operations remain unaccepted until the focused tests and full Flutter analyze/test/build CI pass on the exact feature revision. No new SQL migration or production permission change was made for this slice.
