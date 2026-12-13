@@ -440,6 +440,8 @@ void main() {
   test('pushes each Outbox type to its explicit RPC contract', () async {
     final calls = <String, Map<String, Object?>>{};
     final genericPushTables = <String>[];
+    // One entry per generic Push route, keyed by table and operation.
+    final genericPushRoutes = <String, Map<String, Object?>>{};
     var index = 0;
     for (final operationType in SyncOperationType.values) {
       final operationId = 'outbox-operation-${index++}';
@@ -456,6 +458,8 @@ void main() {
     final gateway = _FakeSyncRpcGateway((function, parameters) async {
       if (function == 'create_outbox_entry') {
         genericPushTables.add(parameters['p_table_name']! as String);
+        genericPushRoutes['${parameters['p_table_name']}.${parameters['p_operation']}'] =
+            parameters;
         calls[function] = parameters;
         return 'server-outbox-id';
       }
@@ -495,8 +499,60 @@ void main() {
     );
     expect(calls['process_purchase']!['p_device_token'], isNull);
     expect(genericPushTables.toSet(), {'products', 'customers', 'suppliers'});
+
+    // Every generic Push type must reach exactly one SQL Outbox route.
+    final expectedGenericPushRoutes = <String, SyncOperationType>{
+      for (final operationType in SyncOperationType.values)
+        if (operationType.usesGenericPush)
+          '${operationType.genericPushTable}.${operationType.genericPushOperation}':
+              operationType,
+    };
+    expect(
+      genericPushRoutes.keys.toSet(),
+      expectedGenericPushRoutes.keys.toSet(),
+    );
+
+    // The Dart parameter names must match the SQL signature exactly.
+    expect(calls['create_outbox_entry']!.keys.toSet(), {
+      'p_store_id',
+      'p_device_id',
+      'p_table_name',
+      'p_operation',
+      'p_record_uuid',
+      'p_idempotency_key',
+      'p_record_json',
+      'p_device_token',
+    });
+    expect(calls['apply_outbox_operation']!.keys.toSet(), {
+      'p_outbox_id',
+      'p_device_id',
+      'p_device_token',
+    });
+
+    for (final entry in expectedGenericPushRoutes.entries) {
+      final operationType = entry.value;
+      final parameters = genericPushRoutes[entry.key]!;
+      final operationId = parameters['p_idempotency_key'];
+      expect(parameters['p_store_id'], storeId, reason: entry.key);
+      expect(parameters['p_device_id'], deviceId, reason: entry.key);
+      expect(parameters['p_device_token'], deviceToken, reason: entry.key);
+      expect(parameters['p_table_name'], operationType.genericPushTable);
+      expect(parameters['p_operation'], operationType.genericPushOperation);
+      expect(operationId, isNotNull, reason: entry.key);
+      expect(
+        parameters['p_record_uuid'],
+        'entity-$operationId',
+        reason: entry.key,
+      );
+      expect(parameters['p_record_json'], {
+        'id': 'entity-$operationId',
+      }, reason: entry.key);
+    }
+
     expect(calls['create_outbox_entry']!['p_device_token'], deviceToken);
     expect(calls['apply_outbox_operation']!['p_outbox_id'], 'server-outbox-id');
+    expect(calls['apply_outbox_operation']!['p_device_id'], deviceId);
+    expect(calls['apply_outbox_operation']!['p_device_token'], deviceToken);
   });
 
   test('does not push an outbox operation owned by another seller', () async {
