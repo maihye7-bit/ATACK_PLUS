@@ -300,10 +300,9 @@ Limit: the button for `workflow_dispatch` appears in the Actions list only
 after this file exists on the default branch (`main`). The trigger is
 declared on the working branch only. Pushes to the branch do trigger it.
 
-### 7.8 Android APK build: cause and narrow adjustment
+### 7.8 Android APK build: causes, fix and result
 
-The APK job has no green result yet. The evidence shows two separate
-causes, not one:
+Three different things stopped the APK job:
 
 | Run | What stopped the APK job |
 | --- | --- |
@@ -311,23 +310,57 @@ causes, not one:
 | `84b34c0` | `cancel-in-progress: true` cancelled it 6 minutes after start, because a newer push arrived |
 | `ea9d27e` | Same concurrency rule cancelled it after 15 minutes |
 | `addd354` | Job `151183488091` ran 44m48s in `Build release APK`, then the same 45-minute limit stopped it. No newer push existed |
+| `0f10a08` | Build error after 8m41s: `OutOfMemoryError: Metaspace` in `:app_links:lintVitalAnalyzeRelease` |
 
-The Gradle step log is not available in this review. The log download
-stops near the start of the build, and the GitHub log API refuses an
-unauthenticated request. So the exact Gradle task that needs the time is
-not known. The step timing and the timeout annotation are the evidence.
+The run log ZIP now gives the log of the failed step. On `0f10a08` the
+step shows:
 
-Change in `.github/workflows/flutter-ci.yml`, limited to the
-`build-android` job:
+```
+Execution failed for task ':app_links:lintVitalAnalyzeRelease'
+     Message: Metaspace
+BUILD FAILED in 8m 41s
+Gradle build failed to produce an .apk file.
+```
 
-- `timeout-minutes` raised from 45 to 90.
-- A Gradle cache step added for `~/.gradle/caches` and `~/.gradle/wrapper`.
-- `cancel-in-progress`, test commands, the Windows job, the `quality` job
-  and secrets are unchanged.
+So the real cause is memory, not time and not the concurrency rule. On
+`0f10a08` the build used 8m41s of the 90 allowed minutes and then failed.
+The step logs of `0dfbb49` and `addd354` are still not downloaded, so the
+45-minute runs stay recorded as timeouts, not as proven timeouts.
 
-This is a CI setting change for one job. It does not prove the APK builds.
-The result of the next run must be recorded before Android can be called
-built.
+Cause: `apps/atack_plus_app/android/gradle.properties` gave Gradle
+`-Xmx768m -XX:MaxMetaspaceSize=384m`. That is too small for the Android
+Lint task in a release build.
+
+Changes, in two commits:
+
+- `.github/workflows/flutter-ci.yml` (`0f10a08`), `build-android` job
+  only: `timeout-minutes` raised from 45 to 90, and a Gradle cache step
+  added for `~/.gradle/caches` and `~/.gradle/wrapper`. `cancel-in-progress`,
+  test commands, the Windows job, the `quality` job and secrets are
+  unchanged.
+- `apps/atack_plus_app/android/gradle.properties` (`c4a1576`):
+  `-Xmx2g -XX:MaxMetaspaceSize=1g`. Lint stays enabled and
+  `org.gradle.workers.max=1` stays.
+
+Result of run
+[49169532266](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/49169532266)
+(run #98) on `c4a1576`: **success**.
+
+| Item | Result |
+| --- | --- |
+| `Analyze and test` | success, 22:01:44 |
+| `Build release APK` | success, 22:02:12 to 22:11:53. `assembleRelease` took 579.2s, the job took about 10m24s |
+| `:app_links:lintVitalAnalyzeRelease` | passed. Gradle does not list each task in the log, but this task failed the build before and the build now completes with Lint on |
+| APK file | `app-release.apk`, log says 67.0MB. Downloaded and checked: 66,973,125 bytes, type `Android package (APK)` |
+| SHA-256 of the APK | `a0f95732fb99070be7b24d428f342c79d2ed106bb5badfe43898311321be83bc` |
+| `Upload Android APK` | success. Artifact `atack-plus-android-apk`, 32,328,416 bytes, expires 2026-12-27 |
+| `Build Windows application` | success, 22:07:26. Artifact `atack-plus-windows-release`, 15,114,513 bytes |
+| Supabase Auth smoke (run #939) | success on the same commit |
+
+Gradle cache: the cache step found no cache at the start of `c4a1576`,
+and the post step saved one at the end. So the effect of the cache on
+build time is not measured yet. The next run is the first one that can
+read that cache.
 
 ## 8. Test evidence
 
@@ -352,6 +385,9 @@ built.
 | Flutter CI on `84b34c0` (run 49143499117) | Analyze and test: success at 17:57:56. Windows build: success at 18:02:51. Android APK: cancelled at 18:04:15, six minutes after start. The annotation says: `Canceling since a higher priority waiting request for flutter-ci-refs/heads/work/phase-a-foundation exists`. So the cause is the newer push, not a build error. Upload APK: skipped |
 | Flutter CI on `ea9d27e` (run 49144400061) | Analyze and test: success at 18:06:23. Windows build: success. Android APK: ran 15 minutes, then cancelled by the next push, same concurrency rule. No APK result exists |
 | Flutter CI on `addd354` (run 49146242731) | Analyze and test: success at 18:24:06. Windows build: success at 18:28:58. Android APK: job `151183488091` started 18:24:09. Step `Build release APK` ran 18:24:34 to 19:09:22 (44m48s). The job then hit `timeout-minutes: 45` at 19:09:24. Annotation: `The job has exceeded the maximum execution time of 45m0s`. No newer push existed, so the concurrency rule did not cause this. Upload APK: skipped. Run conclusion: `cancelled` |
+| Flutter CI on `0f10a08` (run 49167001254) | Analyze and test: success at 21:37:48. Windows build: success at 21:43:05. Android APK: `Build release APK` ran 21:38:22 to 21:47:07, then failed with `OutOfMemoryError: Metaspace` in `:app_links:lintVitalAnalyzeRelease`. `BUILD FAILED in 8m 41s`. Upload APK: skipped. Run conclusion: `failure` |
+| Flutter CI on `c4a1576` (run 49169532266) | Analyze and test: success at 22:01:44. Windows build: success at 22:07:26, artifact uploaded. Android APK: success at 22:12:11, `assembleRelease` 579.2s, APK 66,973,125 bytes, artifact `atack-plus-android-apk` 32,328,416 bytes uploaded. Run conclusion: `success`. Section 7.8 |
+| Supabase Auth smoke on `c4a1576` (run 49169532275, #939) | PASS |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
@@ -372,16 +408,12 @@ build needs a compiler that this machine does not have. The repository
 5. The base does not wrap stage failures. A test for the exact failing
    snapshot table needs a new engine error model. This is a separate
    decision, not part of B3.
-6. The Android APK job has no green result. Two causes are seen. First,
-   `cancel-in-progress: true` cancels the APK build when a new push
-   arrives. This happened on `84b34c0` and `ea9d27e`. Second, the build
-   needs more than the 45 minutes in `timeout-minutes: 45`. On `0dfbb49`
-   and on `addd354` the job reached that limit in `Build release APK`.
-   So the timeout, not the build error, stopped both jobs. The step log
-   is not available here: the log download stops early and the GitHub
-   log API refuses an unauthenticated request. Section 7.8 records the
-   first step: the APK job limit is now 90 minutes, and the job has a
-   Gradle cache. The APK result stays open until a run finishes green
-   and its artifact is checked.
+6. The Android APK job is green on `c4a1576`. The build failed on
+   `0f10a08` with `OutOfMemoryError: Metaspace`, and the fix was more
+   Gradle heap and metaspace in `gradle.properties`. The APK, its size
+   and its SHA-256 are checked. Section 7.8. One point stays open: the
+   effect of the Gradle cache on build time is not measured. The cache
+   was empty on `c4a1576` and was saved at its end, so the next run is
+   the first to read it. This does not block the next group.
 7. The `workflow_dispatch` button needs the workflow file on `main`.
    Pushes to the working branch work now.
