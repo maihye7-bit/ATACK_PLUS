@@ -58,22 +58,15 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => FixedDecimalSqliteCodec.decodeLegacy(
-          1e15,
-          scale: 4,
-          precision: 18,
-        ),
+        () =>
+            FixedDecimalSqliteCodec.decodeLegacy(1e15, scale: 4, precision: 18),
         throwsFormatException,
       );
     });
 
     test('preserves null and parses decimal text exactly', () {
       expect(
-        FixedDecimalSqliteCodec.decodeLegacy(
-          null,
-          scale: 4,
-          precision: 18,
-        ),
+        FixedDecimalSqliteCodec.decodeLegacy(null, scale: 4, precision: 18),
         isNull,
       );
       expect(
@@ -88,11 +81,8 @@ void main() {
 
     test('rejects unsupported legacy value types', () {
       expect(
-        () => FixedDecimalSqliteCodec.decodeLegacy(
-          true,
-          scale: 4,
-          precision: 18,
-        ),
+        () =>
+            FixedDecimalSqliteCodec.decodeLegacy(true, scale: 4, precision: 18),
         throwsFormatException,
       );
     });

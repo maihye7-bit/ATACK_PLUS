@@ -105,10 +105,7 @@ void main() {
         throwsArgumentError,
       );
       final large = FixedDecimal.parse('999.99', scale: 2, precision: 5);
-      expect(
-        () => large + one,
-        throwsRangeError,
-      );
+      expect(() => large + one, throwsRangeError);
     });
 
     test('comparison aligns scales without floating point', () {
@@ -118,49 +115,55 @@ void main() {
       expect(a, b);
     });
 
-    test('rounds negative division ties away from zero for either divisor sign', () {
-      final positiveOne = FixedDecimal.parse('1', scale: 0, precision: 10);
-      final negativeOne = FixedDecimal.parse('-1', scale: 0, precision: 10);
-      final eight = FixedDecimal.parse('8', scale: 0, precision: 10);
-      final negativeEight = FixedDecimal.parse('-8', scale: 0, precision: 10);
+    test(
+      'rounds negative division ties away from zero for either divisor sign',
+      () {
+        final positiveOne = FixedDecimal.parse('1', scale: 0, precision: 10);
+        final negativeOne = FixedDecimal.parse('-1', scale: 0, precision: 10);
+        final eight = FixedDecimal.parse('8', scale: 0, precision: 10);
+        final negativeEight = FixedDecimal.parse('-8', scale: 0, precision: 10);
 
-      expect(
-        positiveOne
-            .divideTo(eight, outputScale: 2, outputPrecision: 10)
-            .toString(),
-        '0.13',
-      );
-      expect(
-        negativeOne
-            .divideTo(eight, outputScale: 2, outputPrecision: 10)
-            .toString(),
-        '-0.13',
-      );
-      expect(
-        positiveOne
-            .divideTo(negativeEight, outputScale: 2, outputPrecision: 10)
-            .toString(),
-        '-0.13',
-      );
-    });
+        expect(
+          positiveOne
+              .divideTo(eight, outputScale: 2, outputPrecision: 10)
+              .toString(),
+          '0.13',
+        );
+        expect(
+          negativeOne
+              .divideTo(eight, outputScale: 2, outputPrecision: 10)
+              .toString(),
+          '-0.13',
+        );
+        expect(
+          positiveOne
+              .divideTo(negativeEight, outputScale: 2, outputPrecision: 10)
+              .toString(),
+          '-0.13',
+        );
+      },
+    );
 
-    test('mixed-scale multiplication and division preserve exact rescaling', () {
-      final price = FixedDecimal.parse('1.25', scale: 2, precision: 8);
-      final factor = FixedDecimal.parse('2.000000', scale: 6, precision: 18);
-      final product = price.multiplyTo(
-        factor,
-        outputScale: 4,
-        outputPrecision: 12,
-      );
-      expect(product.toString(), '2.5000');
+    test(
+      'mixed-scale multiplication and division preserve exact rescaling',
+      () {
+        final price = FixedDecimal.parse('1.25', scale: 2, precision: 8);
+        final factor = FixedDecimal.parse('2.000000', scale: 6, precision: 18);
+        final product = price.multiplyTo(
+          factor,
+          outputScale: 4,
+          outputPrecision: 12,
+        );
+        expect(product.toString(), '2.5000');
 
-      final restored = product.divideTo(
-        factor,
-        outputScale: 2,
-        outputPrecision: 8,
-      );
-      expect(restored.toString(), '1.25');
-    });
+        final restored = product.divideTo(
+          factor,
+          outputScale: 2,
+          outputPrecision: 8,
+        );
+        expect(restored.toString(), '1.25');
+      },
+    );
 
     test('normalizes equality and hash code across scales', () {
       final short = FixedDecimal.parse('1.2', scale: 1, precision: 5);

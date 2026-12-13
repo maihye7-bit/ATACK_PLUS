@@ -49,8 +49,7 @@ final class FixedDecimal implements Comparable<FixedDecimal> {
   }) {
     _validateShape(scale, precision);
     final value = input.trim();
-    final match = RegExp(r'^([+-]?)([0-9]+)(?:\.([0-9]+))?$')
-        .firstMatch(value);
+    final match = RegExp(r'^([+-]?)([0-9]+)(?:\.([0-9]+))?$').firstMatch(value);
     if (match == null) {
       throw FormatException('Expected a plain decimal value', input);
     }
@@ -59,9 +58,11 @@ final class FixedDecimal implements Comparable<FixedDecimal> {
       throw FormatException('Expected at most $scale fractional digits', input);
     }
     final whole = BigInt.parse(match.group(2)!);
-    final fraction = BigInt.parse(fractionText.padRight(scale, '0').isEmpty
-        ? '0'
-        : fractionText.padRight(scale, '0'));
+    final fraction = BigInt.parse(
+      fractionText.padRight(scale, '0').isEmpty
+          ? '0'
+          : fractionText.padRight(scale, '0'),
+    );
     final magnitude = whole * _pow10(scale) + fraction;
     final signed = match.group(1) == '-' ? -magnitude : magnitude;
     _checkValue(signed, precision);
@@ -151,11 +152,12 @@ final class FixedDecimal implements Comparable<FixedDecimal> {
 
   @override
   int compareTo(FixedDecimal other) {
-    final commonScale =
-        scaleDigits > other.scaleDigits ? scaleDigits : other.scaleDigits;
-    final left = BigInt.from(scaledValue) *
-        _pow10(commonScale - scaleDigits);
-    final right = BigInt.from(other.scaledValue) *
+    final commonScale = scaleDigits > other.scaleDigits
+        ? scaleDigits
+        : other.scaleDigits;
+    final left = BigInt.from(scaledValue) * _pow10(commonScale - scaleDigits);
+    final right =
+        BigInt.from(other.scaledValue) *
         _pow10(commonScale - other.scaleDigits);
     return left.compareTo(right);
   }
@@ -178,10 +180,10 @@ final class FixedDecimal implements Comparable<FixedDecimal> {
   @override
   String toString() {
     final negative = scaledValue < 0;
-    final digits = BigInt.from(scaledValue).abs().toString().padLeft(
-          scaleDigits + 1,
-          '0',
-        );
+    final digits = BigInt.from(scaledValue)
+        .abs()
+        .toString()
+        .padLeft(scaleDigits + 1, '0');
     if (scaleDigits == 0) {
       return '${negative ? '-' : ''}$digits';
     }

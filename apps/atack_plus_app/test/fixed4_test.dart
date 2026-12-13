@@ -24,18 +24,36 @@ void main() {
   group('Fixed4 arithmetic', () {
     test('addition and subtraction remain exact', () {
       expect((Fixed4.parse('0.1') + Fixed4.parse('0.2')).toString(), '0.3000');
-      expect((Fixed4.parse('1.0000') - Fixed4.parse('0.0001')).toString(), '0.9999');
+      expect(
+        (Fixed4.parse('1.0000') - Fixed4.parse('0.0001')).toString(),
+        '0.9999',
+      );
     });
 
     test('multiplication rounds ties away from zero', () {
-      expect(Fixed4.parse('1.0000').multiply(Fixed4.parse('0.3333')).toString(), '0.3333');
-      expect(Fixed4.parse('0.0001').multiply(Fixed4.parse('0.5000')).toString(), '0.0001');
-      expect(Fixed4.parse('-0.0001').multiply(Fixed4.parse('0.5000')).toString(), '-0.0001');
+      expect(
+        Fixed4.parse('1.0000').multiply(Fixed4.parse('0.3333')).toString(),
+        '0.3333',
+      );
+      expect(
+        Fixed4.parse('0.0001').multiply(Fixed4.parse('0.5000')).toString(),
+        '0.0001',
+      );
+      expect(
+        Fixed4.parse('-0.0001').multiply(Fixed4.parse('0.5000')).toString(),
+        '-0.0001',
+      );
     });
 
     test('division rounds ties away from zero', () {
-      expect(Fixed4.parse('1.0000').divide(Fixed4.parse('3.0000')).toString(), '0.3333');
-      expect(Fixed4.parse('0.0001').divide(Fixed4.parse('2.0000')).toString(), '0.0001');
+      expect(
+        Fixed4.parse('1.0000').divide(Fixed4.parse('3.0000')).toString(),
+        '0.3333',
+      );
+      expect(
+        Fixed4.parse('0.0001').divide(Fixed4.parse('2.0000')).toString(),
+        '0.0001',
+      );
     });
 
     test('division by zero is rejected', () {

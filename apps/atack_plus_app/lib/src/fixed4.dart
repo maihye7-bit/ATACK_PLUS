@@ -36,7 +36,9 @@ final class Fixed4 implements Comparable<Fixed4> {
     final sign = match.group(1) == '-' ? -1 : 1;
     final whole = BigInt.parse(match.group(2)!);
     final fractionText = (match.group(3) ?? '').padRight(4, '0');
-    final fraction = fractionText.isEmpty ? BigInt.zero : BigInt.parse(fractionText);
+    final fraction = fractionText.isEmpty
+        ? BigInt.zero
+        : BigInt.parse(fractionText);
     final scaled = (whole * _scale + fraction) * BigInt.from(sign);
     _checkRange(scaled);
     return Fixed4._(scaled.toInt());
@@ -57,11 +59,13 @@ final class Fixed4 implements Comparable<Fixed4> {
   /// Integer value suitable for a SQLite INTEGER column.
   int get sqliteValue => scaledValue;
 
-  Fixed4 operator +(Fixed4 other) =>
-      Fixed4._checked(BigInt.from(scaledValue) + BigInt.from(other.scaledValue));
+  Fixed4 operator +(Fixed4 other) => Fixed4._checked(
+    BigInt.from(scaledValue) + BigInt.from(other.scaledValue),
+  );
 
-  Fixed4 operator -(Fixed4 other) =>
-      Fixed4._checked(BigInt.from(scaledValue) - BigInt.from(other.scaledValue));
+  Fixed4 operator -(Fixed4 other) => Fixed4._checked(
+    BigInt.from(scaledValue) - BigInt.from(other.scaledValue),
+  );
 
   Fixed4 operator -() => Fixed4._checked(-BigInt.from(scaledValue));
 
@@ -79,7 +83,9 @@ final class Fixed4 implements Comparable<Fixed4> {
       throw ArgumentError.value(other, 'other', 'Cannot divide by zero');
     }
     final numerator = BigInt.from(scaledValue) * _scale;
-    return Fixed4._checked(_divideRounded(numerator, BigInt.from(other.scaledValue)));
+    return Fixed4._checked(
+      _divideRounded(numerator, BigInt.from(other.scaledValue)),
+    );
   }
 
   static BigInt _divideRounded(BigInt numerator, BigInt denominator) {
