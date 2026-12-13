@@ -8,6 +8,7 @@ import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
 import 'package:atack_plus/src/owner_seller_management_page.dart';
+import 'package:atack_plus/src/owner_sales_management_page.dart';
 import 'package:atack_plus/src/secure_auth_local_storage.dart';
 import 'package:atack_plus/src/seller_business_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
@@ -155,10 +156,11 @@ class _AuthGateState extends State<_AuthGate> {
           onSignedOut: _signedOut,
           onOpenSales: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => SellerBusinessPage(
+              builder: (_) => OwnerSalesManagementPage(
                 storeId: account.storeId,
-                userId: account.userId,
+                ownerUserId: account.userId,
                 database: widget.database,
+                loadSellers: () => widget.service.listSellers(account.storeId),
               ),
             ),
           ),
@@ -276,7 +278,13 @@ class _SellerHomePageState extends State<_SellerHomePage> {
       if (mounted) {
         setState(() {
           _syncResult = result;
-          _syncMessage = 'اكتملت المزامنة.';
+          _syncMessage = result.failedOperations > 0
+              ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
+              : result.conflictedOperations > 0
+              ? 'انتهت المزامنة مع ${result.conflictedOperations} تعارضات تحتاج إلى مراجعة.'
+              : result.pendingOperations > 0
+              ? 'انتهت دورة المزامنة وبقيت ${result.pendingOperations} عمليات قيد الانتظار.'
+              : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
         });
       }
     } on PostgrestException catch (error) {
@@ -410,7 +418,8 @@ class _SellerHomePageState extends State<_SellerHomePage> {
                         const SizedBox(height: 8),
                         Text(
                           'عمليات أُرسلت: ${result.syncedOperations} · '
-                          'تعارضات محفوظة: ${result.conflictedOperations} · '
+                          'تعارضات: ${result.conflictedOperations} · '
+                          'مرفوضة: ${result.failedOperations} · '
                           'قيد الانتظار: ${result.pendingOperations} · '
                           'أحداث مستلمة: ${result.pulledEvents}',
                           textAlign: TextAlign.center,

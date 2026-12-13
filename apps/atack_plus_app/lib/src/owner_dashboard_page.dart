@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:developer' as developer;
 
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
@@ -59,40 +60,103 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       _syncMessage = null;
       _syncResult = null;
     });
+    developer.log(
+      'Owner sync started (storeId=${widget.account.storeId}, userId=${widget.account.userId}, deviceId=${credential.deviceId}).',
+      name: 'ATACK_PLUS.sync.owner',
+    );
     try {
       final result = await widget.synchronize(credential);
       if (!mounted) return;
+      developer.log(
+        'Owner sync completed (synced=${result.syncedOperations}, conflicts=${result.conflictedOperations}, pending=${result.pendingOperations}, failed=${result.failedOperations}, pulled=${result.pulledEvents}).',
+        name: 'ATACK_PLUS.sync.owner',
+      );
       setState(() {
         _syncResult = result;
-        _syncMessage = 'اكتملت المزامنة.';
+        _syncMessage = result.conflictedOperations > 0
+            ? 'انتهت المزامنة مع ${result.conflictedOperations} تعارضات تحتاج إلى مراجعة.'
+            : result.pendingOperations > 0
+            ? 'انتهت دورة المزامنة وبقيت ${result.pendingOperations} عمليات قيد الانتظار.'
+            : result.failedOperations > 0
+            ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
+            : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
       });
-    } on PostgrestException catch (error) {
+    } on PostgrestException catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with PostgrestException (code=${error.code}, message=${error.message}, details=${error.details}, hint=${error.hint}).',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (!mounted) return;
       setState(
         () => _syncMessage = error.code == '401' || error.code == '403'
             ? 'انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط.'
             : 'تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.',
       );
-    } on AccountAuthFailure catch (error) {
+    } on AccountAuthFailure catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with AccountAuthFailure: ${error.message}',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) setState(() => _syncMessage = error.message);
-    } on SocketException {
+    } on SocketException catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with SocketException.',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) {
         setState(
           () => _syncMessage =
               'لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.',
         );
       }
-    } on TimeoutException {
+    } on TimeoutException catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with TimeoutException.',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) {
         setState(
           () => _syncMessage =
               'انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.',
         );
       }
-    } on FormatException catch (error) {
+    } on FormatException catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with FormatException: ${error.message}',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) setState(() => _syncMessage = error.message);
-    } on StateError catch (error) {
+    } on StateError catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with StateError: ${error.message}',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted) setState(() => _syncMessage = error.message);
+    } catch (error, stackTrace) {
+      developer.log(
+        'Owner sync failed with an unexpected error.',
+        name: 'ATACK_PLUS.sync.owner',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        setState(
+          () => _syncMessage =
+              'حدث خطأ غير متوقع أثناء المزامنة. راجع سجل التشخيص.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSyncing = false);
     }
@@ -234,20 +298,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     );
   }
 
-  String _stageTitle(String stage) => switch (stage) {
-    'snapshot' => 'تهيئة البيانات المحلية',
-    'push' => 'إرسال العمليات',
-    'pull' => 'استقبال تحديثات الخادم',
-    _ => stage,
-  };
-
-  String _stageStatus(String status) => switch (status) {
-    'completed' => 'مكتملة',
-    'skipped' => 'تم تجاوزها',
-    'completed_with_attention' => 'مكتملة مع عناصر تحتاج متابعة',
-    _ => status,
-  };
-
   Widget _buildSyncCard() {
     return Card(
       child: Padding(
@@ -304,29 +354,11 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   const SizedBox(height: 8),
                   Text(
                     'عمليات أُرسلت: ${result.syncedOperations} · '
-                    'فاشلة: ${result.failedOperations} · '
-                    'تعارضات محفوظة: ${result.conflictedOperations} · '
+                    'تعارضات: ${result.conflictedOperations} · '
+                    'مرفوضة: ${result.failedOperations} · '
                     'قيد الانتظار: ${result.pendingOperations} · '
                     'أحداث مستلمة: ${result.pulledEvents}',
                   ),
-                  if (result.stageDiagnostics.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text(
-                      'تشخيص مراحل المزامنة',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    for (final diagnostic in result.stageDiagnostics)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text(
-                          '${_stageTitle(diagnostic.stage)}: '
-                          '${_stageStatus(diagnostic.status)} '
-                          '(${diagnostic.processedItems}) — '
-                          '${diagnostic.detail}',
-                        ),
-                      ),
-                  ],
                 ],
               ],
             );
