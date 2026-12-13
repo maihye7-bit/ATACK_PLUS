@@ -1,4 +1,4 @@
-# Branch consolidation report — Phase A, B1 and B2
+# Branch consolidation report — Phase A, B1, B2 and B3
 
 This report records the approved transfer work. The base is
 `integration/unified-pg16-phase-b-owner-auth` at commit `6ab7119`.
@@ -167,9 +167,92 @@ test only checks that the owner sees the retry-safe message.
 | `8fd56c2` | New (group A) | Restore CI, format drift, add this report |
 | Outbox test change | New (group B1) | Stricter Outbox contract test, no SQL change |
 | Sync diagnostics change | New (group B2) | Honest result message, log traces, retry and failure messages. Missing parts from `8842437` copied without the token or internal IDs |
+| `verify-flutter-snapshot-postgrest.py` from `bf7eab4` | Moved (group B3) | Unique tool, adapted only by wiring it into the D3.2 smoke script. No engine, SQL or workflow change |
+| `42703` snapshot test from `bf7eab4` | Excluded | Needs `SyncStageFailure`, which the base does not have. Section 7.6 |
 | 21 commits unique to `ef87772` | Excluded | Superseded by newer commits on the base. No SQL content. See section 3 |
 
-## 7. Test evidence
+## 7. B3 record — snapshot PostgREST verification tool
+
+### 7.1 Source and why it is unique
+
+The tool comes from commit `bf7eab4` on `fix/sync-reliability`
+(`76775ae`). No other branch and not the base has a file like it.
+`SNAPSHOT_ROLE` and `verify-flutter-snapshot` appear nowhere else.
+
+### 7.2 What the tool does
+
+It reads the table and column lists from `sync_engine.dart` itself, so the
+check cannot drift from the client contract. It parses `_snapshotTables`
+and, for the owner role, `_ownerSnapshotTables`. Then it calls PostgREST
+once per table with `select=<columns>&limit=1`. It adds
+`store_id=eq.<store>` when the table has a store ID. It sends the owner
+token for the owner run and the seller token for the seller run. It fails
+when a response is not a list or not a successful status.
+
+Fit with the base:
+
+| Point | Base | Tool assumption |
+| --- | --- | --- |
+| Snapshot lists | `_snapshotTables`, `_ownerSnapshotTables` in `sync_engine.dart` | Reads both by name |
+| Entry shape | `_SnapshotTable('name', 'columns', hasStoreId: false)` | Reads name, columns, `hasStoreId` |
+| Store filter | `store_id` filter only when `hasStoreId` is true | Same rule |
+| Owner tables | Added only when `includeOwnerModuleData` is true | Added only for role `owner` |
+| Role tokens | Owner and seller JWT in the smoke script | `OWNER_ACCESS_TOKEN` / `SELLER_ACCESS_TOKEN` |
+
+### 7.3 Change
+
+1. New file `tests/verify-flutter-snapshot-postgrest.py`.
+2. `tests/supabase-d32-sync-auth-smoke.sh` calls it twice, directly after
+   `sleep 3`: once for the owner role and once for the seller role. The
+   script already holds `API_URL`, `ANON_KEY`, `STORE`, `OWNER_TOKEN` and
+   `SELLER_TOKEN` at that point. The script refuses a non-local project at
+   the top, so the new calls inherit that guard.
+
+The calls run in CI: `supabase-auth-smoke.yml` line 97 runs this smoke
+script. No workflow file changed. No new dependency: `python3` with the
+standard library only. No SQL, RPC or engine change.
+
+### 7.4 Verification on the base
+
+A local stub PostgREST server was used. It was not committed. Each case
+ran the tool with a real `sync_engine.dart` from the base, or from a copy
+with one injected bad column.
+
+| Case | Command result | Exit |
+| --- | --- | --- |
+| `python3 -m py_compile` | No output | 0 |
+| `bash -n` on the smoke script | No output | 0 |
+| Owner role, healthy server | `PASS: owner initial snapshot PostgREST contract (41 tables)` | 0 |
+| Seller role, healthy server | `PASS: seller initial snapshot PostgREST contract (10 tables)` | 0 |
+| Invalid access token (401) | `FAIL`, every table lists `HTTP 401: PGRST301 JWT invalid` | 1 |
+| Unsuccessful HTTP status (500 on `stock`) | `FAIL - stock: HTTP 500` | 1 |
+| 200 response that is not a list | `FAIL - expected a JSON array` | 1 |
+| Source lists a column that does not exist (`42703`) | `FAIL - products: HTTP 400 ... nope_column does not exist` | 1 |
+| Connection refused | `FAIL - URLError: Connection refused` | 1 |
+| `STORE_ID` missing | `FAIL: snapshot contract setup: 'STORE_ID'` | 2 |
+| Role not owner or seller | `FAIL: SNAPSHOT_ROLE must be owner or seller` | 2 |
+
+No case reported success on a failure. Setup errors exit with 2, contract
+failures with 1, success with 0.
+
+### 7.5 Coverage limit
+
+A `200` response with an empty list passes. So the tool proves that the
+columns exist and that the role may run the query. It does not prove that
+the role can see rows. Row visibility between owner and seller is covered
+by the existing PostgREST boundary checks in the same smoke script. The
+tool also does not replace the full smoke run: that needs a local
+Supabase project and was not run here.
+
+### 7.6 Excluded
+
+The extra test in `test/sync_snapshot_contract_test.dart` on the same
+branch expects `SyncStageFailure` with `stage` and `errorCode`. The base
+has no `SyncStageFailure` or `SyncStageException` type. The engine throws
+the PostgREST error itself. Copying the test needs a new engine error
+model, which is outside B3. It is not copied.
+
+## 8. Test evidence
 
 | Run | Result |
 | --- | --- |
@@ -183,13 +266,17 @@ test only checks that the owner sees the retry-safe message.
 | `flutter test` (whole suite) in the same copy, after B2 | 160 tests passed |
 | `flutter analyze --no-pub` in the repo, after B2 | `No issues found!` |
 | `dart format --set-exit-if-changed` on both B2 files | 0 files changed |
+| `python3 -m py_compile tests/verify-flutter-snapshot-postgrest.py` | Exit 0 |
+| `bash -n tests/supabase-d32-sync-auth-smoke.sh` | Exit 0 |
+| Tool run against a local stub PostgREST server, 11 cases | Owner 41 tables and seller 10 tables pass. 401, 500, non-list, missing column, refused connection and bad setup all fail. Section 7.4 |
+| `tests/supabase-d32-sync-auth-smoke.sh` against real local Supabase | Not run. This environment has no local Supabase project. CI runs it |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
 build needs a compiler that this machine does not have. The repository
 `pubspec.yaml` is unchanged. The full suite must still run in CI.
 
-## 8. Open points
+## 9. Open points
 
 1. `flutter-ci.yml` and `flutter-owner-locator.yml` both build Android and
    Windows on the same push. This doubles build minutes. Decide later
@@ -198,3 +285,8 @@ build needs a compiler that this machine does not have. The repository
    packages. Tests must run in CI.
 3. The Outbox test still uses a non-UUID entity ID, because the fake gateway
    does not validate it. A database test covers the real check.
+4. The snapshot check passes on an empty list, so it does not prove row
+   visibility. Section 7.5.
+5. The base does not wrap stage failures. A test for the exact failing
+   snapshot table needs a new engine error model. This is a separate
+   decision, not part of B3.

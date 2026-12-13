@@ -130,6 +130,14 @@ SQL
 
 sleep 3
 
+echo "Verifying every Flutter initial-snapshot PostgREST query against the applied schema..."
+API_URL="$API_URL" ANON_KEY="$ANON_KEY" STORE_ID="$STORE" \
+  SNAPSHOT_ROLE=owner OWNER_ACCESS_TOKEN="$OWNER_TOKEN" \
+  python3 tests/verify-flutter-snapshot-postgrest.py
+API_URL="$API_URL" ANON_KEY="$ANON_KEY" STORE_ID="$STORE" \
+  SNAPSHOT_ROLE=seller SELLER_ACCESS_TOKEN="$SELLER_TOKEN" \
+  python3 tests/verify-flutter-snapshot-postgrest.py
+
 echo "Registering one owner device and one seller device through the real JWT RPC..."
 OWNER_DEVICE_RESULT="$(rpc_call "${OWNER_TOKEN}" "register_sync_device" \
   "$(jq -nc --arg user "${OWNER_ID}" '{p_target_user_id:$user,p_device_name:"D3.2 Auth Owner Device",p_device_type:"DESKTOP"}')")"
