@@ -320,7 +320,8 @@ declared on the working branch only. Pushes to the branch do trigger it.
 | `tests/supabase-d32-sync-auth-smoke.sh` against real local Supabase | Not run on this machine. This environment has no local Supabase project. It ran in CI, section 7.7 |
 | Supabase Auth smoke workflow on `84b34c0` | PASS. Job success, 16 of 16 steps success, 88 seconds. Section 7.7 |
 | Flutter CI on `0dfbb49` (run #93) | Analyze and test: success. Windows build: success. Android APK: cancelled at 17:42:51 after about 45 minutes in `Build release APK`. Upload APK: skipped. Run conclusion: `cancelled` |
-| Flutter CI on `84b34c0` (run 49143499117) | Analyze and test: success at 17:57:56. Windows build and Android APK: still running when this report was written |
+| Flutter CI on `84b34c0` (run 49143499117) | Analyze and test: success at 17:57:56. Windows build: success at 18:02:51. Android APK: cancelled at 18:04:15, six minutes after start. The annotation says: `Canceling since a higher priority waiting request for flutter-ci-refs/heads/work/phase-a-foundation exists`. So the cause is the newer push, not a build error. Upload APK: skipped |
+| Flutter CI on `ea9d27e` (run 49144400061) | Analyze and test: success at 18:06:23. Windows build: success. Android APK: ran 15 minutes, then cancelled by the next push, same concurrency rule. No APK result exists |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
@@ -341,8 +342,11 @@ build needs a compiler that this machine does not have. The repository
 5. The base does not wrap stage failures. A test for the exact failing
    snapshot table needs a new engine error model. This is a separate
    decision, not part of B3.
-6. The Android APK job is cancelled after about 45 minutes in
-   `Build release APK`. It is not solved. A later decision must set the
-   cause or a smaller build step.
+6. The Android APK job has no green result. Two causes are seen. First,
+   `flutter-ci.yml` sets `cancel-in-progress: true`, so every new push
+   cancels the APK build that is running. Second, on `0dfbb49` the build
+   stayed in `Build release APK` for 44 minutes and was then cancelled.
+   A later decision must pick one: keep the branch quiet until one APK
+   build ends, or run the APK step with a time limit and a log.
 7. The `workflow_dispatch` button needs the workflow file on `main`.
    Pushes to the working branch work now.
