@@ -252,6 +252,54 @@ has no `SyncStageFailure` or `SyncStageException` type. The engine throws
 the PostgREST error itself. Copying the test needs a new engine error
 model, which is outside B3. It is not copied.
 
+### 7.7 CI evidence for B3 (commit `84b34c0`)
+
+Why the workflow did not run before: `on.push.branches` listed four other
+branches and the workflow had no manual trigger. So the run on `0dfbb49`
+never started this workflow. The `0dfbb49` results below stay separate.
+
+Change in `84b34c0`, limited to `.github/workflows/supabase-auth-smoke.yml`:
+
+- `work/phase-a-foundation` added to `on.push.branches`.
+- `workflow_dispatch` added.
+- No test command, secret, Supabase setting, SQL, RPC or app code changed.
+
+Result of run
+[49143499125](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/49143499125)
+(run #935) on `84b34c0`: job `supabase-auth` is **success**. It took 88
+seconds. All 16 steps are success:
+
+| Step | Result | What it proves here |
+| --- | --- | --- |
+| Guard against implicit Production targeting | success | No Production target |
+| Start local Supabase stack | success | Local stack only |
+| Apply canonical Supabase migrations | success | Migrations apply |
+| Assert manual first-owner provisioning boundary | success | Owner boundary |
+| Start seller provisioning Edge Function | success | Function ready |
+| Run real Auth and PostgREST integration smoke test | success | Real JWT reads; store isolation across two stores; cross-store RPC denial |
+| Run phone identity regression | success | Phone uniqueness |
+| Run manual owner and seller provisioning regression | success | Second-store owner is denied the first result |
+| Run seller provisioning existing-profile recovery E2E | success | Recovery path |
+| Run D3.2 real Auth and PostgREST synchronization regression | success | Runs `supabase-d32-sync-auth-smoke.sh` and the B3 tool |
+| Run seller sale replay and financial idempotency smoke | success | Idempotency |
+| Remove temporary seller Edge Function secrets | success | Cleanup |
+
+What this shows about the B3 tool: the D3.2 step calls
+`python3 tests/verify-flutter-snapshot-postgrest.py` twice, once per role.
+The script sets `set -euo pipefail`, so a tool failure stops the step with
+a red result. The step is green, so both role runs returned 0. The table
+counts (owner 41, seller 10) are printed in the step log. The log download
+is cut before that line, so the counts are not quoted from CI here; they
+come from the local stub run in section 7.4.
+
+What this shows about store isolation: the real Auth smoke script builds
+two stores and checks that each owner and seller sees only its own store
+users, and that cross-store RPC calls are denied. That step is green.
+
+Limit: the button for `workflow_dispatch` appears in the Actions list only
+after this file exists on the default branch (`main`). The trigger is
+declared on the working branch only. Pushes to the branch do trigger it.
+
 ## 8. Test evidence
 
 | Run | Result |
@@ -269,7 +317,10 @@ model, which is outside B3. It is not copied.
 | `python3 -m py_compile tests/verify-flutter-snapshot-postgrest.py` | Exit 0 |
 | `bash -n tests/supabase-d32-sync-auth-smoke.sh` | Exit 0 |
 | Tool run against a local stub PostgREST server, 11 cases | Owner 41 tables and seller 10 tables pass. 401, 500, non-list, missing column, refused connection and bad setup all fail. Section 7.4 |
-| `tests/supabase-d32-sync-auth-smoke.sh` against real local Supabase | Not run. This environment has no local Supabase project. CI runs it |
+| `tests/supabase-d32-sync-auth-smoke.sh` against real local Supabase | Not run on this machine. This environment has no local Supabase project. It ran in CI, section 7.7 |
+| Supabase Auth smoke workflow on `84b34c0` | PASS. Job success, 16 of 16 steps success, 88 seconds. Section 7.7 |
+| Flutter CI on `0dfbb49` (run #93) | Analyze and test: success. Windows build: success. Android APK: cancelled at 17:42:51 after about 45 minutes in `Build release APK`. Upload APK: skipped. Run conclusion: `cancelled` |
+| Flutter CI on `84b34c0` (run 49143499117) | Analyze and test: success at 17:57:56. Windows build and Android APK: still running when this report was written |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
@@ -290,3 +341,8 @@ build needs a compiler that this machine does not have. The repository
 5. The base does not wrap stage failures. A test for the exact failing
    snapshot table needs a new engine error model. This is a separate
    decision, not part of B3.
+6. The Android APK job is cancelled after about 45 minutes in
+   `Build release APK`. It is not solved. A later decision must set the
+   cause or a smaller build step.
+7. The `workflow_dispatch` button needs the workflow file on `main`.
+   Pushes to the working branch work now.
