@@ -319,9 +319,10 @@ declared on the working branch only. Pushes to the branch do trigger it.
 | Tool run against a local stub PostgREST server, 11 cases | Owner 41 tables and seller 10 tables pass. 401, 500, non-list, missing column, refused connection and bad setup all fail. Section 7.4 |
 | `tests/supabase-d32-sync-auth-smoke.sh` against real local Supabase | Not run on this machine. This environment has no local Supabase project. It ran in CI, section 7.7 |
 | Supabase Auth smoke workflow on `84b34c0` | PASS. Job success, 16 of 16 steps success, 88 seconds. Section 7.7 |
-| Flutter CI on `0dfbb49` (run #93) | Analyze and test: success. Windows build: success. Android APK: cancelled at 17:42:51 after about 45 minutes in `Build release APK`. Upload APK: skipped. Run conclusion: `cancelled` |
+| Flutter CI on `0dfbb49` (run #93) | Analyze and test: success. Windows build: success. Android APK: job `151154044605` ran 16:57:38 to 17:42:54 (45m16s), then hit the job limit. Annotation: `The job has exceeded the maximum execution time of 45m0s`. Upload APK: skipped. Run conclusion: `cancelled` |
 | Flutter CI on `84b34c0` (run 49143499117) | Analyze and test: success at 17:57:56. Windows build: success at 18:02:51. Android APK: cancelled at 18:04:15, six minutes after start. The annotation says: `Canceling since a higher priority waiting request for flutter-ci-refs/heads/work/phase-a-foundation exists`. So the cause is the newer push, not a build error. Upload APK: skipped |
 | Flutter CI on `ea9d27e` (run 49144400061) | Analyze and test: success at 18:06:23. Windows build: success. Android APK: ran 15 minutes, then cancelled by the next push, same concurrency rule. No APK result exists |
+| Flutter CI on `addd354` (run 49146242731) | Analyze and test: success at 18:24:06. Windows build: success at 18:28:58. Android APK: job `151183488091` started 18:24:09. Step `Build release APK` ran 18:24:34 to 19:09:22 (44m48s). The job then hit `timeout-minutes: 45` at 19:09:24. Annotation: `The job has exceeded the maximum execution time of 45m0s`. No newer push existed, so the concurrency rule did not cause this. Upload APK: skipped. Run conclusion: `cancelled` |
 
 The copy kept all code under test. Only `flutter_zxing` and
 `camera_desktop` were removed from its `pubspec.yaml`, because their native
@@ -343,10 +344,14 @@ build needs a compiler that this machine does not have. The repository
    snapshot table needs a new engine error model. This is a separate
    decision, not part of B3.
 6. The Android APK job has no green result. Two causes are seen. First,
-   `flutter-ci.yml` sets `cancel-in-progress: true`, so every new push
-   cancels the APK build that is running. Second, on `0dfbb49` the build
-   stayed in `Build release APK` for 44 minutes and was then cancelled.
-   A later decision must pick one: keep the branch quiet until one APK
-   build ends, or run the APK step with a time limit and a log.
+   `cancel-in-progress: true` cancels the APK build when a new push
+   arrives. This happened on `84b34c0` and `ea9d27e`. Second, the build
+   needs more than the 45 minutes in `timeout-minutes: 45`. On `0dfbb49`
+   and on `addd354` the job reached that limit in `Build release APK`.
+   So the timeout, not the build error, stopped both jobs. The step log
+   is not available here: the log download stops early and the GitHub
+   log API refuses an unauthenticated request. A later decision must
+   pick one: raise the APK job limit, add Gradle caching, or keep the
+   branch quiet while one longer build runs and records its log.
 7. The `workflow_dispatch` button needs the workflow file on `main`.
    Pushes to the working branch work now.
