@@ -300,6 +300,35 @@ Limit: the button for `workflow_dispatch` appears in the Actions list only
 after this file exists on the default branch (`main`). The trigger is
 declared on the working branch only. Pushes to the branch do trigger it.
 
+### 7.8 Android APK build: cause and narrow adjustment
+
+The APK job has no green result yet. The evidence shows two separate
+causes, not one:
+
+| Run | What stopped the APK job |
+| --- | --- |
+| `0dfbb49` | Job `151154044605` ran 45m16s, then `timeout-minutes: 45` stopped it. Annotation: `The job has exceeded the maximum execution time of 45m0s` |
+| `84b34c0` | `cancel-in-progress: true` cancelled it 6 minutes after start, because a newer push arrived |
+| `ea9d27e` | Same concurrency rule cancelled it after 15 minutes |
+| `addd354` | Job `151183488091` ran 44m48s in `Build release APK`, then the same 45-minute limit stopped it. No newer push existed |
+
+The Gradle step log is not available in this review. The log download
+stops near the start of the build, and the GitHub log API refuses an
+unauthenticated request. So the exact Gradle task that needs the time is
+not known. The step timing and the timeout annotation are the evidence.
+
+Change in `.github/workflows/flutter-ci.yml`, limited to the
+`build-android` job:
+
+- `timeout-minutes` raised from 45 to 90.
+- A Gradle cache step added for `~/.gradle/caches` and `~/.gradle/wrapper`.
+- `cancel-in-progress`, test commands, the Windows job, the `quality` job
+  and secrets are unchanged.
+
+This is a CI setting change for one job. It does not prove the APK builds.
+The result of the next run must be recorded before Android can be called
+built.
+
 ## 8. Test evidence
 
 | Run | Result |
@@ -350,8 +379,9 @@ build needs a compiler that this machine does not have. The repository
    and on `addd354` the job reached that limit in `Build release APK`.
    So the timeout, not the build error, stopped both jobs. The step log
    is not available here: the log download stops early and the GitHub
-   log API refuses an unauthenticated request. A later decision must
-   pick one: raise the APK job limit, add Gradle caching, or keep the
-   branch quiet while one longer build runs and records its log.
+   log API refuses an unauthenticated request. Section 7.8 records the
+   first step: the APK job limit is now 90 minutes, and the job has a
+   Gradle cache. The APK result stays open until a run finishes green
+   and its artifact is checked.
 7. The `workflow_dispatch` button needs the workflow file on `main`.
    Pushes to the working branch work now.
