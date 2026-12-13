@@ -5,6 +5,7 @@ on:
     branches:
       - feature/phase-b-owner-dashboard
       - fix/phase-b-regression-bundle
+      - fix/owner-email-login-clean
   pull_request:
     branches:
       - main

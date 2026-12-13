@@ -183,3 +183,29 @@ This checkpoint closes the previously pending automated Flutter regression verif
 - Finance screens display expenses/revenues and journal-entry counts; they are not authoritative financial statements.
 - Reports remain explicitly local aggregates and must not be presented as net profit, a trial balance, income statement, or balance sheet.
 - Physical Android/Windows workflows, offline restart/recovery, multi-device replay, and staging backup/restore acceptance remain release gates.
+
+## Manual Android runtime acceptance — 2026-12-11
+
+**Test branch:** `fix/owner-email-login-clean`  
+**Application path:** `apps/atack_plus_app`  
+**Target:** Android Emulator (`sdk gphone64 x86 64`, ADB serial `emulator-5554`)
+
+The user confirmed the following manual results on the running application:
+
+- Flutter completed the Android debug APK build successfully.
+- ADB listed `emulator-5554` with state `device`.
+- The application launched successfully in the emulator.
+- The owner sign-in flow reached the owner page.
+- The owner flow successfully created a seller account.
+
+**Acceptance result:** PASS for the limited manual flow above (application launch → owner page → seller creation).
+
+**Evidence boundary / items not yet established by this test:**
+
+- The exact runtime environment (hosted Staging versus another configured backend) was not independently confirmed in the test output; do not record this as verified Staging acceptance until the app's configured endpoint is confirmed.
+- Seller sign-in on a separate session/device was not reported as tested.
+- Seller permissions and store isolation were not independently revalidated by this manual run.
+- Offline cold start/restart, Outbox delivery, Pull/ACK, multi-device synchronization, and Windows runtime remain separate acceptance gates.
+- This result does not close the remaining Stage A/Stage B/Stage C gaps and does not establish production readiness.
+
+This entry records the user's observed runtime result; it does not claim additional automated tests, database changes, or deployment actions.
