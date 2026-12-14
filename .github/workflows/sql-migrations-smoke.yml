@@ -9,6 +9,7 @@ on:
       - feature/phase-2b-sync-diagnostics
       - ci/seller-profile-lookup-pg16
       - integration/unified-pg16-phase-b-owner-auth
+      - work/phase-a-foundation
   pull_request:
     branches:
       - main

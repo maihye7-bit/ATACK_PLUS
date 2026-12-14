@@ -626,6 +626,68 @@ void main() {
     expect(customers.single['name'], 'الاسم الجديد');
   });
 
+  testWidgets(
+    'editing only the phone keeps the stored customer address, city and tax number',
+    (tester) async {
+      await tester.runAsync(
+        () => store.applySnapshotRecords(
+          storeId: _storeId,
+          tableName: 'customers',
+          records: [
+            {
+              'id': 'customer-partial-a',
+              'store_id': _storeId,
+              'code': 'C-PART',
+              'name': 'عميل',
+              'phone': '0550000000',
+              'address': 'شارع 1',
+              'city': 'الجزائر',
+              'tax_number': '1234567890',
+              'current_debt': '0.0000',
+              'credit_balance': '0.0000',
+              'is_active': true,
+            },
+          ],
+        ),
+      );
+      await mountOwnerModule(tester, OwnerBusinessModule.customers);
+      await pumpOwnerPage(tester);
+
+      await tester.tap(
+        find.byKey(const Key('customer-edit-customer-partial-a')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextFormField),
+            )
+            .at(2),
+        '0661111111',
+      );
+      await tester.tap(find.text('حفظ محلي'));
+      await pumpUntilPartyEditorCloses(tester);
+
+      final operation = (await tester.runAsync(
+        () => store.pendingOperations(_storeId),
+      ))!.single;
+      expect(operation.operationType, SyncOperationType.customerUpdate);
+      expect(operation.payload['phone'], '0661111111');
+      expect(operation.payload.containsKey('address'), isFalse);
+      expect(operation.payload.containsKey('city'), isFalse);
+      expect(operation.payload.containsKey('tax_number'), isFalse);
+
+      final customer = (await tester.runAsync(
+        () => store.records(storeId: _storeId, tableName: 'customers'),
+      ))!.single;
+      expect(customer['phone'], '0661111111');
+      expect(customer['address'], 'شارع 1');
+      expect(customer['city'], 'الجزائر');
+      expect(customer['tax_number'], '1234567890');
+    },
+  );
+
   testWidgets('owner edits supplier metadata through the offline Outbox', (
     tester,
   ) async {

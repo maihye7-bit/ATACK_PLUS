@@ -96,6 +96,26 @@ void main() {
           customerLedgerQuery.queryParameters,
           isNot(contains('store_id')),
         );
+
+        final customersQuery = requests.singleWhere(
+          (uri) => uri.path.endsWith('/customers'),
+        );
+        final customerColumns = customersQuery.queryParameters['select']!
+            .split(',');
+        expect(
+          customerColumns,
+          containsAll([
+            'id',
+            'store_id',
+            'code',
+            'name',
+            'phone',
+            'address',
+            'city',
+            'tax_number',
+            'current_debt',
+          ]),
+        );
         expect(
           gateway.pulledTables,
           containsAll([

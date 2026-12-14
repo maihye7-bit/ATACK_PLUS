@@ -106,6 +106,47 @@ void main() {
   );
 
   test(
+    'a partial customer update keeps the untouched address, city and tax fields',
+    () async {
+      await queue.createCustomer(
+        code: 'C-PART',
+        name: 'Customer Partial',
+        phone: '0550000000',
+        address: 'Street 1',
+        city: 'Algiers',
+        taxNumber: '1234567890',
+      );
+      final created = (await store.records(
+        storeId: _storeId,
+        tableName: 'customers',
+      )).single;
+
+      await queue.updateCustomer(
+        existing: created.cast<String, Object?>(),
+        changes: {'phone': '0661111111'},
+      );
+
+      final operation = (await store.pendingOperations(
+        _storeId,
+      )).last;
+      expect(operation.operationType, SyncOperationType.customerUpdate);
+      expect(operation.payload['phone'], '0661111111');
+      expect(operation.payload.containsKey('address'), isFalse);
+      expect(operation.payload.containsKey('city'), isFalse);
+      expect(operation.payload.containsKey('tax_number'), isFalse);
+
+      final updated = (await store.records(
+        storeId: _storeId,
+        tableName: 'customers',
+      )).single;
+      expect(updated['phone'], '0661111111');
+      expect(updated['address'], 'Street 1');
+      expect(updated['city'], 'Algiers');
+      expect(updated['tax_number'], '1234567890');
+    },
+  );
+
+  test(
     'queues a purchase and its local projection in one offline operation',
     () async {
       await queue.createPurchase(

@@ -470,12 +470,34 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     _ => field,
   };
 
-  Map<String, Object?> _partyChanges(Map<String, String> values) => {
-    for (final entry in values.entries)
-      entry.key: entry.key == 'code' || entry.key == 'name'
-          ? entry.value.trim()
-          : (entry.value.trim().isEmpty ? null : entry.value.trim()),
-  };
+  // Send only the fields the owner actually changed. An untouched field is
+  // omitted, so a partial update can never send null over stored data.
+  Map<String, Object?> _partyChanges(
+    Map<String, String> values,
+    Map<String, dynamic>? existing,
+  ) {
+    final changes = <String, Object?>{};
+    for (final entry in values.entries) {
+      final trimmed = entry.value.trim();
+      final current = existing?[entry.key]?.toString().trim() ?? '';
+      if (trimmed == current) continue;
+      changes[entry.key] = entry.key == 'code' || entry.key == 'name'
+          ? trimmed
+          : (trimmed.isEmpty ? null : trimmed);
+    }
+    return changes;
+  }
+
+  Map<String, Object?> _requiredPartyChanges(
+    Map<String, String> values,
+    Map<String, dynamic>? existing,
+  ) {
+    final changes = _partyChanges(values, existing);
+    if (changes.isEmpty) {
+      throw const FormatException('لا توجد تغييرات لحفظها.');
+    }
+    return changes;
+  }
 
   Future<void> _showPartyEditor({
     required String title,
@@ -575,7 +597,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
     save: (values) => _operationQueue().updateCustomer(
       existing: customer.cast<String, Object?>(),
-      changes: _partyChanges(values),
+      changes: _requiredPartyChanges(values, customer),
     ),
   );
 
@@ -618,7 +640,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     ],
     save: (values) => _operationQueue().updateSupplier(
       existing: supplier.cast<String, Object?>(),
-      changes: _partyChanges(values),
+      changes: _requiredPartyChanges(values, supplier),
     ),
   );
 
