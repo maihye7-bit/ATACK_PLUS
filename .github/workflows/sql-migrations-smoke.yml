@@ -327,6 +327,22 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c2-conflict-structure-regression.sql"
+      # Phase A / C3: conflict production must replay as a no-op, then the five
+      # domains, durability, retry and security regressions must pass.
+      - name: Verify Phase A C3 migration replay is a no-op
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for pass in 1 2; do
+            echo "C3 replay pass $pass"
+            psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 \
+              -f "supabase/migrations/20261214130000_phase_a_c3_conflict_production.sql"
+          done
+      - name: Run Phase A C3 conflict production regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c3-conflict-production-regression.sql"
       # The catalog check above runs before C2. Run it again on the final schema
       # so the C2 SECURITY DEFINER functions are covered by the same rules.
       - name: Re-run complete security catalog after Phase A C2

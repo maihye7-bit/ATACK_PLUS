@@ -414,16 +414,9 @@ class SyncEngine {
             break;
           }
           if (retryIndex >= retryDelays.length) {
-            if (code == '40001') {
-              await _store.markOperationConflict(
-                operationId: operation.operationId,
-                errorCode: '40001',
-              );
-              terminalFailure = true;
-              break;
-            }
-            // Keep other transient/unknown-outcome operations pending so the
-            // next sync run can safely retry with the same idempotency key.
+            // A serialization or transient failure is retried, never recorded as
+            // a commercial conflict. The same idempotency key is reused, so the
+            // next sync run cannot apply the operation twice.
             rethrow;
           }
           await _delay(retryDelays[retryIndex]);
@@ -455,7 +448,12 @@ class SyncEngine {
             response is Map<String, dynamic> && response['error_code'] is String
             ? response['error_code']! as String
             : 'RPC_REJECTED';
-        if (response is Map<String, dynamic> && response['conflict'] == true) {
+        // Only a recorded server conflict becomes a local commercial CONFLICT.
+        // The Outbox idempotency-key conflict (ATK01) is a client payload defect,
+        // not a money or inventory conflict, and stays a terminal failure.
+        if (response is Map<String, dynamic> &&
+            response['conflict'] == true &&
+            errorCode != 'IDEMPOTENCY_CONFLICT') {
           await _store.markOperationConflict(
             operationId: operation.operationId,
             errorCode: errorCode,

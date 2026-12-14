@@ -834,10 +834,15 @@ void main() {
     );
     final gateway = _FakeSyncRpcGateway((function, parameters) async {
       if (function == 'process_product_price_update') {
-        throw const PostgrestException(
-          message: 'Product base price changed since it was loaded',
-          code: '40001',
-        );
+        // Phase A / C3: the server records the PRICE conflict and returns it.
+        return <String, Object?>{
+          'success': false,
+          'conflict': true,
+          'conflict_id': '123e4567-e89b-42d3-a456-426614174099',
+          'conflict_type': 'PRICE',
+          'error_code': 'COMMERCIAL_CONFLICT',
+          'error': 'Operation conflicts with a committed change',
+        };
       }
       return _emptySyncPage(function, parameters);
     });
@@ -854,7 +859,7 @@ void main() {
     expect(result.pendingOperations, 0);
     final row = (await (await database.open()).query('sync_outbox')).single;
     expect(row['status'], 'CONFLICT');
-    expect(row['last_error_code'], '40001');
+    expect(row['last_error_code'], 'COMMERCIAL_CONFLICT');
   });
 
   test('retries a product unit update with the same operation ID after a lost response', () async {
@@ -1189,7 +1194,7 @@ void main() {
     expect(await store.countOperations(storeId, 'FAILED'), 1);
   });
 
-  test('records a server idempotency conflict as a local conflict', () async {
+  test('keeps an Outbox idempotency conflict out of the local conflict state', () async {
     const operationId = '123e4567-e89b-42d3-a456-426614174054';
     const productId = '123e4567-e89b-42d3-a456-426614174055';
     await store.enqueueOperation(
@@ -1226,11 +1231,13 @@ void main() {
       client,
       gateway,
     ).synchronize();
+    // ATK01 is an idempotency-key defect, not a money or inventory conflict.
     expect(result.syncedOperations, 0);
-    expect(result.conflictedOperations, 1);
+    expect(result.conflictedOperations, 0);
+    expect(result.failedOperations, 1);
     expect(result.pendingOperations, 0);
     final row = (await (await database.open()).query('sync_outbox')).single;
-    expect(row['status'], 'CONFLICT');
+    expect(row['status'], 'FAILED');
     expect(row['last_error_code'], 'IDEMPOTENCY_CONFLICT');
   });
 }

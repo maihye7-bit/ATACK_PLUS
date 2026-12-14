@@ -17,6 +17,8 @@ DECLARE
   v_payload JSONB;
   v_first JSONB;
   v_replay JSONB;
+  v_stale JSONB;
+  v_stale_retry JSONB;
   v_error TEXT;
   v_conflict BOOLEAN:=FALSE;
 BEGIN
@@ -51,23 +53,35 @@ BEGIN
     RAISE EXCEPTION 'Product base price did not persist';
   END IF;
 
-  BEGIN
-    PERFORM public.process_product_price_update(
-      v_store,'98000000-0000-4000-8000-000000000072',
-      jsonb_build_object(
-        'id',v_product,
-        'expected_default_sale_price',v_current::TEXT,
-        'default_sale_price',(v_new+2)::TEXT
-      )
-    );
-  EXCEPTION WHEN OTHERS THEN
-    GET STACKED DIAGNOSTICS v_error=MESSAGE_TEXT;
-    IF v_error NOT LIKE '%changed since it was loaded%' THEN
-      RAISE;
-    END IF;
-    v_conflict:=TRUE;
-  END;
-  IF NOT v_conflict OR (SELECT default_sale_price FROM public.products
+  -- Phase A / C3: a stale expected price is a recorded PRICE conflict, not an
+  -- exception. The rejected change is not applied and the retry returns the same
+  -- conflict instead of a success.
+  v_stale:=public.process_product_price_update(
+    v_store,'98000000-0000-4000-8000-000000000072',
+    jsonb_build_object(
+      'id',v_product,
+      'expected_default_sale_price',v_current::TEXT,
+      'default_sale_price',(v_new+2)::TEXT
+    )
+  );
+  IF COALESCE((v_stale->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
+     OR v_stale->>'conflict_type' IS DISTINCT FROM 'PRICE'
+     OR COALESCE((v_stale->>'success')::BOOLEAN,TRUE) IS NOT FALSE THEN
+    RAISE EXCEPTION 'Stale product price was not a PRICE conflict: %',v_stale;
+  END IF;
+  v_stale_retry:=public.process_product_price_update(
+    v_store,'98000000-0000-4000-8000-000000000072',
+    jsonb_build_object(
+      'id',v_product,
+      'expected_default_sale_price',v_current::TEXT,
+      'default_sale_price',(v_new+2)::TEXT
+    )
+  );
+  IF v_stale_retry->>'conflict_id' IS DISTINCT FROM v_stale->>'conflict_id'
+     OR COALESCE((v_stale_retry->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Stale price retry was not the recorded conflict: %',v_stale_retry;
+  END IF;
+  IF (SELECT default_sale_price FROM public.products
       WHERE id=v_product AND store_id=v_store) IS DISTINCT FROM v_new THEN
     RAISE EXCEPTION 'Stale product price update overwrote the current value';
   END IF;
