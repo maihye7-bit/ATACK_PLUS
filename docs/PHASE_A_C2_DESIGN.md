@@ -1,6 +1,6 @@
 # Phase A — C2 design (data structure and snapshot allowlist)
 
-**Status:** Design only. **No SQL, no migration, no database change.**
+**Status:** **Approved in writing by the owner on 2026-12-14:** option A for `audit_logs.action`, the allowlist in §3 table by table, contact fields out, and the two JSON fields out. **Implemented** by `supabase/migrations/20261214120000_phase_a_c2_preflight.sql` and `supabase/migrations/20261214120100_phase_a_c2_conflict_structure.sql`. See `PHASE_A_C2_REPORT.md`.
 **Branch:** `work/phase-a-foundation`. **Date:** 2026-12-14. **Input:** contract revision 3, approved 2026-12-14.
 **Scope:** the `sync_conflicts` structure, the new `sync_conflict_events` table, indexes, and the exact per-table snapshot field allowlist.
 **Out of scope:** detection logic (C3), resolution logic (C4), acceptance (C5).
@@ -194,13 +194,15 @@ A second run must be a no-op: `IF NOT EXISTS` for columns, a guarded constraint 
 12. `SETTLE` still passes the rebuilt `audit_logs_action_check`, so business returns keep working.
 13. The SQLite client schema is untouched in C2.
 
-## 9. Open items for the owner before C2 SQL
+## 9. Owner decisions (2026-12-14) — all approved
 
-| # | Item | Why it blocks |
+| # | Item | Decision |
 |---|---|---|
-| 1 | Approve §6 option A or B for `audit_logs.action` | Without it, no conflict audit row can be written correctly. |
-| 2 | Confirm the allowlist in §3, table by table | Item 2 of the owner's deferred list. |
-| 3 | Confirm that `customers` and `suppliers` contact fields stay out of snapshots | They are personal data and are not needed to decide a money conflict. |
-| 4 | Confirm that `sale_price_audit_snapshots.old_values_json` and `new_values_json` stay out | Copying arbitrary JSON would bypass the allowlist. |
+| 1 | `audit_logs.action` for conflict events | **Option A approved.** Add the five `CONFLICT_*` values and keep all six current values, including `SETTLE`. The rebuilt constraint is tested for all eleven values and for rejection of an unknown value. |
+| 2 | Allowlist in §3, table by table | **Approved.** Only the listed columns are copied. An unlisted column is dropped. |
+| 3 | `customers` and `suppliers` contact fields | **Approved:** `email`, `phone`, `address`, `city`, `tax_number` and `contact_person` stay out of snapshots. |
+| 4 | `sale_price_audit_snapshots.old_values_json` and `new_values_json` | **Approved:** both stay out. |
+
+Extra owner conditions, all applied: fail-closed preflight before DDL, no removal of a `resolution_status` value, the single-`PENDING` index stays, many `QUEUED` rows with a fixed order, no SQLite change, no write grant to `authenticated` on conflict events, and replay safety.
 
 The invoice void RPC is not in C2. It stays deferred, as recorded in the contract §15.
