@@ -1,8 +1,11 @@
-# Phase A — money and inventory conflict contract (revision 2, for approval)
+# Phase A — money and inventory conflict contract (revision 3, approved)
 
-**Status:** Draft revision 2. **Not implemented.** No SQL, no migration and no conflict row is created by this document.
-**Branch:** `work/phase-a-foundation`. **Date:** 2026-12-14. **Revision 2:** applies the owner's review of 2026-12-14.
-**Change from revision 1:** debt and price detection rules, explicit operation-cancellation path, snapshot field protection, atomicity requirement, real permission names, and a C1–C5 delivery plan.
+**Status:** Revision 3. **Approved by the owner in writing on 2026-12-14.** C1 is closed. **Not implemented:** no SQL, no migration and no conflict row is created by this document.
+**Branch:** `work/phase-a-foundation`. **Date:** 2026-12-14.
+**Revision 2:** applies the owner's review of 2026-12-14: debt and price detection rules, explicit operation-cancellation path, snapshot field protection, atomicity requirement, real permission names, and a C1–C5 delivery plan.
+**Revision 3:** records the owner's written approval of decisions 1–6, and adds the two clarifications the owner required: §10.1 (one transaction, no nested RPC as a second transaction) and §7.2 (reason-length difference).
+
+> **Approval record.** The owner approved decisions 1–6 of §14 on 2026-12-14. The approval covers C1 only. It does not cover C2, C3 or C4. The invoice void RPC and the per-table snapshot allowlist stay deferred (§15).
 
 ## 1. Scope and hard limits
 
@@ -130,10 +133,21 @@ Forbidden in both snapshot columns, and rejected by the insert path:
 ## 7. Audit
 
 1. Detection writes one `audit_logs` row: action `CONFLICT_DETECTED`, with conflict id, domain, target, operation id, device id and both snapshot hashes.
-2. Every status change writes one row: `CONFLICT_QUEUED`, `CONFLICT_OPENED`, `CONFLICT_RESOLVED`, `CONFLICT_CANCELLED`. Actor, reason (5–500 characters) and status before/after.
+2. Every status change writes one row: `CONFLICT_QUEUED`, `CONFLICT_OPENED`, `CONFLICT_RESOLVED`, `CONFLICT_CANCELLED`. Actor, reason and status before/after.
 3. Audit rows commit in the same transaction as the change.
 4. Conflicts and their events are append-only for business roles. No row is deleted.
 5. No secret is ever written to a conflict, an event or an audit row.
+
+### 7.1 Reason lengths — explicit difference
+
+The two length rules are different on purpose. They must not be merged in implementation:
+
+| Path | Minimum | Maximum | Why |
+|---|---|---|---|
+| Cancellation of a conflict (§9) | **20** | 500 | A cancellation refuses a business intent. The owner must explain it in full. |
+| Any other audit reason (resolution, queueing, opening) | **5** | 500 | Short reasons are enough for normal decisions. |
+
+Both bounds are counted in characters on the trimmed text. A shorter reason is rejected before any row is written. The database check constraint must carry both bounds: 20 for the cancellation path, 5 for the other paths. The stricter bound applies whenever a row is a cancellation.
 
 ## 8. Authority — matched with the real permission codes
 
@@ -183,12 +197,24 @@ If the domain RPC fails, the conflict stays unchanged and no event row is kept. 
 
 An exact retry returns `duplicate = true` and writes nothing. A retry with a different request is rejected through the request hash.
 
+### 10.1 One transaction only — clarification approved by the owner
+
+"One transaction" means one PostgreSQL transaction, opened by the resolution RPC and closed by it:
+
+1. The resolution RPC is a `SECURITY DEFINER` function that starts the transaction implicitly and does all six steps itself.
+2. Domain work runs through **internal functions called inside the same transaction**, with the caller's identity passed as a parameter. The resolution RPC must not call another public RPC over HTTP, PostgREST or a second connection, because that would be a separate transaction.
+3. If the current domain function cannot run inside the caller's transaction, C4 adds an internal variant for it. The existing public function keeps its behavior and delegates to the internal one, so no rule is copied.
+4. A nested `SAVEPOINT` is allowed only to read a domain error and then fail closed. It must never commit the domain effect while the conflict stays open.
+5. Advisory locks and row locks are taken inside the same transaction. No lock is held across a second transaction.
+
+If a domain effect cannot run inside one transaction, that domain resolution is not delivered. It stays blocked and is reported, not approximated.
+
 ## 11. Data model changes requested by this contract (C2)
 
 Not implemented. Requires approval.
 
 1. `sync_conflicts`: add `operation_id UUID`, `outbox_id UUID`, `device_id UUID`, `detected_by_user_id UUID`, `conflict_fingerprint TEXT NOT NULL`, `resolution_request_hash TEXT`, `resolution_operation_id UUID`, `cancellation_reason_code TEXT`.
-2. `resolution_status`: add `QUEUED` and `CANCELLED`. Keep the existing single-`PENDING`-per-target unique index.
+2. `resolution_status`: add `QUEUED` and `CANCELLED`. The current check constraint holds `PENDING`, `ACCEPT_LOCAL`, `ACCEPT_REMOTE`, `MERGE`, `ACCEPT_DELETE` (`20261202162800_phase6_safe_conflict_resolution.sql`). The new values extend that list; no existing value is removed. Keep the existing single-`PENDING`-per-target unique index.
 3. New table `sync_conflict_events`: append-only; conflict id, event type, actor, reason code, reason text, status before/after, created at. Owner-read RLS only. No write grant to `authenticated`.
 4. Unique index on `(store_id, conflict_fingerprint)`.
 5. Same-store composite foreign keys for `device_id`, `outbox_id`, `operation_id` and `detected_by_user_id`.
@@ -201,7 +227,7 @@ Each sub-stage ends with a report and a green CI run on one head. A later stage 
 
 | Sub-stage | Content | Exit criterion |
 |---|---|---|
-| **C1 — contract freeze** | Apply the owner's review to this document: detection rules, cancellation, snapshot filtering, permission and owner-role rule, atomicity | Contract approved in writing |
+| **C1 — contract freeze** | Apply the owner's review to this document: detection rules, cancellation, snapshot filtering, permission and owner-role rule, atomicity | **Closed:** contract approved in writing on 2026-12-14. See `PHASE_A_C1_CLOSURE_REPORT.md`. |
 | **C2 — data structure** | §11 migration on a disposable database, with a fail-closed preflight | Migration applies, replays safely, and the catalog regression stays green |
 | **C3 — conflict production** | Bind detection to `apply_outbox_operation` for the five domains; fingerprint; `QUEUED` ordering; snapshot filtering; no duplicate rows | Tests 1, 2, 3, 9 pass in CI |
 | **C4 — resolution** | Owner-only resolution RPC per domain; invoice void RPC if approved; cancellation path | Tests 4–8, 10–13 pass in CI |
@@ -228,19 +254,34 @@ Each sub-stage ends with a report and a green CI run on one head. A later stage 
 15. A snapshot containing a device token or a password field is rejected by the insert path.
 16. `resolve_sync_conflict` still rejects `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE`.
 17. No path deletes a conflict row or edits a posted invoice.
+18. Reason bounds: a cancellation with a 19-character reason is rejected and writes nothing; a resolution with a 5-character reason is accepted; a 501-character reason is rejected on both paths.
+19. Atomicity across a nested call: a resolution that would need a second transaction is not delivered, stays blocked, and is reported.
 
-## 14. Decisions requested before C2 starts
+## 14. Decisions — approved by the owner on 2026-12-14
 
-1. **Detection:** adopt §3, where debt conflicts come from allocation and ledger validity, and price conflicts are separated from permission rejections.
-2. **`QUEUED`:** adopt §4, with ordered opening and no dropped conflict.
-3. **Audit:** snapshot hashes in `audit_logs`, filtered snapshots in the conflict row, per §6 and §7.
-4. **Cancellation:** adopt §9 as the only alternative to resolution. No ignore, no delete.
-5. **Authority:** adopt §8, with the owner role required on top of the domain permission, because `sales.void` and `customers.payments` belong to sellers too.
-6. **Atomicity:** adopt §10 as a hard requirement on every resolution path.
+| # | Decision | Reference | State |
+|---|---|---|---|
+| 1 | **Detection:** debt conflicts come from allocation and ledger validity. Price conflicts are separated from permission rejections. | §3 | **Approved** |
+| 2 | **`QUEUED`:** ordered opening, no dropped conflict. | §4 | **Approved** |
+| 3 | **Audit and snapshots:** snapshot hashes in `audit_logs`, filtered snapshots in the conflict row. | §6, §7 | **Approved** |
+| 4 | **Cancellation:** §9 is the only alternative to resolution. No ignore, no delete. | §9 | **Approved** |
+| 5 | **Authority:** the owner role is required on top of the domain permission, because `sales.void` and `customers.payments` belong to sellers too. | §8 | **Approved** |
+| 6 | **Atomicity:** one transaction on every resolution path. | §10, §10.1 | **Approved** |
 
-Two items need a separate decision later, and neither blocks C1:
+The owner added two clarifications, now written into the text above:
 
-- The invoice void RPC (new function) and its accounting behaviour.
-- The exact snapshot field allowlist per table, to be attached to C2.
+- §10.1: one PostgreSQL transaction. Domain work runs through internal functions in the same transaction. A nested RPC request as an independent transaction is not allowed.
+- §7.1: cancellation reasons are 20–500 characters; other audit reasons are 5–500 characters. The difference is documented and must be kept in the database constraint.
 
-**Stop point:** C2 starts only after decisions 1–6 are approved in writing. No SQL is written before that.
+## 15. Deferred items — not part of C1
+
+Two items stay open. Neither blocks C1. Both block the stages named below.
+
+| Item | Why it is deferred | Blocks |
+|---|---|---|
+| The invoice void RPC: balanced accounting reversal, stock return, audit | It is new business logic. It needs its own contract and test set. Until it exists, an `INVOICE` conflict stays open and cannot be resolved or cancelled. | C4 |
+| The exact snapshot field allowlist per table | A generic rule such as "names, prices, quantities" is not precise enough for implementation. Each of the five target tables needs its own list. | C2 |
+
+Approval covers C1 only. The owner reviews the C2 data structure before C3 starts. C3 (conflict production) and C4 (resolution) each need their own review. Money and inventory resolution stays under separate review.
+
+**Stop point:** C2 starts only after the C1 closure report is committed and the per-table allowlist is prepared. No SQL is written before that.
