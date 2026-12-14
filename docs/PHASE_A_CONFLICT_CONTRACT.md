@@ -1,154 +1,246 @@
-# Phase A — money and inventory conflict contract (draft for review)
+# Phase A — money and inventory conflict contract (revision 2, for approval)
 
-**Status:** Draft. **Not implemented.** This document is the deliverable for review before any code is written.
-**Branch:** `work/phase-a-foundation`.
-**Date:** 2026-12-14.
-
-**Approval needed before implementation.** Nothing in this document runs. No migration is added by this document. No conflict row is created by this document.
+**Status:** Draft revision 2. **Not implemented.** No SQL, no migration and no conflict row is created by this document.
+**Branch:** `work/phase-a-foundation`. **Date:** 2026-12-14. **Revision 2:** applies the owner's review of 2026-12-14.
+**Change from revision 1:** debt and price detection rules, explicit operation-cancellation path, snapshot field protection, atomicity requirement, real permission names, and a C1–C5 delivery plan.
 
 ## 1. Scope and hard limits
 
-This contract covers conflicts in five domains: `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE`.
+This contract covers five conflict domains: `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE`.
 
-Hard limits, taken from the approved decision D-009:
+Hard limits, from decision D-009 and the owner's review:
 
 1. No Last Write Wins for money or inventory. A newer timestamp never wins by itself.
-2. No automatic resolution. No background job, trigger or retry may pick a side.
-3. The generic resolver `resolve_sync_conflict` stays limited to `DUPLICATE` conflicts on metadata tables. It must not be extended to these five domains.
-4. Every resolution is a domain operation that already enforces the accounting and stock rules.
-5. A conflict that is not resolved keeps the operation blocked. It is never dropped and never replayed silently.
+2. No automatic resolution. No job, trigger, retry or background sweep picks a side.
+3. The generic resolver `resolve_sync_conflict` stays limited to `DUPLICATE` metadata conflicts. It must not be extended to these five domains.
+4. Every resolution runs a domain operation that already enforces the accounting and stock rules.
+5. A conflict is never deleted. It is closed by a resolution or by an explicit, audited cancellation.
+6. No Flutter conflict screen in this phase.
 
 ## 2. Definitions
 
 | Term | Meaning |
 |---|---|
 | Target | One row, named by `store_id`, `table_name` and `record_uuid`. |
-| Local snapshot | The record the device believed it was changing, sent with the operation. |
-| Remote snapshot | The stored record read inside the same transaction that applies the operation. |
 | Operation | One Outbox entry, named by `operation_id` (the idempotency key) and `outbox_id`. |
-| Device | The registered terminal that sent the operation, named by `device_id`. |
-| Fingerprint | SHA-256 over the store, table, record, operation id, local snapshot hash and remote snapshot hash. |
+| Base snapshot | The record the device believed it was changing. Sent with the operation. |
+| Current snapshot | The stored record read inside the apply transaction. |
+| Blocked operation | An Outbox operation that cannot be applied and is not approved for retry. |
+| Fingerprint | SHA-256 over store, table, record, operation id, base snapshot hash and current snapshot hash. |
 
-## 3. When a conflict exists
+## 3. Detection rules per domain
 
-A conflict exists when the server cannot apply an accepted operation because the target changed in a way the operation cannot reproduce. Detection happens inside the apply transaction, before any money or stock row is written.
+A conflict exists only when the apply transaction can prove it from the base snapshot, the current snapshot and the operation. A timestamp comparison is never evidence.
 
-| Domain | Conflict exists when | Not a conflict |
-|---|---|---|
-| `INVENTORY` | The operation needs a quantity that the current reserved/available balance cannot cover, and the difference comes from another device's committed movement | Permission granted for negative stock, with reason and device evidence (this is a normal authorized operation) |
-| `INVOICE` | The invoice was cancelled, voided or amended on the server after the device read it, so the client's lines cannot be applied | The invoice does not exist and the operation is a create with a complete snapshot |
-| `CUSTOMER_DEBT` / `SUPPLIER_DEBT` | The server balance differs from the client's base balance by an amount that the operation cannot explain | The balance changed only by operations the device already pulled |
-| `PRICE` | The line price the device used is below the server price authority (seller discount ceiling), or the product price changed and the client line cannot be re-priced | The owner itself set the new price |
-| `DUPLICATE` | The same identity is created twice — handled by the existing metadata resolver, not by this contract | — |
+### 3.1 `INVENTORY`
 
-Rule: a conflict is declared only from two snapshots plus one operation. It is never declared from a timestamp comparison.
+A conflict exists when the operation needs a quantity that the current unreserved balance cannot cover, and the shortfall comes from a committed movement of another operation.
 
-## 4. New conflict versus repeated conflict
+Not a conflict:
 
-Every detection computes a fingerprint. Two cases:
+- An authorized negative balance: `inventory.allow_negative`, a reason and a registered device credential. This is a normal operation.
+- A transfer in transit: the destination balance is not yet available, so the operation is rejected by the domain rule, not stored as a conflict.
 
-1. **Repeated detection of the same conflict** — same fingerprint already stored for the same operation. The second attempt returns the existing conflict id. No new row, no new audit event, no second pending decision. This makes a client retry harmless.
-2. **New conflict on a target that already has a pending conflict** — the fingerprint differs. The new conflict is stored with `resolution_status = 'QUEUED'` (see §9). The target keeps at most one `PENDING` conflict, which preserves the existing uniqueness guarantee. Queued conflicts become `PENDING` one at a time after the pending one is closed.
+### 3.2 `INVOICE`
 
-This answers both questions: repeats are recognised by fingerprint; genuinely new conflicts are kept, not merged into the old one and not lost.
+A conflict exists when the operation reads or changes a posted invoice that no longer matches the base snapshot: it was voided, or its lines were amended by a later approved operation.
+
+Not a conflict:
+
+- The invoice does not exist and the operation is a complete create.
+- The operation replays an already-applied sale. The idempotency key returns the original result.
+
+### 3.3 `CUSTOMER_DEBT` and `SUPPLIER_DEBT` — revised
+
+A balance difference alone is **not** a conflict. Two correct payments from two devices both change the balance.
+
+A debt conflict exists only when **all** of these are true:
+
+1. The operation is a payment, an allocation or a ledger adjustment, and it declares a base balance or a set of unpaid documents it saw.
+2. At apply time, the ledger state makes the operation invalid under an existing rule: allocated amount is larger than the remaining debt of the referenced documents, the document was already fully paid, the ledger sign or direction would break the balance, or the operation would settle debt that a later committed operation already settled.
+3. The invalidity is caused by a committed operation that the device did not pull.
+
+Not a conflict:
+
+- A correct payment that lowers or raises the balance. It applies normally and its ledger rows are created.
+- A payment rejected for permission or allocation rules that the client could have checked before sending. That is a validation failure, returned to the client as an error.
+- A difference explained by rows the device already pulled.
+
+The enforcing rules already exist: `validate_payment_allocations`, `validate_supplier_payment_allocations`, `process_customer_payment` and `process_supplier_payment`. The conflict producer must reuse those rules and must not re-implement them.
+
+### 3.4 `PRICE` — revised
+
+Two different situations are separated:
+
+| Situation | Handling |
+|---|---|
+| The seller sends a line price above the allowed discount ceiling | **Permission rejection.** The domain rule rejects the operation, the client receives the error, and no conflict is stored. |
+| The approved product price or ceiling changed on the server while the device was offline, so the client line cannot be re-priced under the current policy | **`PRICE` conflict.** Stored for owner review. No automatic re-price. |
+| The owner changes a price | Normal operation. No conflict. |
+
+Detection uses the stored price audit snapshot of the sale line (`sale_price_audit_snapshots`) and the current product price, not the invoice total.
+
+### 3.5 `DUPLICATE`
+
+Handled by the existing metadata resolver. Not part of this contract.
+
+## 4. Repeated conflict versus new conflict
+
+1. Each detection computes the fingerprint.
+2. Same fingerprint already stored for the same operation: return the existing conflict id. No new row, no second audit event. A client retry is harmless.
+3. Different fingerprint on a target that already has a `PENDING` conflict: store the new row as `QUEUED`.
+4. At most one `PENDING` conflict per target stays, which keeps the existing unique index valid.
+5. Ordering: a `QUEUED` conflict becomes `PENDING` only when the previous conflict of the target is closed, in order of `created_at`, then `id`. Nothing is dropped, and a target can never jump the queue.
+6. A `QUEUED` conflict is visible to the owner and carries the same snapshots and audit event.
 
 ## 5. Identity and linkage
 
-Each conflict row must name all of these, and no field may be filled from client-supplied text when the authenticated context already provides it:
+Every conflict row names, without trusting client text where authenticated context exists:
 
 | Field | Source |
 |---|---|
-| `store_id` | Authenticated store context, must equal the operation store |
+| `store_id` | Authenticated store context, equal to the operation store |
 | `table_name`, `record_uuid` | Operation identity |
-| `conflict_type` | One of the five domain values |
+| `conflict_type` | One of the five domains |
 | `operation_id` | Outbox idempotency key |
 | `outbox_id` | Outbox row |
-| `device_id` | Registered device of the operation; same-store composite foreign key |
+| `device_id` | Registered device of the operation, same-store composite foreign key |
 | `detected_by_user_id` | Authenticated user of the operation |
-| `local_record_json`, `remote_record_json` | Snapshots, immutable after insert |
-| `conflict_fingerprint` | Computed by the server, unique per operation |
+| `base_record_json`, `current_record_json` | Filtered snapshots (§6), immutable after insert |
+| `conflict_fingerprint` | Server-computed, unique per operation |
 | `created_at` | Server clock |
 
-The current `sync_conflicts` table has no `operation_id`, no `device_id`, no `outbox_id` and no fingerprint. That is the main structural gap this contract asks to close.
+The current `sync_conflicts` table holds none of `operation_id`, `outbox_id`, `device_id` or the fingerprint. That is the structural gap C2 closes.
 
-## 6. Audit
+## 6. Snapshot protection — new
 
-1. Detection writes one `audit_logs` row: action `CONFLICT_DETECTED`, with the conflict id, domain, target, operation id, device id, and both snapshot hashes — not the whole snapshots, to keep the audit row small.
-2. Every status change writes one `audit_logs` row: `CONFLICT_QUEUED`, `CONFLICT_OPENED`, `CONFLICT_RESOLVED`, `CONFLICT_DISMISSED`. Actor, reason (5–500 characters), before/after status.
-3. Audit rows are written in the same transaction as the change.
-4. Conflicts and their events are append-only for business roles. A resolution never deletes a conflict row; it sets status and appends an event.
-5. No secret, token or password is written to a conflict or audit row.
+The full snapshots stay in `sync_conflicts` under owner-only read. They are filtered before insert.
 
-## 7. Who may handle a conflict
+Allowed fields, per table, are the business columns already used by the conflict resolver: identity (`id`, `store_id`), codes, names, quantities, prices, amounts, statuses, dates and references.
 
-| Action | Who |
-|---|---|
-| See a conflict | Owner only, and only for its own store. Sellers never see money or inventory conflicts. |
-| Resolve a conflict | Owner, with the domain permission: `inventory.adjust` for stock, `customers.write` for customer debt, `suppliers.write` for supplier debt, `sales.write` for invoices, `products.write` for prices. In addition, `sync.manage`. |
-| Dismiss a conflict | Not allowed in this contract. A conflict is resolved by the corrective domain operation, or it stays open. |
+Forbidden in both snapshot columns, and rejected by the insert path:
 
-A seller may never resolve, hide or re-classify a money or inventory conflict. A conflict created by a seller's operation is resolved by the owner.
+- Passwords, password hashes, session data.
+- Any device token, credential hash or credential version.
+- Auth tokens, JWT claims, API keys, secrets.
+- Free-text notes that may hold personal secrets are truncated to the business limit and kept only when the target table owns that column.
 
-## 8. How a conflict is processed
+`audit_logs` receives the fingerprint and the two snapshot hashes, not the snapshots. The snapshots stay in the conflict row, which has owner-only RLS.
 
-Resolution is a dedicated operation per domain. It does not write table rows directly.
+## 7. Audit
 
-| Domain | Required resolution operation | Invariants that must still hold |
+1. Detection writes one `audit_logs` row: action `CONFLICT_DETECTED`, with conflict id, domain, target, operation id, device id and both snapshot hashes.
+2. Every status change writes one row: `CONFLICT_QUEUED`, `CONFLICT_OPENED`, `CONFLICT_RESOLVED`, `CONFLICT_CANCELLED`. Actor, reason (5–500 characters) and status before/after.
+3. Audit rows commit in the same transaction as the change.
+4. Conflicts and their events are append-only for business roles. No row is deleted.
+5. No secret is ever written to a conflict, an event or an audit row.
+
+## 8. Authority — matched with the real permission codes
+
+The permission codes exist in `permissions` and are granted by role. The owner role holds every permission. The seller role (`cashier`) holds: `products.read`, `inventory.read`, `sales.read`, `sales.write`, `sales.void`, `customers.read`, `customers.write`, `customers.payments`, `reports.inventory`.
+
+Consequence that revision 1 missed: `sales.void` and `customers.payments` are **seller** permissions. A permission check alone cannot keep a seller out of a money conflict.
+
+Therefore every conflict read and every conflict action requires **both**:
+
+1. The caller is the store owner: an active `users` row of the store with `user_roles.role_id = 'owner'`.
+2. The domain permission below.
+
+| Domain | Domain permission | Resolution operation |
 |---|---|---|
-| `INVENTORY` | A counted adjustment or a transfer, using `process_stock_adjustment` or the transfer RPCs | Non-negative balance unless authorized; movement evidence; ledger sequence; no row overwrite |
-| `INVOICE` | Cancel/void plus a new sale, or a return with settlement | Balanced journal; allocation limits; no edit of a posted invoice |
-| `CUSTOMER_DEBT` | An allocation or adjustment through the customer ledger RPC | Debt and credit balance reconciliation; no direct balance write |
-| `SUPPLIER_DEBT` | The same pattern on the supplier ledger | Same |
-| `PRICE` | Owner price change through the price RPC | Price audit snapshot; seller ceiling unchanged by the operation |
+| `INVENTORY` | `inventory.adjust` (an inter-warehouse case may also need `inventory.transfer`) | `process_stock_adjustment`, or the transfer RPCs `create_stock_transfer` / `send_stock_transfer` / `receive_stock_transfer` / `cancel_stock_transfer` |
+| `INVOICE` | `sales.void` | A void RPC — **it does not exist yet**. C4 must specify and add it, with balanced reversal, stock return and audit. Until it exists, an invoice conflict cannot be resolved and stays open. |
+| `CUSTOMER_DEBT` | `customers.payments` | `process_customer_payment`, or a ledger adjustment through the customer ledger path |
+| `SUPPLIER_DEBT` | `suppliers.payments` | `process_supplier_payment` |
+| `PRICE` | `products.write` | `process_product_price_update` |
 
-Each resolution:
+A seller never sees, resolves or cancels a money or inventory conflict, even when the seller holds the same permission code.
 
-1. Locks the conflict row, then the target rows, in the approved lock order.
-2. Verifies the authenticated owner, store and domain permission.
-3. Requires a reason (5–500 characters).
-4. Executes the domain RPC, which validates the accounting and stock rules.
-5. Records the conflict status, the resolution request hash, the resulting operation id and the audit events in one transaction.
-6. Returns a duplicate result for an exact retry, and rejects a changed retry.
+## 9. Explicit cancellation of a blocked operation — new
 
-## 9. Data model changes this contract asks for
+The owner asked for a clear outcome when an operation can no longer be corrected commercially. Ignoring and deleting are not allowed. The path is an explicit cancellation.
+
+1. Status `CANCELLED` is added to `sync_conflicts.resolution_status`.
+2. Cancelling requires: owner role, `sync.manage`, a reason of 20–500 characters, and a cancellation reason code from a fixed list: `DUPLICATE_OPERATION`, `STALE_DEVICE_STATE`, `SUPERSEDED_BY_LATER_OPERATION`, `INVALID_BUSINESS_INTENT`, `OTHER_WITH_EXPLANATION`.
+3. Cancellation never applies the operation. The operation stays blocked in the Outbox with status `CANCELLED` and keeps its payload, its fingerprint and its error history.
+4. Cancellation writes one `audit_logs` row with the reason code and reason text, and one `sync_conflict_events` row.
+5. Cancellation of a conflict whose domain effect already exists is rejected: if a later operation already corrected the stock or the debt, the conflict is resolved through that operation, not cancelled.
+6. A cancelled operation cannot be re-queued with the same idempotency key. The device must create a new operation.
+7. `void` is not a delete. No conflict row, Outbox row, audit row or business history row is removed.
+
+## 10. Domain resolution and atomicity
+
+Each resolution runs in **one transaction** that contains all of the following, or none of them:
+
+1. Lock the conflict row (`FOR UPDATE`), then the target rows, in the approved lock order.
+2. Verify owner role, store, domain permission, reason and device credential.
+3. Execute the domain RPC.
+4. Update the conflict status, `resolved_by`, `resolved_at`, `resolution_request_hash` and `resolution_operation_id`.
+5. Insert the `sync_conflict_events` row and the `audit_logs` rows.
+6. Open the next `QUEUED` conflict of the target, if any.
+
+If the domain RPC fails, the conflict stays unchanged and no event row is kept. If the status update fails, the domain RPC rolls back. There is no state where the stock or the debt changed but the conflict stayed open.
+
+An exact retry returns `duplicate = true` and writes nothing. A retry with a different request is rejected through the request hash.
+
+## 11. Data model changes requested by this contract (C2)
 
 Not implemented. Requires approval.
 
-1. `sync_conflicts`: add `operation_id UUID`, `outbox_id UUID`, `device_id UUID`, `detected_by_user_id UUID`, `conflict_fingerprint TEXT NOT NULL`, `resolution_request_hash TEXT`, `resolution_operation_id UUID`.
-2. `sync_conflicts.resolution_status`: add `QUEUED`. Keep the existing `PENDING` unique index per store/table/record.
-3. New table `sync_conflict_events`: append-only, with conflict id, event type, actor, reason, status before/after, created_at. RLS owner-read only. No write grant to `authenticated`.
-4. Unique index on `(store_id, conflict_fingerprint)` for idempotent detection.
-5. Same-store composite foreign keys for `device_id`, `outbox_id` and `operation_id`.
-6. Pull: conflicts are owner-only and read-only for the client. No client Push into `sync_conflicts`.
+1. `sync_conflicts`: add `operation_id UUID`, `outbox_id UUID`, `device_id UUID`, `detected_by_user_id UUID`, `conflict_fingerprint TEXT NOT NULL`, `resolution_request_hash TEXT`, `resolution_operation_id UUID`, `cancellation_reason_code TEXT`.
+2. `resolution_status`: add `QUEUED` and `CANCELLED`. Keep the existing single-`PENDING`-per-target unique index.
+3. New table `sync_conflict_events`: append-only; conflict id, event type, actor, reason code, reason text, status before/after, created at. Owner-read RLS only. No write grant to `authenticated`.
+4. Unique index on `(store_id, conflict_fingerprint)`.
+5. Same-store composite foreign keys for `device_id`, `outbox_id`, `operation_id` and `detected_by_user_id`.
+6. A queue-ordering index for `QUEUED` conflicts by target, `created_at`, `id`.
+7. Pull: conflicts are owner-only and read-only for the client. No client Push into `sync_conflicts`.
 
-## 10. Not in this contract
+## 12. Delivery plan — C1 to C5
 
-- Automatic resolution of any domain.
-- Last Write Wins.
-- Extending `resolve_sync_conflict` to money or inventory.
-- Conflict creation from a background job without a device operation.
-- Any Flutter conflict screen.
-- Any Staging or Production change.
+Each sub-stage ends with a report and a green CI run on one head. A later stage does not start if the earlier stage has an open defect.
 
-## 11. Acceptance tests the implementation must pass
+| Sub-stage | Content | Exit criterion |
+|---|---|---|
+| **C1 — contract freeze** | Apply the owner's review to this document: detection rules, cancellation, snapshot filtering, permission and owner-role rule, atomicity | Contract approved in writing |
+| **C2 — data structure** | §11 migration on a disposable database, with a fail-closed preflight | Migration applies, replays safely, and the catalog regression stays green |
+| **C3 — conflict production** | Bind detection to `apply_outbox_operation` for the five domains; fingerprint; `QUEUED` ordering; snapshot filtering; no duplicate rows | Tests 1, 2, 3, 9 pass in CI |
+| **C4 — resolution** | Owner-only resolution RPC per domain; invoice void RPC if approved; cancellation path | Tests 4–8, 10–13 pass in CI |
+| **C5 — acceptance** | Full acceptance set, plus the SQLite local conflict state and the Outbox `CANCELLED` state | Full list below passes; report with run ids |
 
-1. Two devices sell the last unit offline. After sync, exactly one sale applies and exactly one `INVENTORY` conflict exists with the correct operation, device and snapshots.
-2. The losing device retries the same operation 10 times. One conflict row, one audit detection event.
-3. A new conflicting operation on the same target while a conflict is pending produces a `QUEUED` row, not a second `PENDING` row.
-4. A seller cannot see, resolve or dismiss the conflict.
-5. The owner resolves the inventory conflict through an authorized adjustment with a reason. Journal stays balanced and the stock ledger reconciles.
-6. An exact retry of the resolution returns `duplicate = true` and writes no second audit row.
-7. A changed retry of the resolution is rejected.
-8. `resolve_sync_conflict` still rejects `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE`.
-9. No resolution path deletes a conflict row or edits a posted invoice.
-10. `sync_conflict_events` rejects UPDATE and DELETE from `authenticated`.
+`resolve_sync_conflict` is not touched in any sub-stage. The SQLite local conflict table is updated only in C5, and it must accept the new statuses.
 
-## 12. Decisions needed from the owner before implementation
+## 13. Acceptance tests
 
-1. Confirm the five domain types and their detection rule in §3.
-2. Confirm that `QUEUED` replaces "one pending conflict only, new conflict is dropped".
-3. Confirm the audit payload stores snapshot hashes, not full snapshots.
-4. Confirm that dismissal is not allowed, so the only way to close a conflict is a corrective domain operation.
-5. Confirm the resolution permissions per domain in §7.
+1. Two devices sell the last unit offline. After sync, one sale applies and one `INVENTORY` conflict exists with the right operation, device and snapshots.
+2. A losing device retries 10 times. One conflict row and one detection audit event.
+3. A different conflicting operation on the same target while a conflict is pending creates a `QUEUED` row, not a second `PENDING` row.
+4. `QUEUED` conflicts open in `created_at` order after the pending one closes; none is lost.
+5. A seller cannot read, resolve, open or cancel the conflict, even with `sales.void` or `customers.payments`.
+6. Two correct customer payments from two devices both apply, and no `CUSTOMER_DEBT` conflict is created.
+7. A payment that allocates more than the remaining debt of documents already settled by another device creates a `CUSTOMER_DEBT` conflict.
+8. A seller price above the ceiling is a permission rejection, not a `PRICE` conflict.
+9. A product price change while the device was offline creates a `PRICE` conflict and no automatic re-price.
+10. Owner resolution of an inventory conflict through an authorized adjustment keeps the journal balanced and the stock ledger reconciled.
+11. An exact retry of a resolution returns `duplicate = true` and writes no second event.
+12. A changed retry of a resolution is rejected.
+13. Atomicity: with the domain RPC forced to fail at its last step, the conflict status, the events and the business rows all roll back.
+14. Cancellation writes `CANCELLED`, keeps the Outbox payload and writes one event and one audit row; the same idempotency key cannot be re-queued.
+15. A snapshot containing a device token or a password field is rejected by the insert path.
+16. `resolve_sync_conflict` still rejects `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE`.
+17. No path deletes a conflict row or edits a posted invoice.
 
-**Stop point:** implementation of money and inventory conflict creation starts only after this contract is approved.
+## 14. Decisions requested before C2 starts
+
+1. **Detection:** adopt §3, where debt conflicts come from allocation and ledger validity, and price conflicts are separated from permission rejections.
+2. **`QUEUED`:** adopt §4, with ordered opening and no dropped conflict.
+3. **Audit:** snapshot hashes in `audit_logs`, filtered snapshots in the conflict row, per §6 and §7.
+4. **Cancellation:** adopt §9 as the only alternative to resolution. No ignore, no delete.
+5. **Authority:** adopt §8, with the owner role required on top of the domain permission, because `sales.void` and `customers.payments` belong to sellers too.
+6. **Atomicity:** adopt §10 as a hard requirement on every resolution path.
+
+Two items need a separate decision later, and neither blocks C1:
+
+- The invoice void RPC (new function) and its accounting behaviour.
+- The exact snapshot field allowlist per table, to be attached to C2.
+
+**Stop point:** C2 starts only after decisions 1–6 are approved in writing. No SQL is written before that.
