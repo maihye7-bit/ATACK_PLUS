@@ -87,6 +87,8 @@ Ordered by the owner: G0 → A → B → D → C (contract only) → E.
 
 **C1 approval (2026-12-14):** the owner approved decisions 1–6 after reading §3, §4, §6, §7, §8, §9, §10 and §14 in the document itself, and stated that SQL smoke and Auth smoke runs are not a substitute for that review. Approval covers C1 only. The invoice void RPC and the exact snapshot field allowlist per table stay deferred and block C4 and C2 respectively.
 
+**CI evidence on the C1 closure commit `d05994c012790ae2d68db1955fae7c46e4de1b04`:** Flutter CI run `49327054677` **success**, SQL migration smoke run `49327054933` **success**, Supabase Auth integration run `49327054665` **success**. The commit changes documentation only. Earlier head `172d9ed`: Flutter CI run `49317893847` **success**, SQL run `49317893818` **success**, Auth run `49317893864` **success**.
+
 **CI evidence on `fbe3e4647d0689780afcb580f36745aa9aa1e0cf`:**
 
 - Flutter CI run 102 (`49311278331`): `Analyze and test` **success** — `flutter analyze` step and the full `flutter test` step, including the 3 new customer tests.
