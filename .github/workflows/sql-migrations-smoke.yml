@@ -327,6 +327,12 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c2-conflict-structure-regression.sql"
+      # The catalog check above runs before C2. Run it again on the final schema
+      # so the C2 SECURITY DEFINER functions are covered by the same rules.
+      - name: Re-run complete security catalog after Phase A C2
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-security-catalog-regression.sql"
       - name: Run internal function search_path regression
         env:
           PGPASSWORD: postgres

@@ -24,6 +24,35 @@ INSERT INTO public.devices(id, store_id, device_name, device_type, is_online)
 VALUES ('ca000000-0000-4000-8000-000000000021',
         'ca000000-0000-4000-8000-000000000001','C2 Device','PHONE',FALSE);
 
+-- A second store proves that every same-store key rejects a cross-store value.
+INSERT INTO public.stores(id, name)
+VALUES ('ca000000-0000-4000-8000-000000000002','C2 Other Store');
+
+INSERT INTO public.users(id, auth_user_id, store_id, username, full_name, is_active)
+VALUES ('ca000000-0000-4000-8000-000000000013','cb000000-0000-4000-8000-000000000013',
+        'ca000000-0000-4000-8000-000000000002','c2_other_owner','C2 Other Owner',TRUE);
+
+INSERT INTO public.devices(id, store_id, device_name, device_type, is_online)
+VALUES ('ca000000-0000-4000-8000-000000000022',
+        'ca000000-0000-4000-8000-000000000002','C2 Other Device','PHONE',FALSE);
+
+INSERT INTO public.sync_outbox(
+  id, store_id, device_id, table_name, operation, record_uuid,
+  idempotency_key, record_json, payload_hash
+) VALUES
+  ('ca000000-0000-4000-8000-000000000091',
+   'ca000000-0000-4000-8000-000000000001','ca000000-0000-4000-8000-000000000021',
+   'categories','INSERT','ca000000-0000-4000-8000-0000000000c1',
+   'ca000000-0000-4000-8000-000000000093',
+   '{"id":"ca000000-0000-4000-8000-0000000000c1","store_id":"ca000000-0000-4000-8000-000000000001"}',
+   'c2-store-one-hash'),
+  ('ca000000-0000-4000-8000-000000000092',
+   'ca000000-0000-4000-8000-000000000002','ca000000-0000-4000-8000-000000000022',
+   'categories','INSERT','ca000000-0000-4000-8000-0000000000c2',
+   'ca000000-0000-4000-8000-000000000094',
+   '{"id":"ca000000-0000-4000-8000-0000000000c2","store_id":"ca000000-0000-4000-8000-000000000002"}',
+   'c2-store-two-hash');
+
 INSERT INTO public.categories(id, store_id, name, is_active)
 VALUES ('ca000000-0000-4000-8000-000000000031',
         'ca000000-0000-4000-8000-000000000001','C2 Category',TRUE),
@@ -49,6 +78,21 @@ BEGIN
   END;
 END
 $t1$;
+
+-- The preflight also rejects a non-scalar type on an allowlisted column.
+DO $t1b$
+BEGIN
+  BEGIN
+    ALTER TABLE public.products
+      ALTER COLUMN name TYPE JSONB USING to_jsonb(name);
+    PERFORM public.assert_phase_a_c2_preconditions();
+    RAISE EXCEPTION 'preflight accepted a non-scalar allowlisted column';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'preflight accepted%' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%not a scalar column%' THEN RAISE; END IF;
+  END;
+END
+$t1b$;
 
 DO $t2$
 BEGIN
@@ -330,6 +374,226 @@ BEGIN
   END IF;
 END
 $t8$;
+
+-- ---------------------------------------------------------------------------
+-- 8b. DELETE and TRUNCATE are rejected too, not only UPDATE.
+-- ---------------------------------------------------------------------------
+DO $t8b$
+DECLARE
+  v_denied BOOLEAN := FALSE;
+BEGIN
+  BEGIN
+    DELETE FROM public.sync_conflict_events
+     WHERE id = 'ca000000-0000-4000-8000-000000000081';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'sync_conflict_events delete was accepted';
+  END IF;
+
+  v_denied := FALSE;
+  BEGIN
+    EXECUTE 'TRUNCATE public.sync_conflict_events';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'sync_conflict_events truncate was accepted';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.sync_conflict_events
+     WHERE id = 'ca000000-0000-4000-8000-000000000081'
+  ) THEN
+    RAISE EXCEPTION 'A denied event mutation removed the event row';
+  END IF;
+END
+$t8b$;
+
+-- ---------------------------------------------------------------------------
+-- 8c. The snapshot pair is immutable. The fingerprint follows the snapshots.
+-- ---------------------------------------------------------------------------
+DO $snapshot_immutable$
+DECLARE
+  v_denied BOOLEAN := FALSE;
+BEGIN
+  BEGIN
+    UPDATE public.sync_conflicts
+       SET local_record_json = jsonb_set(
+             local_record_json, '{name}', '"changed after detection"')
+     WHERE id = 'ca000000-0000-4000-8000-000000000051';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%immutable%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'A conflict snapshot was changed after insert';
+  END IF;
+
+  v_denied := FALSE;
+  BEGIN
+    UPDATE public.sync_conflicts
+       SET local_record_json = jsonb_set(local_record_json, '{name}', '"changed"'),
+           conflict_fingerprint = repeat('0', 64)
+     WHERE id = 'ca000000-0000-4000-8000-000000000051';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%immutable%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'A snapshot and its fingerprint were changed together';
+  END IF;
+
+  v_denied := FALSE;
+  BEGIN
+    INSERT INTO public.sync_conflicts(
+      store_id, table_name, record_uuid, conflict_type,
+      local_record_json, remote_record_json, conflict_fingerprint
+    ) VALUES (
+      'ca000000-0000-4000-8000-000000000001','categories',
+      'ca000000-0000-4000-8000-0000000000c3','DUPLICATE',
+      '{"id":"ca000000-0000-4000-8000-0000000000c3"}',
+      '{"id":"ca000000-0000-4000-8000-0000000000c3"}',
+      repeat('f', 64)
+    );
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+    IF SQLERRM NOT LIKE '%does not match%' THEN RAISE; END IF;
+    v_denied := TRUE;
+  END;
+  IF NOT v_denied THEN
+    RAISE EXCEPTION 'A fingerprint that does not match its snapshots was accepted';
+  END IF;
+END
+$snapshot_immutable$;
+
+-- ---------------------------------------------------------------------------
+-- 8d. Every same-store key accepts the row store and rejects another store.
+-- ---------------------------------------------------------------------------
+INSERT INTO public.sync_conflicts(
+  id, store_id, table_name, record_uuid, conflict_type,
+  local_record_json, remote_record_json, operation_id,
+  outbox_id, device_id, detected_by_user_id
+) VALUES (
+  'ca000000-0000-4000-8000-0000000000a1',
+  'ca000000-0000-4000-8000-000000000001','categories',
+  'ca000000-0000-4000-8000-0000000000c1','DUPLICATE',
+  '{"id":"ca000000-0000-4000-8000-0000000000c1","store_id":"ca000000-0000-4000-8000-000000000001"}',
+  '{"id":"ca000000-0000-4000-8000-0000000000c1","store_id":"ca000000-0000-4000-8000-000000000001"}',
+  'ca000000-0000-4000-8000-0000000000c4',
+  'ca000000-0000-4000-8000-000000000091',
+  'ca000000-0000-4000-8000-000000000021',
+  'ca000000-0000-4000-8000-000000000011'
+);
+
+INSERT INTO public.sync_conflicts(
+  id, store_id, table_name, record_uuid, conflict_type,
+  local_record_json, remote_record_json
+) VALUES (
+  'ca000000-0000-4000-8000-0000000000b1',
+  'ca000000-0000-4000-8000-000000000002','categories',
+  'ca000000-0000-4000-8000-0000000000c2','DUPLICATE',
+  '{"id":"ca000000-0000-4000-8000-0000000000c2","store_id":"ca000000-0000-4000-8000-000000000002"}',
+  '{"id":"ca000000-0000-4000-8000-0000000000c2","store_id":"ca000000-0000-4000-8000-000000000002"}'
+);
+
+DO $same_store$
+DECLARE
+  v_denied BOOLEAN;
+  v_id UUID;
+  v_sql TEXT;
+  v_case RECORD;
+BEGIN
+  FOR v_case IN SELECT * FROM (VALUES
+      ('device',    'ca000000-0000-4000-8000-0000000000a2',
+       'ca000000-0000-4000-8000-000000000022'),
+      ('outbox',    'ca000000-0000-4000-8000-0000000000a3',
+       'ca000000-0000-4000-8000-000000000092'),
+      ('detected',  'ca000000-0000-4000-8000-0000000000a4',
+       'ca000000-0000-4000-8000-000000000013')
+    ) AS t(kind, conflict_id, foreign_id)
+  LOOP
+    v_id := v_case.conflict_id::uuid;
+    v_sql := format(
+      'INSERT INTO public.sync_conflicts(id, store_id, table_name, record_uuid, conflict_type, local_record_json, remote_record_json, %s) VALUES ($1, $2, ''categories'', $3, ''DUPLICATE'', $4, $4, $5)',
+      CASE v_case.kind
+        WHEN 'device' THEN 'device_id'
+        WHEN 'outbox' THEN 'outbox_id'
+        ELSE 'detected_by_user_id'
+      END
+    );
+    v_denied := FALSE;
+    BEGIN
+      EXECUTE v_sql USING v_id,
+        'ca000000-0000-4000-8000-000000000001'::uuid,
+        'ca000000-0000-4000-8000-0000000000c5'::uuid,
+        '{"id":"ca000000-0000-4000-8000-0000000000c5","store_id":"ca000000-0000-4000-8000-000000000001"}'::jsonb,
+        v_case.foreign_id::uuid;
+    EXCEPTION WHEN foreign_key_violation THEN
+      v_denied := TRUE;
+    END;
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'A cross-store % reference was accepted on sync_conflicts', v_case.kind;
+    END IF;
+  END LOOP;
+
+  FOR v_case IN SELECT * FROM (VALUES
+      ('conflict', 'ca000000-0000-4000-8000-0000000000e1',
+       'ca000000-0000-4000-8000-0000000000b1',
+       'ca000000-0000-4000-8000-000000000011',
+       NULL::uuid),
+      ('actor',    'ca000000-0000-4000-8000-0000000000e2',
+       'ca000000-0000-4000-8000-0000000000a1',
+       'ca000000-0000-4000-8000-000000000013',
+       NULL::uuid),
+      ('device',   'ca000000-0000-4000-8000-0000000000e3',
+       'ca000000-0000-4000-8000-0000000000a1',
+       'ca000000-0000-4000-8000-000000000011',
+       'ca000000-0000-4000-8000-000000000022')
+    ) AS t(kind, event_id, conflict_id, actor_id, device_id)
+  LOOP
+    v_denied := FALSE;
+    BEGIN
+      INSERT INTO public.sync_conflict_events(
+        id, store_id, conflict_id, event_type, actor_user_id, device_id
+      ) VALUES (
+        v_case.event_id::uuid, 'ca000000-0000-4000-8000-000000000001',
+        v_case.conflict_id::uuid, 'CONFLICT_QUEUED',
+        v_case.actor_id::uuid, v_case.device_id::uuid
+      );
+    EXCEPTION WHEN foreign_key_violation THEN
+      v_denied := TRUE;
+    END;
+    IF NOT v_denied THEN
+      RAISE EXCEPTION 'A cross-store % reference was accepted on sync_conflict_events', v_case.kind;
+    END IF;
+  END LOOP;
+END
+$same_store$;
+
+-- ---------------------------------------------------------------------------
+-- The project has exactly two role ids: owner and cashier. The cashier role
+-- is the seller role: its display name is البائع. No role id 'seller' exists.
+-- ---------------------------------------------------------------------------
+DO $roles$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.roles WHERE id = 'seller') THEN
+    RAISE EXCEPTION 'An unexpected role id seller exists';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.roles WHERE id = 'cashier' AND is_active) THEN
+    RAISE EXCEPTION 'The cashier (seller) role is missing or inactive';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.role_permissions rp
+      JOIN public.permissions p ON p.id = rp.permission_id
+     WHERE rp.role_id = 'cashier' AND p.code = 'sync.manage'
+  ) THEN
+    RAISE EXCEPTION 'The seller role holds sync.manage';
+  END IF;
+END
+$roles$;
 
 -- ---------------------------------------------------------------------------
 -- 9. A seller reads zero rows; the owner reads the store rows.

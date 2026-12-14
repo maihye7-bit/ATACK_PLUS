@@ -1,7 +1,9 @@
 -- Phase A / C2: fail-closed preflight for the conflict structure migration.
--- Read-only: it inspects the catalog and the existing rows, and changes no data.
--- The structure migration calls this function before its first DDL statement.
--- If any check fails, the migration stops and the transaction changes nothing.
+-- Read-only with respect to data: it inspects the catalog and the existing rows.
+-- This file creates only this function. It is the one DDL object that exists
+-- before the preflight runs: the structure migration calls the function before
+-- its first structural DDL statement.
+-- If any check fails, the structure migration stops and its transaction changes nothing.
 
 BEGIN;
 
@@ -124,6 +126,20 @@ BEGIN
          AND c.column_name = v_col
     ) THEN
       RAISE EXCEPTION 'C2 preflight failed: allowlisted column %.% is missing',
+        v_table, v_col;
+    END IF;
+
+    -- 2b. A snapshot holds scalar values only. A JSON, array or binary column
+    -- would copy a nested document or bytes into a conflict snapshot.
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns c
+       WHERE c.table_schema = 'public'
+         AND c.table_name = v_table
+         AND c.column_name = v_col
+         AND (c.data_type IN ('json', 'jsonb', 'ARRAY', 'bytea')
+              OR c.udt_name LIKE '\_%')
+    ) THEN
+      RAISE EXCEPTION 'C2 preflight failed: allowlisted column %.% is not a scalar column',
         v_table, v_col;
     END IF;
   END LOOP;

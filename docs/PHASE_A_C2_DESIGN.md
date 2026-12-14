@@ -127,7 +127,7 @@ Point 1 is a second guard. It must not be used as the main rule: the main rule i
 2. Keys are sorted. Values keep their stored type.
 3. `base_record_hash` = SHA-256 of the canonical `base_record_json` text. `current_record_hash` = SHA-256 of the canonical `current_record_json` text.
 4. `conflict_fingerprint` = SHA-256 over `store_id`, `table_name`, `record_uuid`, `operation_id`, `base_record_hash`, `current_record_hash`, joined with `|`. The contract §2 and §4 use this definition.
-5. A snapshot is immutable after insert. No update path writes `local_record_json` or `remote_record_json`.
+5. A snapshot is immutable after insert. No update path writes `local_record_json` or `remote_record_json`. The fingerprint trigger enforces this rule: on update it recomputes the fingerprint and rejects a change to the snapshot pair, `store_id`, `table_name`, `record_uuid` or `operation_id`. It also rejects an inserted fingerprint that does not match its snapshots. A new remote state must create a new conflict row.
 
 The two existing columns keep their names (`local_record_json` = device base snapshot, `remote_record_json` = stored current snapshot). C2 does not rename them; a rename would break the client Pull. The contract's terms map to them.
 
@@ -164,15 +164,16 @@ Two more facts:
 | 7 | Same-store composite foreign keys for `device_id`, `outbox_id` and `detected_by_user_id` | Same pattern as the existing device binding. |
 | 8 | Reason-length check | 20–500 for a cancellation row, 5–500 otherwise. One constraint, two branches, per contract §7.1. |
 
-### 7.1 Fail-closed preflight, before any DDL
+### 7.1 Fail-closed preflight, before any structural DDL
 
-The migration stops, and changes nothing, when any of these is true:
+The preflight function is created by `20261214120000_phase_a_c2_preflight.sql`. That file adds one function and changes no table. The structure migration calls the function before its first structural DDL. The structure transaction stops, and changes nothing, when any of these is true:
 
 1. A target column named in §3 does not exist. The catalog is read, not assumed.
-2. `sync_conflicts` holds a row that would break the new `NOT NULL` fingerprint.
-3. The current `resolution_status` check constraint differs from the expected list.
-4. The single-`PENDING`-per-target unique index is missing.
-5. A table named in §3 is missing from `information_schema`.
+2. An allowlisted column is not a scalar column: `json`, `jsonb`, `ARRAY`, `bytea` or an array type.
+3. `sync_conflicts` holds a row that would break the new `NOT NULL` fingerprint.
+4. The current `resolution_status` check constraint differs from the expected list.
+5. The single-`PENDING`-per-target unique index is missing.
+6. A table named in §3 is missing from `information_schema`.
 
 ### 7.2 Replay safety
 
@@ -193,6 +194,14 @@ A second run must be a no-op: `IF NOT EXISTS` for columns, a guarded constraint 
 11. The security catalog regression stays green.
 12. `SETTLE` still passes the rebuilt `audit_logs_action_check`, so business returns keep working.
 13. The SQLite client schema is untouched in C2.
+
+Review follow-up (2026-12-14), added to the same test file:
+
+14. The preflight rejects a non-scalar type on an allowlisted column.
+15. `sync_conflict_events` rejects `DELETE` and `TRUNCATE`, and the row stays.
+16. A snapshot update is rejected, a snapshot plus fingerprint update is rejected, and an inserted fingerprint that does not match its snapshots is rejected.
+17. Every same-store key on `sync_conflicts` and `sync_conflict_events` accepts a same-store value and rejects another store's value.
+18. The seller role mapping is proven: the only role ids are `owner` and `cashier` (`cashier` is the seller role, named البائع), the seller has no `sync.manage`, and the seller reads zero rows. The owner of another store also reads zero rows.
 
 ## 9. Owner decisions (2026-12-14) — all approved
 

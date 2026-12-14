@@ -18,6 +18,7 @@ ALTER TABLE public.sync_conflicts
   ADD COLUMN IF NOT EXISTS cancellation_reason_code TEXT;
 
 -- 2. Deterministic fingerprint. One conflict row per store, operation and snapshot pair.
+-- The snapshot pair and the identity fields are immutable once the fingerprint exists.
 CREATE OR REPLACE FUNCTION public.set_sync_conflict_fingerprint()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -27,6 +28,7 @@ AS $conflict_fingerprint$
 DECLARE
   v_base TEXT;
   v_current TEXT;
+  v_expected TEXT;
 BEGIN
   IF NEW.local_record_json IS NULL OR NEW.remote_record_json IS NULL THEN
     RETURN NEW;
@@ -37,19 +39,31 @@ BEGIN
   v_current := encode(public.atack_digest(
     convert_to(NEW.remote_record_json::text, 'UTF8'), 'sha256'), 'hex');
 
+  v_expected := encode(public.atack_digest(convert_to(
+    concat_ws('|',
+      NEW.store_id::text,
+      NEW.table_name,
+      NEW.record_uuid::text,
+      COALESCE(NEW.operation_id::text, ''),
+      v_base,
+      v_current
+    ), 'UTF8'), 'sha256'), 'hex');
+
+  -- On update, the stored fingerprint must still describe the new row. This
+  -- makes the snapshot pair and the identity fields immutable after insert.
+  IF TG_OP = 'UPDATE' AND OLD.conflict_fingerprint IS NOT NULL THEN
+    IF NEW.conflict_fingerprint IS DISTINCT FROM OLD.conflict_fingerprint THEN
+      RAISE EXCEPTION 'conflict_fingerprint is immutable';
+    END IF;
+    IF v_expected IS DISTINCT FROM OLD.conflict_fingerprint THEN
+      RAISE EXCEPTION 'conflict snapshots and identity fields are immutable';
+    END IF;
+  END IF;
+
   IF NEW.conflict_fingerprint IS NULL THEN
-    NEW.conflict_fingerprint := encode(public.atack_digest(convert_to(
-      concat_ws('|',
-        NEW.store_id::text,
-        NEW.table_name,
-        NEW.record_uuid::text,
-        COALESCE(NEW.operation_id::text, ''),
-        v_base,
-        v_current
-      ), 'UTF8'), 'sha256'), 'hex');
-  ELSIF TG_OP = 'UPDATE' AND OLD.conflict_fingerprint IS NOT NULL
-        AND NEW.conflict_fingerprint IS DISTINCT FROM OLD.conflict_fingerprint THEN
-    RAISE EXCEPTION 'conflict_fingerprint is immutable';
+    NEW.conflict_fingerprint := v_expected;
+  ELSIF NEW.conflict_fingerprint IS DISTINCT FROM v_expected THEN
+    RAISE EXCEPTION 'conflict_fingerprint does not match its snapshots';
   END IF;
 
   IF NEW.conflict_fingerprint !~ '^[0-9a-f]{64}$' THEN
