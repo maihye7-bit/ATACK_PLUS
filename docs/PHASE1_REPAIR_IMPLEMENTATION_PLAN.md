@@ -85,11 +85,15 @@ Ordered by the owner: G0 → A → B → D → C (contract only) → E.
 | D — closure record | `docs/PHASE_A_SECURITY_CLOSURE_RECORD.md` | Written decision for the 49 `SECURITY DEFINER` functions, the mutable-`search_path` set and the RLS tables with no direct policy, plus G1 | Records the enforcing regression and the three catalog queries that close it | Live catalog export and G1 Staging sign-off remain **BLOCKED** |
 | C — conflict contract | `docs/PHASE_A_CONFLICT_CONTRACT.md` | Draft contract for `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE` | Defines detection, fingerprint dedup, linkage, audit, authority and domain resolution | **Not implemented.** No automatic resolution and no Last Write Wins. Implementation waits for approval. |
 
-**CI evidence on `53234246f79f42716bc73ae548694926e811c94e`:**
+**CI evidence on `fbe3e4647d0689780afcb580f36745aa9aa1e0cf`:**
 
-- Flutter CI run 101 (`49309307027`): `Analyze and test` **success** (analyze step and the full Flutter test step).
-- SQL migration smoke test run `49309307249`: **success**, triggered by the push to `work/phase-a-foundation` — this is the first SQL evidence tied to this branch's own head.
-- Supabase Auth integration: see §0.5.1.
+- Flutter CI run 102 (`49311278331`): `Analyze and test` **success** — `flutter analyze` step and the full `flutter test` step, including the 3 new customer tests.
+- SQL migration smoke test run 1080 (`49311278464`): **success** — 61 steps, including the migration chain, the security catalog twice, the return-settlement integrity regression, the Pull/ACK and device regressions and the SQLite migration regressions. This is the first SQL evidence tied to this branch's own head.
+- Supabase Auth integration run 943 (`49311278477`): **success** — local Supabase stack, real owner/seller JWTs, D3.2 synchronization regression and the seller sale replay idempotency smoke.
+
+The same three workflows also passed on `53234246f79f42716bc73ae548694926e811c94e` (Flutter run 101 `49309307027`, SQL run `49309307249`).
+
+**Fingerprint check after the batch:** `sha256sum -c docs/baselines/phase-a-g0-20261214-file-manifest.sha256` reports exactly 6 changed files, all of them intended (the workflow and the five Dart files). **0** migration files differ from the G0 baseline.
 
 **Client boundary:** the customer fix is proven by unit and widget tests in CI, not on a device, an emulator or Staging. No offline restart, no real JWT flow and no Staging acceptance is claimed here.
 
