@@ -69,6 +69,30 @@ Five different copies of this plan existed on the branches. Each copy stopped at
 - Source presence is not a delivered user flow.
 - The Flutter test suite was not run as part of this documentation change. A local `flutter test` is blocked here because `flutter_zxing` needs a native Linux toolchain that this environment does not have.
 
+### 0.5 Phase A repair batch — 2026-12-14 (customer data loss, SQL branch coverage, records)
+
+Ordered by the owner: G0 → A → B → D → C (contract only) → E.
+
+**Starting commit:** `a41be5604593f98a7c2a32bbb9a599f033e5b3a8`. **Batch commit:** `53234246f79f42716bc73ae548694926e811c94e` on `work/phase-a-foundation`.
+
+| Item | Files | Reason | Evidence | Boundary |
+|---|---|---|---|---|
+| G0 baseline | `docs/PHASE_A_G0_BASELINE.md`, `docs/baselines/phase-a-g0-20261214-file-manifest.sha256` | Record the rollback point and fingerprints before the first edit | 67-entry manifest, SHA-256 `ec9a5ded…`, HEAD/tree recorded | Database backup and restore proof **BLOCKED**: no `psql`, `pg_dump`, Docker or credentials in this environment. No database was touched. |
+| A — customer snapshot | `apps/atack_plus_app/lib/src/sync_engine.dart` | The `customers` snapshot selected 9 columns and dropped `address`, `city`, `tax_number`, so the pulled row could not hold them | `sync_snapshot_contract_test.dart` now asserts the three columns in the request | Flutter CI only; no device test |
+| A — partial update | `apps/atack_plus_app/lib/src/owner_business_module_page.dart` | The party editor sent every field on save, so an untouched field reached the Outbox as `null` and could erase stored data | `_partyChanges` now compares with the stored row and sends only changed fields; empty change set is refused with a message | Same |
+| A — tests | `test/owner_business_module_page_test.dart`, `test/owner_operation_queue_test.dart`, `test/sync_snapshot_contract_test.dart` | Prove the phone-only edit keeps address, city and tax number | 3 new tests | Same |
+| B — SQL branch coverage | `.github/workflows/sql-migrations-smoke.yml` | The SQL workflow did not run on this branch, so migration evidence came from another branch's head | `work/phase-a-foundation` added to `on.push.branches`; `workflow_dispatch` was already present | Runs only the disposable CI PostgreSQL. No Production step. |
+| D — closure record | `docs/PHASE_A_SECURITY_CLOSURE_RECORD.md` | Written decision for the 49 `SECURITY DEFINER` functions, the mutable-`search_path` set and the RLS tables with no direct policy, plus G1 | Records the enforcing regression and the three catalog queries that close it | Live catalog export and G1 Staging sign-off remain **BLOCKED** |
+| C — conflict contract | `docs/PHASE_A_CONFLICT_CONTRACT.md` | Draft contract for `INVENTORY`, `INVOICE`, `CUSTOMER_DEBT`, `SUPPLIER_DEBT` and `PRICE` | Defines detection, fingerprint dedup, linkage, audit, authority and domain resolution | **Not implemented.** No automatic resolution and no Last Write Wins. Implementation waits for approval. |
+
+**CI evidence on `53234246f79f42716bc73ae548694926e811c94e`:**
+
+- Flutter CI run 101 (`49309307027`): `Analyze and test` **success** (analyze step and the full Flutter test step).
+- SQL migration smoke test run `49309307249`: **success**, triggered by the push to `work/phase-a-foundation` — this is the first SQL evidence tied to this branch's own head.
+- Supabase Auth integration: see §0.5.1.
+
+**Client boundary:** the customer fix is proven by unit and widget tests in CI, not on a device, an emulator or Staging. No offline restart, no real JWT flow and no Staging acceptance is claimed here.
+
 ---
 
 ## 1. Authorization boundary
