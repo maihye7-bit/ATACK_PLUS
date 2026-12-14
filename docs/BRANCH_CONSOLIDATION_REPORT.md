@@ -417,3 +417,183 @@ build needs a compiler that this machine does not have. The repository
    the first to read it. This does not block the next group.
 7. The `workflow_dispatch` button needs the workflow file on `main`.
    Pushes to the working branch work now.
+
+## 10. Group C record — decision on the eight unmerged branches
+
+Group C is an audit of content only. No code, SQL, RPC or CI file was
+copied from a branch. No branch was deleted or archived. No branch was
+merged. `main` and Production were not touched.
+
+### 10.1 Method
+
+1. The eight heads were read from `origin` at the start of the audit and
+   are frozen in table 10.2. A head that moves later does not change this
+   record.
+2. Each branch was compared with `work/phase-a-foundation` at `7f5de6f`
+   (called W below) with a two-dot diff: `git diff W..branch`. The
+   three-dot form was not used. The merge base is old, so the three-dot
+   form shows files that the branch never touched.
+3. Every differing path went into one of three classes:
+   - **OLD** — the branch blob is byte-identical to a version of the same
+     path that already exists in the history of W. The branch holds an
+     earlier state of the file.
+   - **ONLY-IN-W** — the path exists in W only.
+   - **UNIQUE** — the branch blob matches no W version. Each of these
+     files was then read as a diff, and its added lines were searched in
+     the W file.
+4. No branch was called "no unique work" from its age or its commit
+   count. Every UNIQUE file was judged on its content: the classes and
+   methods of both versions were compared, and the branch-added lines
+   were checked against W. Section 10.4 lists the result per file.
+
+### 10.2 Frozen heads
+
+| Branch | Head | Last commit (UTC date) | Merge base | Commits not in `6ab7119` | Ahead / behind W |
+| --- | --- | --- | --- | ---: | --- |
+| `fix/owner-email-login` | `71c88f86fb01f517f286c41abee5cefc5e50c0f2` | 2026-12-13 | `209481d` | 95 | 95 / 157 |
+| `fix/owner-email-login-clean` | `2734ae4e98577481e19bbc11ee7eee74dd2398fd` | 2026-12-13 | `209481d` | 97 | 97 / 157 |
+| `fix/phase-b-regression-bundle` | `55a8d8eec90b25d3c271490e2f547e5a0c37ac9c` | 2026-12-13 | `209481d` | 89 | 89 / 157 |
+| `fix/sync-reliability` | `76775aebc369a1e6ea7605930a60dc10146171fe` | 2026-12-13 | `209481d` | 98 | 98 / 157 |
+| `feature/phase-b-owner-dashboard` | `69c9fb1678c1a76611ce4349b293fdd4c8a2de67` | 2026-12-13 | `209481d` | 67 | 67 / 157 |
+| `integration/pg16-phase-b-owner-login` | `3ca5de82a7539c48fc2a53137d12ff5a9314cc1b` | 2026-12-13 | `e4b1f04` | 26 | 26 / 39 |
+| `integration/pg16-unified-merge-20261212` | `8842437d10048f8319d15b0efac95e8e4436311b` | 2026-12-13 | `e4b1f04` | 22 | 22 / 39 |
+| `integration/phase-b-owner-login` | `e5c70f48e4ad0a707261eba2b84d1c2b21af373b` | 2026-12-13 | `e4b1f04` | 5 | 5 / 39 |
+
+"Ahead" counts the commits of the branch that W does not have. "Behind"
+counts the commits of W that the branch does not have. Every branch is
+behind W, and no branch is ahead of W by a merged commit. The commit
+count says nothing about content, so section 10.4 is the real check.
+
+### 10.3 Path classes per branch
+
+| Branch | Paths compared | OLD | ONLY-IN-W | UNIQUE |
+| --- | ---: | ---: | ---: | ---: |
+| `fix/owner-email-login` | 63 | 32 | 19 | 12 |
+| `fix/owner-email-login-clean` | 61 | 30 | 19 | 12 |
+| `fix/phase-b-regression-bundle` | 63 | 32 | 19 | 12 |
+| `fix/sync-reliability` | 62 | 29 | 18 | 15 |
+| `feature/phase-b-owner-dashboard` | 63 | 30 | 19 | 14 |
+| `integration/pg16-phase-b-owner-login` | 43 | 28 | 3 | 12 |
+| `integration/pg16-unified-merge-20261212` | 44 | 29 | 3 | 12 |
+| `integration/phase-b-owner-login` | 44 | 28 | 3 | 13 |
+
+Facts that hold on all eight branches:
+
+- No SQL migration exists on a branch and not in W. All four newer
+  migrations are ONLY-IN-W: `outbox_transient_error_classification`,
+  `return_settlement_integrity`, `seller_profile_lookup_rpc`,
+  `internal_function_search_path_hardening`.
+- `.fvmrc` is missing on every branch, so each branch pins Flutter in the
+  workflow file instead of the file that W and CI read.
+- Every branch adds four junk paths: `apps/atack_plus_app/cat`,
+  `-files`, `echo` and `apps/atack_plus_app/else`. W has none of them.
+
+### 10.4 Result of the read on each UNIQUE file
+
+The UNIQUE set repeats across branches. One row covers every branch that
+has the file.
+
+| Path | Finding | Verdict |
+| --- | --- | --- |
+| `.github/workflows/flutter-ci.yml` | Older settings: fixed `3.50.2`, no `.fvmrc`, no Gradle cache, no Windows `unzip`, `timeout-minutes: 45`, older trigger list | Superseded by W |
+| `.github/workflows/sql-migrations-smoke.yml` (`fix/sync-reliability`) | Five newer regression steps are absent | Superseded by W |
+| `.github/workflows/supabase-auth-smoke.yml` (5 branches) | Branch trigger list, no `workflow_dispatch`, no target guard, two E2E steps absent | Superseded by W |
+| `.github/workflows/seller-profile-lookup-pg16.yml` (`integration/phase-b-owner-login`) | One line, trigger only | Superseded by W |
+| `android/gradle.properties` | `ReservedCodeCacheSize=256m`; W sets `128m` | Superseded by W |
+| `lib/main.dart` | Seller sync message with failed and pending counts; W shows `اكتملت المزامنة.` only | **Unique — C-U3** |
+| `lib/src/offline_store.dart` | Branch upsert writes `sync_records` with no tombstone check; W refuses a tombstoned entity | Older and weaker |
+| `lib/src/owner_business_module_page.dart` | Same classes and methods on both sides. W adds no branch-only member, the branch adds none either | Older text |
+| `lib/src/owner_dashboard_page.dart` | Same. W adds `_stageStatus`, `_stageTitle`, `stage` | Older text |
+| `lib/src/owner_sales_management_page.dart` | Same classes and methods | Older text |
+| `lib/src/owner_operation_queue.dart` (`feature/phase-b-owner-dashboard`) | Same classes and methods | Older text |
+| `lib/src/sync_engine.dart` (`fix/*` and `feature/*`) | W is newer: transient retry, `retryable` handling, `failedOperations` | Older text |
+| `lib/src/sync_engine.dart` (`integration/phase-b-owner-login`) | Customers projection adds `address`, `city`, `tax_number`; W does not have them | **Unique — C-U1** |
+| `test/offline_store_test.dart`, `test/owner_business_module_page_test.dart`, `test/owner_dashboard_page_test.dart`, `test/owner_operation_queue_test.dart`, `test/owner_sales_management_page_test.dart`, `test/sync_engine_test.dart`, `test/widget_test.dart` | Tests of the older code above | Older text |
+| `test/sync_snapshot_contract_test.dart` (`fix/sync-reliability`) | New test for the exact failing snapshot table. It needs `SyncStageFailure(stage, errorCode)` | **Unique — C-U2** |
+| `test/sync_operation_type_test.dart` (`integration/pg16-phase-b-owner-login`) | Map order only | No change |
+| `docs/PHASE1_REPAIR_IMPLEMENTATION_PLAN.md` | Branch copy is a 13-line "this file is closed" stub | No content |
+
+Limits of this read: the three owner UI pages were judged by their
+classes, methods and added lines, not by a manual review of every line.
+A different wording with the same effect can show as a difference. No
+branch test was run.
+
+### 10.5 Unique content that this audit found (not transferred)
+
+No item below was copied into W. Each one needs its own approval.
+
+**C-U1 — Customer snapshot columns.** `integration/phase-b-owner-login`
+adds `address`, `city` and `tax_number` to the customers projection of
+the initial snapshot. W keeps `id,store_id,code,name,phone,credit_limit,
+current_debt,credit_balance,is_active`. This matters: the W owner UI
+edits those three fields (`owner_business_module_page.dart` lines 561–615,
+`owner_operation_queue.dart` lines 84–85). After a pull, a customer row in
+W has no address, city or tax number, so an owner edit can write an empty
+value to the server. Impact is on customer data, not on money or stock.
+This is a defect candidate for a later fix, not a merge.
+
+**C-U2 — Snapshot failure test.** `fix/sync-reliability` adds the test
+`reports the exact initial-snapshot table when PostgREST rejects it`.
+It asserts `SyncStageFailure` with `stage: 'snapshot:products'` and
+`errorCode: '42703'`. That class does not exist in W. Point 5 of section 9
+records the same gap. So the test cannot run on W as written. It is a
+design input for an engine error model, not a portable test.
+
+**C-U3 — Seller sync message.** Seven branches show the failed and pending
+counts on the seller home page. W shows only `اكتملت المزامنة.` in
+`main.dart`. The owner page in W already shows those counts, so the seller
+page is behind the owner page. Small UI follow-up.
+
+**C-U4 — Two documents.** Section 10.6.
+
+### 10.6 Documents: excluded, with reasons
+
+| Document | Branches | Decision and reason |
+| --- | --- | --- |
+| `docs/ATACK_PLUS_IMPLEMENTATION_PROGRESS.md` (185 lines, dated 2026-12-06, head `209481d`) | 6 | Excluded. It is a status snapshot of an older head. Its percentages (57 / 85 / 60 / 15) are estimates, and it names `fix/phase-b-regression-bundle` as the active branch. Plan §0 and this report hold the current state. A second status file would be a second source of truth. |
+| `docs/INTEGRATION_PHASE_B_OWNER_LOGIN_REPORT.md` (48 lines, 2026-12-12) | 1 | Excluded. Its verified facts (runs 49026294661, 49026294663, 49026294662, 49026294651), its open gates (Staging S3, physical acceptance) and its one code item (C-U1) are recorded in §7.7, §8, §9 and 10.5 of this report and in plan §0.3. |
+| `docs/PHASE1_REPAIR_IMPLEMENTATION_PLAN.md` branch copies | 8 | Excluded. Each copy replaces the file with a closed-notice stub. W holds the full merged plan (2094 lines). |
+
+### 10.7 Decision per branch
+
+All eight branches have the same decision: no merge, no deletion, no
+archive. Their content is older than W, and W already holds the newer
+version of every code path they touch. Deleting or archiving a branch is
+a separate decision that needs its own approval.
+
+| Branch | Decision | Unique content |
+| --- | --- | --- |
+| `fix/owner-email-login` | Keep, do not merge. Superseded | C-U3 |
+| `fix/owner-email-login-clean` | Keep, do not merge. Superseded | C-U3 |
+| `fix/phase-b-regression-bundle` | Keep, do not merge. Superseded | C-U3 |
+| `fix/sync-reliability` | Keep, do not merge. Superseded | C-U2, C-U3 |
+| `feature/phase-b-owner-dashboard` | Keep, do not merge. Superseded | None |
+| `integration/pg16-phase-b-owner-login` | Keep, do not merge. Superseded | C-U3 |
+| `integration/pg16-unified-merge-20261212` | Keep, do not merge. Superseded | C-U3 |
+| `integration/phase-b-owner-login` | Keep, do not merge. Superseded | C-U1, C-U3, C-U4 |
+
+After this record, the branch question of plan §0.3 item 12 is closed as
+a decision. The branches stay in place until a later approval covers
+deleting or archiving them.
+
+### 10.8 What this audit did not check
+
+- No branch build, test or CI run was made for group C. The statement
+  "superseded" is a content statement, not a test result.
+- The three owner UI pages were compared by identifiers and diff, not by
+  a full manual read. Section 10.4 says so next to those rows.
+- Comparison is against W only. `main` was not used as a reference.
+- Binary files: none of the differing paths is binary.
+
+### 10.9 Checks for this documentation change
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze --no-pub` | Not run. Only Markdown files changed in this step |
+| `dart format --set-exit-if-changed` | Not run. No Dart file changed in this step |
+| `flutter test` | Not run. No Dart file changed in this step |
+
+### 10.10 Stop point
+
+Group C ends here. The next step needs a new approval. No merge to
+`main`, no deployment, no branch deletion.
