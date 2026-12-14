@@ -150,6 +150,7 @@ All three workflows passed on `f88ee84`. No FAIL, BLOCKED or NOT RUN item among 
 3. **The event table is writable only by table-owner functions.** C3 must write events through `SECURITY DEFINER` functions. A direct `service_role` write has no grant.
 4. **The allowlist is enforced at the sanitizer, not on every insert.** Old callers can still insert an unfiltered snapshot, as the Stage 6 tests do. The guard stops credential-like keys and forbidden tables, but the full allowlist applies when C3 calls the sanitizer. Tightening the insert path would need a data migration of existing rows.
 5. **`SETTLE` depends on one shared check constraint.** The preflight stops if an unknown action exists, so a rebuild cannot silently drop existing data.
+6. **A conflict row cannot be corrected in place.** The snapshot pair and the identity fields are immutable after insert. A wrong detection must be cancelled and replaced with a new row. This is deliberate: a changed snapshot would make the fingerprint meaningless, and the queue would hold two different states under one identity.
 
 ## 10. Review follow-up (2026-12-14)
 
@@ -192,8 +193,22 @@ Not run locally: the Stage 6 and returns regressions, because they need the CI f
 | Stage | State |
 |---|---|
 | C1 — contract freeze | **Closed** |
-| C2 — structure and allowlist | **Implemented and verified on a disposable database. CI database checks passed.** |
+| C2 — structure and allowlist | **Implemented. Review follow-up done. CI passes on the code head.** |
 | C3 — conflict production | Not started |
 | C4 — conflict resolution | Not started |
+
+## 12. CI on head `4880b4d`
+
+| Workflow | Run | Result |
+|---|---|---|
+| SQL migration smoke test | [49353446252](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/49353446252) | **PASS** |
+| Supabase Auth integration smoke test | [49353446271](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/49353446271) | **PASS** |
+| Flutter CI | [49353446262](https://github.com/maihye7-bit/ATACK_PLUS/actions/runs/49353446262) | **PASS** |
+
+The SQL job ran every step green, including `Verify Phase A C2 migration replay is a no-op`, `Run Phase A C2 conflict structure regression` and the new `Re-run complete security catalog after Phase A C2`.
+
+One transparency note: the previous documentation-only head `b60737f` had a failed Supabase Auth run. The job stopped at `Start local Supabase stack`, before any migration or test. The new head started the same stack and passed. C2 did not change that workflow.
+
+No item is FAIL, BLOCKED or NOT RUN. The commit that adds this section is documentation only.
 
 **Stop point reached.** C3 does not start until the owner reviews this report.
