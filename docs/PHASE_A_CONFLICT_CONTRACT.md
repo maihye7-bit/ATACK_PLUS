@@ -280,7 +280,7 @@ Two items stay open. Neither blocks C1. Both block the stages named below.
 | Item | Why it is deferred | Blocks |
 |---|---|---|
 | The invoice void RPC: balanced accounting reversal, stock return, audit | It is new business logic. It needs its own contract and test set. Until it exists, an `INVOICE` conflict stays open and cannot be resolved or cancelled. | C4 |
-| The exact snapshot field allowlist per table | A generic rule such as "names, prices, quantities" is not precise enough for implementation. Each of the five target tables needs its own list. | C2 |
+| The exact snapshot field allowlist per table | A generic rule such as "names, prices, quantities" is not precise enough for implementation. Each target table needs its own list. Drafted in `PHASE_A_C2_DESIGN.md` §3 and waiting for the owner's confirmation. | C2 |
 
 Approval covers C1 only. The owner reviews the C2 data structure before C3 starts. C3 (conflict production) and C4 (resolution) each need their own review. Money and inventory resolution stays under separate review.
 

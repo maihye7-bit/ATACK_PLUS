@@ -60,7 +60,7 @@ No SQL was run. No test was needed for a document change.
 | Item | Reason |
 |---|---|
 | C2 data structure | Correctly out of scope. It starts after this report and after the snapshot allowlist. |
-| Per-table snapshot allowlist | Deferred by the owner. It is a C2 input, not a C1 claim. |
+| Per-table snapshot allowlist | Deferred by the owner. It is a C2 input, not a C1 claim. A draft is in `PHASE_A_C2_DESIGN.md` §3 and waits for confirmation. |
 | Invoice void RPC | Deferred. It needs its own contract: balanced reversal, stock return, audit. Until it exists, an `INVOICE` conflict stays open. |
 | SQL smoke and Auth smoke as evidence for the contract | The owner stated these are not a substitute for reading the contract. They are not used as C1 evidence. |
 | Local `flutter analyze` / `flutter test` | No Flutter or Dart in this environment. Not relevant to a document change. |
@@ -83,3 +83,5 @@ No SQL was run. No test was needed for a document change.
 | C5 — acceptance | Not approved |
 
 C2 starts with the data structure only: `sync_conflicts` columns, `sync_conflict_events`, indexes and the fail-closed preflight. No detection logic and no resolution logic in C2.
+
+**C2 preparation:** `docs/PHASE_A_C2_DESIGN.md` holds the design, the per-table allowlist and four open items for the owner. One of them is a real gap: `audit_logs.action` cannot store any `CONFLICT_*` value today. No SQL is written until the owner answers them.
