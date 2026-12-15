@@ -217,13 +217,47 @@ class _SaleTabState extends State<_SaleTab> {
       return;
     }
 
+    // The base stock balance is the unreserved quantity the device held when it
+    // validated the sale. It is sent per item so the server can detect a
+    // shortfall caused by a committed movement without guessing a base state.
+    final expectedByProduct = <String, String>{};
+    for (final item in draft.items) {
+      final productId = item['product_id']! as String;
+      expectedByProduct.putIfAbsent(productId, () {
+        var available = _decimal4('0');
+        for (final row in data.stock.where(
+          (record) =>
+              record['product_id'] == productId &&
+              record['location_id']?.toString() == locationId,
+        )) {
+          available +=
+              _decimal4(row['quantity'] ?? '0') -
+              _decimal4(row['reserved_quantity'] ?? '0');
+        }
+        return available.toString();
+      });
+    }
+    final payloadItems = draft.items
+        .map(
+          (item) => <String, Object?>{
+            ...item,
+            'expected_available_quantity':
+                expectedByProduct[item['product_id']! as String],
+          },
+        )
+        .toList();
+    final payload = <String, Object?>{
+      ...draft.payload,
+      'items': payloadItems,
+    };
+
     await widget.store.enqueueOperation(
       operationId: draft.operationId,
       storeId: widget.storeId,
       userId: widget.userId,
       operationType: SyncOperationType.saleInvoice,
       entityId: draft.entityId,
-      payload: draft.payload,
+      payload: payload,
     );
     final pending = await widget.store.pendingOperations(widget.storeId);
     if (!mounted) return;

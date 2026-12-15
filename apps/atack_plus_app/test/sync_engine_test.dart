@@ -360,25 +360,27 @@ void main() {
   );
 
   test(
-    'marks serialization conflicts separately from permanent failures',
+    'defers the rest of the push batch after a serialization failure exhausts retries',
     () async {
-      await store.enqueueOperation(
-        operationId: 'stale-inventory-count',
-        storeId: storeId,
-        userId: userId,
-        operationType: SyncOperationType.inventoryCountApprove,
-        entityId: 'count-a',
-        payload: <String, Object?>{'session_id': 'count-a'},
-      );
-      var attempts = 0;
+      const firstOperationId = '123e4567-e89b-42d3-a456-426614174100';
+      const secondOperationId = '123e4567-e89b-42d3-a456-426614174101';
+      await _enqueueSale(store, firstOperationId, userId);
+      await _enqueueSale(store, secondOperationId, userId);
+      var firstAttempts = 0;
+      var secondAttempts = 0;
       final observedDelays = <Duration>[];
       final gateway = _FakeSyncRpcGateway((function, parameters) async {
-        if (function == 'approve_inventory_count_session') {
-          attempts++;
-          throw const PostgrestException(
-            message: 'Serialization failure',
-            code: '40001',
-          );
+        if (function == 'process_sale_invoice') {
+          final operationId = parameters['p_operation_id']! as String;
+          if (operationId == firstOperationId) {
+            firstAttempts++;
+            throw const PostgrestException(
+              message: 'Serialization failure',
+              code: '40001',
+            );
+          }
+          secondAttempts++;
+          return {'success': true, 'replayed': false};
         }
         return _emptySyncPage(function, parameters);
       });
@@ -391,17 +393,53 @@ void main() {
         delay: (duration) async => observedDelays.add(duration),
       ).synchronize();
 
-      expect(attempts, 4);
+      expect(firstAttempts, 4);
+      expect(secondAttempts, 0);
       expect(observedDelays, [
         const Duration(milliseconds: 500),
         const Duration(seconds: 2),
         const Duration(seconds: 8),
       ]);
-      expect(result.conflictedOperations, 1);
-      expect(result.pendingOperations, 0);
-      final rows = await (await database.open()).query('sync_outbox');
-      expect(rows.single['status'], 'CONFLICT');
-      expect(rows.single['attempt_count'], 4);
+      expect(result.syncedOperations, 0);
+      expect(result.conflictedOperations, 0);
+      expect(result.pendingOperations, 2);
+      expect(await store.countOperations(storeId, 'FAILED'), 0);
+      final rows = await (await database.open()).query(
+        'sync_outbox',
+        orderBy: 'created_at, operation_id',
+      );
+      expect(rows, hasLength(2));
+      expect(rows.every((row) => row['status'] == 'PENDING'), isTrue);
+      expect(rows.first['attempt_count'], 4);
+      expect(rows.last['attempt_count'], 0);
+
+      // The next run reuses the same operation ID for the deferred operation,
+      // then continues with the operation that was waiting behind it.
+      firstAttempts = 0;
+      secondAttempts = 0;
+      observedDelays.clear();
+      final recoveryGateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_sale_invoice') {
+          final operationId = parameters['p_operation_id']! as String;
+          if (operationId == firstOperationId) {
+            firstAttempts++;
+            return {'success': true, 'replayed': false};
+          }
+          secondAttempts++;
+          return {'success': true, 'replayed': false};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+      final recoveryResult = await _engine(
+        database,
+        credential,
+        client,
+        recoveryGateway,
+      ).synchronize();
+      expect(firstAttempts, 1);
+      expect(secondAttempts, 1);
+      expect(recoveryResult.syncedOperations, 2);
+      expect(recoveryResult.pendingOperations, 0);
     },
   );
 

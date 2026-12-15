@@ -1073,6 +1073,29 @@ class OwnerOperationQueue {
     final table = operationType == SyncOperationType.customerPayment
         ? 'customer_payments'
         : 'supplier_payments';
+    final isCustomerPayment =
+        operationType == SyncOperationType.customerPayment;
+    // The base balance is the local record the payment was built on. It is sent
+    // only when the local record has a valid non-negative balance, so the server
+    // can distinguish a committed change from a guessed base state.
+    final expectedDebt = await _localDebt(
+      isCustomerPayment ? 'customers' : 'suppliers',
+      entityId,
+    );
+    final payload = <String, Object?>{
+      'id': paymentId,
+      entityIdKey: entityId,
+      'amount': parsedAmount.toString(),
+      'payment_method': paymentMethod,
+      'reference_no': reference?.trim(),
+      'notes': notes?.trim(),
+    };
+    if (expectedDebt != null) {
+      payload[isCustomerPayment
+              ? 'expected_customer_debt'
+              : 'expected_supplier_debt'] =
+          expectedDebt;
+    }
     final record = <String, Object?>{
       'id': paymentId,
       entityIdKey: entityId,
@@ -1090,14 +1113,7 @@ class OwnerOperationQueue {
       userId: userId,
       operationType: operationType,
       entityId: paymentId,
-      payload: <String, Object?>{
-        'id': paymentId,
-        entityIdKey: entityId,
-        'amount': parsedAmount.toString(),
-        'payment_method': paymentMethod,
-        'reference_no': reference?.trim(),
-        'notes': notes?.trim(),
-      },
+      payload: payload,
       localRecords: <String, List<Map<String, Object?>>>{
         table: [record],
       },
@@ -1139,6 +1155,28 @@ class OwnerOperationQueue {
       },
     );
     return operationId;
+  }
+
+  Future<String?> _localDebt(String tableName, String entityId) async {
+    try {
+      final rows = await store.records(
+        storeId: storeId,
+        tableName: tableName,
+      );
+      for (final row in rows) {
+        if (row['id'] == entityId) {
+          final value = row['current_debt'];
+          if (value == null) return null;
+          return _nonNegative(
+            value.toString(),
+            'current_debt',
+          ).toString();
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
   }
 
   FixedDecimal _positive(String value, String name) {

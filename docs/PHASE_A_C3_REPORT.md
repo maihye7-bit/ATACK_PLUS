@@ -102,10 +102,10 @@ All of this happens in one PostgreSQL transaction. No second connection and no s
 | Condition | Server | Client |
 |---|---|---|
 | Genuine conflict | Conflict row + `success:false, conflict:true, error_code:'COMMERCIAL_CONFLICT'` | Local `CONFLICT` |
-| Retryable serialization / transient | Unchanged (`retryable:true`, or the propagated SQLSTATE) | Retried on the retry schedule, then left `PENDING` |
+| Retryable serialization / transient | Unchanged (`retryable:true`, or the propagated SQLSTATE) | Retried on the retry schedule. After the retry budget is exhausted the operation stays `PENDING` with the same operation ID, and the rest of the push batch is deferred so dependent operations wait for the next sync run. No local `CONFLICT` is created. |
 | Permission or validation rejection | Unchanged exception | Terminal `FAILED` |
 | `ATK01` idempotency-key conflict | Unchanged `conflict:true, error_code:'IDEMPOTENCY_CONFLICT'` | **`FAILED`**, not a commercial conflict |
-| SQLSTATE `40001` | Unchanged cause-specific handling | No longer a local conflict. The special case that turned `40001` into `CONFLICT` was removed; the code is retried. |
+| SQLSTATE `40001` | Unchanged cause-specific handling | Retried on the retry schedule. After the retry budget is exhausted the operation stays `PENDING` with the same operation ID, and the rest of the push batch is deferred. It is never recorded as a local `CONFLICT` or a terminal `FAILED`. |
 
 ## 8. Tests executed
 
@@ -117,7 +117,7 @@ Disposable PostgreSQL 16 with the CI Auth compatibility shim, fresh database, ca
 - `tests/phase4-product-price-regression.sql` was updated: a stale price is now a recorded `PRICE` conflict, and its retry returns the same conflict.
 - The C3 migration applies twice with no error (replay is a no-op).
 
-**Not executed:** the Flutter analyzer and the Dart tests. Flutter is not installed in this environment. `sync_engine_test.dart` was updated for the two changed expectations (`COMMERCIAL_CONFLICT` for a server conflict, `FAILED` for `ATK01`), but those two tests did not run here. CI must run them.
+**Executed in C3-R1:** `flutter analyze` reported no issues. `flutter test` passed all 162 tests. The updated `sync_engine_test.dart` now covers the deferred 40001 path: two operations are enqueued, the first fails with SQLSTATE `40001` through the full retry budget, the second is not attempted, both stay `PENDING`, and a later sync run reuses the same operation ID for both. The C3 regression, the C2 regression, `phase4-product-price-regression.sql` and `phase2-outbox-transient-error-classification-regression.sql` all passed on PostgreSQL 16 with the CI Auth compatibility shim. The concurrency scripts were not re-run in this round; they are unchanged by C3-R1 and were green in the earlier independent review.
 
 ## 9. Security evidence
 
@@ -131,12 +131,12 @@ Disposable PostgreSQL 16 with the CI Auth compatibility shim, fresh database, ca
 
 ## 10. Unresolved risks and limits
 
-1. **`INVOICE` detection is narrow.** A voided invoice cannot be produced because the void RPC does not exist (contract §15). C3 detects the fully-settled case. The voided case becomes reachable only when C4 adds the void RPC.
+1. **`INVOICE` detection is limited to the fully-settled case.** A voided invoice cannot be produced because the void RPC does not exist (contract §15). C3 detects the fully-settled case. The voided case becomes reachable only when C4 adds the void RPC.
 2. **`device_id` is NULL for the debt and price paths.** Those RPCs have no device-bound overload, so no verified device context exists. C2 allows NULL; the reason is recorded here.
-3. **Detection needs the declared base state.** A device that never sends `expected_*` keeps the old behavior. That is a client rollout dependency, not a server gap.
-4. **No ledger-level base snapshot for debt beyond the customer or supplier balance and the per-invoice remaining amount.** A finer contract (per-document set) is a C4 or C5 decision.
-5. **`QUEUED` ordering is produced, not consumed.** Opening the next `QUEUED` conflict belongs to C4.
-6. **The Dart client changes are not executed here.** See §8.
+3. **Detection needs the declared base state.** The Flutter client now sends `expected_available_quantity` per sale item from the local stock balance, and `expected_customer_debt` / `expected_supplier_debt` from the local customer or supplier record when that record exists and holds a valid non-negative balance. Payments do not send `expected_remaining_amount`, because the client does not choose invoice allocations; the server auto-allocates oldest invoices. A device that never sends `expected_*` keeps the old behavior.
+4. **`outbox_id` is unused on every production path.** `_record_sync_conflict` accepts it and validates store ownership, but all five C3 RPCs pass NULL. No synthetic Outbox row is created, and the C3 regression asserts the Outbox count is unchanged. The column remains available for a future path that needs it.
+5. **No ledger-level base snapshot for debt beyond the customer or supplier balance and the per-invoice remaining amount.** A finer contract (per-document set) is a C4 or C5 decision.
+6. **`QUEUED` ordering is produced, not consumed.** Opening the next `QUEUED` conflict belongs to C4.
 7. **The concurrent-sale inventory conflict has no two-session script.** The SQL regression covers the state, but a two-device race is only covered by the shared lock order.
 
 ## 11. Deferred to C4 and C5

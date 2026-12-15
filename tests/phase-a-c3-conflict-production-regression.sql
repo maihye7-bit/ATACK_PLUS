@@ -494,6 +494,64 @@ BEGIN
   DROP FUNCTION public.c3_test_reject_event();
 
   ---------------------------------------------------------------------------
+  -- 11b. Atomicity: when the audit row cannot be written, nothing is kept.
+  ---------------------------------------------------------------------------
+  CREATE FUNCTION public.c3_test_reject_audit() RETURNS TRIGGER
+  LANGUAGE plpgsql AS $reject$
+  BEGIN
+    IF NEW.entity_type = 'sync_conflicts' THEN
+      RAISE EXCEPTION 'C3 test: audit write forced to fail';
+    END IF;
+    RETURN NEW;
+  END;
+  $reject$;
+  CREATE TRIGGER c3_test_reject_audit BEFORE INSERT ON public.audit_logs
+    FOR EACH ROW EXECUTE FUNCTION public.c3_test_reject_audit();
+
+  SELECT count(*) INTO v_count FROM public.sync_conflict_events WHERE store_id = v_store;
+  v_rejected := FALSE;
+  BEGIN
+    PERFORM public.process_sale_invoice(v_store,
+      'c1000000-0000-4000-8000-00000000001c'::UUID,
+      jsonb_build_object(
+        'id', 'c2000000-0000-4000-8000-00000000001c',
+        'invoice_number', 'C3-SALE-AUDITFAIL', 'paid_amount', 10, 'payment_method', 'CASH',
+        'items', jsonb_build_array(jsonb_build_object(
+          'product_id', v_product, 'quantity', 1, 'unit_id', 'pcs', 'unit_price', 10,
+          'expected_available_quantity', 9
+        ))
+      ), v_device, v_token);
+  EXCEPTION WHEN OTHERS THEN
+    v_rejected := TRUE;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'C3 reported success while the audit row write failed';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.sync_conflicts
+              WHERE store_id = v_store
+                AND operation_id = 'c1000000-0000-4000-8000-00000000001c') THEN
+    RAISE EXCEPTION 'C3 kept a partial conflict after a failed audit write';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.processed_operations
+              WHERE store_id = v_store
+                AND operation_id = 'c1000000-0000-4000-8000-00000000001c') THEN
+    RAISE EXCEPTION 'C3 kept the operation claim after a failed audit write';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.invoices
+              WHERE id = 'c2000000-0000-4000-8000-00000000001c') THEN
+    RAISE EXCEPTION 'C3 kept a commercial mutation after a failed audit write';
+  END IF;
+  IF (SELECT count(*) FROM public.sync_conflict_events WHERE store_id = v_store) <> v_count THEN
+    RAISE EXCEPTION 'C3 kept a conflict event after a failed audit write';
+  END IF;
+  IF (SELECT quantity FROM public.stock WHERE id = v_stock_id) IS DISTINCT FROM 0 THEN
+    RAISE EXCEPTION 'C3 changed stock after a failed audit write';
+  END IF;
+
+  DROP TRIGGER c3_test_reject_audit ON public.audit_logs;
+  DROP FUNCTION public.c3_test_reject_audit();
+
+  ---------------------------------------------------------------------------
   -- 12. Security of the recording path.
   ---------------------------------------------------------------------------
   IF has_function_privilege('authenticated',
@@ -504,6 +562,105 @@ BEGIN
   IF has_function_privilege('authenticated',
        'public._c3_conflict_result(uuid,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'C3 conflict lookup is executable by authenticated';
+  END IF;
+  IF has_function_privilege('authenticated',
+       'public._c3_verified_device_id(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'C3 device resolver is executable by authenticated';
+  END IF;
+
+  ---------------------------------------------------------------------------
+  -- Seller permission checks for supplier and financial operations.
+  ---------------------------------------------------------------------------
+  PERFORM set_config('request.jwt.claim.sub', v_seller_auth::TEXT, TRUE);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', TRUE);
+
+  -- A seller cannot pay a supplier, even with a declared base debt.
+  v_rejected := FALSE;
+  BEGIN
+    PERFORM public.process_supplier_payment(v_store,
+      'c1000000-0000-4000-8000-000000000021'::UUID,
+      jsonb_build_object(
+        'id', 'c2000000-0000-4000-8000-000000000021',
+        'supplier_id', v_supplier, 'amount', 10, 'payment_method', 'CASH',
+        'expected_supplier_debt', 40
+      ));
+  EXCEPTION WHEN OTHERS THEN
+    v_rejected := TRUE;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'C3 let a seller pay a supplier';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.sync_conflicts
+              WHERE store_id = v_store
+                AND operation_id = 'c1000000-0000-4000-8000-000000000021') THEN
+    RAISE EXCEPTION 'C3 recorded a conflict for a seller supplier payment';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.supplier_payments
+              WHERE id = 'c2000000-0000-4000-8000-000000000021') THEN
+    RAISE EXCEPTION 'C3 inserted a supplier payment for a seller';
+  END IF;
+  IF (SELECT current_debt FROM public.suppliers WHERE id = v_supplier)
+       IS DISTINCT FROM 40 THEN
+    RAISE EXCEPTION 'C3 changed supplier debt for a seller payment attempt';
+  END IF;
+
+  -- A seller cannot change a product price.
+  v_rejected := FALSE;
+  BEGIN
+    PERFORM public.process_product_price_update(v_store,
+      'c1000000-0000-4000-8000-000000000022'::UUID,
+      jsonb_build_object(
+        'id', v_product,
+        'expected_default_sale_price', 12,
+        'default_sale_price', 13
+      ));
+  EXCEPTION WHEN OTHERS THEN
+    v_rejected := TRUE;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'C3 let a seller change a product price';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.sync_conflicts
+              WHERE store_id = v_store
+                AND operation_id = 'c1000000-0000-4000-8000-000000000022') THEN
+    RAISE EXCEPTION 'C3 recorded a price conflict for a seller';
+  END IF;
+
+  -- A seller cannot allocate a customer payment to another user's invoice.
+  INSERT INTO public.invoices(
+    id, store_id, invoice_number, type, customer_id, invoice_date,
+    subtotal, discount_total, tax_total, total_amount, paid_amount, remaining_amount,
+    payment_method, status, created_by
+  ) VALUES (
+    'c8000000-0000-4000-8000-000000000005', v_store, 'C3-INV-OWNER', 'SALE',
+    v_customer1, NOW(), 10, 0, 0, 10, 0, 10, 'CASH', 'OPEN', v_owner
+  );
+  v_rejected := FALSE;
+  BEGIN
+    PERFORM public.process_customer_payment(v_store,
+      'c1000000-0000-4000-8000-000000000023'::UUID,
+      jsonb_build_object(
+        'id', 'c2000000-0000-4000-8000-000000000023',
+        'customer_id', v_customer1, 'amount', 10, 'payment_method', 'CASH',
+        'allocations', jsonb_build_array(jsonb_build_object(
+          'invoice_id', 'c8000000-0000-4000-8000-000000000005',
+          'amount', 10, 'expected_remaining_amount', 10
+        ))
+      ));
+  EXCEPTION WHEN OTHERS THEN
+    v_rejected := TRUE;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'C3 let a seller allocate another user invoice payment';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.sync_conflicts
+              WHERE store_id = v_store
+                AND operation_id = 'c1000000-0000-4000-8000-000000000023') THEN
+    RAISE EXCEPTION 'C3 recorded a conflict for a seller allocation';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.customer_payments
+              WHERE id = 'c2000000-0000-4000-8000-000000000023') THEN
+    RAISE EXCEPTION 'C3 inserted a payment for a seller allocation attempt';
   END IF;
 
   -- A device identifier from another store never becomes a conflict device.

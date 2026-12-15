@@ -377,6 +377,7 @@ class SyncEngine {
             .where((operation) => operation.userId == credential.userId)
             .toList(growable: false);
     var synced = 0;
+    var deferred = false;
     for (final operation in operationsToPush) {
       const retryDelays = <Duration>[
         Duration(milliseconds: 500),
@@ -385,7 +386,6 @@ class SyncEngine {
       ];
       var retryIndex = 0;
       var terminalFailure = false;
-      var retryLater = false;
       Object? response;
 
       while (true) {
@@ -414,10 +414,12 @@ class SyncEngine {
             break;
           }
           if (retryIndex >= retryDelays.length) {
-            // A serialization or transient failure is retried, never recorded as
-            // a commercial conflict. The same idempotency key is reused, so the
-            // next sync run cannot apply the operation twice.
-            rethrow;
+            // A serialization or transient failure means the server applied
+            // nothing. Keep the operation PENDING with the same operation ID
+            // and defer the rest of this batch: later Outbox operations may
+            // depend on this one, so applying them now would be unsafe.
+            deferred = true;
+            break;
           }
           await _delay(retryDelays[retryIndex]);
           retryIndex++;
@@ -432,7 +434,7 @@ class SyncEngine {
             response['success'] != true &&
             response['retryable'] == true) {
           if (retryIndex >= retryDelays.length) {
-            retryLater = true;
+            deferred = true;
             break;
           }
           await _delay(retryDelays[retryIndex]);
@@ -442,7 +444,8 @@ class SyncEngine {
         break;
       }
 
-      if (terminalFailure || retryLater) continue;
+      if (deferred) break;
+      if (terminalFailure) continue;
       if (response is! Map<String, dynamic> || response['success'] != true) {
         final errorCode =
             response is Map<String, dynamic> && response['error_code'] is String
