@@ -182,6 +182,7 @@ void main() {
       expect((item as Map<String, dynamic>)['product_id'], 'product-a');
       expect(item['quantity'], '1.0000');
       expect(item['unit_price'], '12.50');
+      expect(item['expected_available_quantity'], '10.0000');
       expect(savedState.$2, 1);
       expect(savedState.$3, hasLength(1));
 

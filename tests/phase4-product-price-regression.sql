@@ -10,8 +10,12 @@ SET LOCAL ROLE authenticated;
 DO $product_price_regression$
 DECLARE
   v_store UUID:='10000000-0000-4000-8000-000000000001';
+  v_user UUID:='30000000-0000-4000-8000-000000000001';
   v_product UUID:='50000000-0000-4000-8000-000000000001';
   v_operation UUID:='98000000-0000-4000-8000-000000000071';
+  v_device UUID;
+  v_device_token TEXT;
+  v_device_result JSONB;
   v_current NUMERIC(18,4);
   v_new NUMERIC(18,4);
   v_payload JSONB;
@@ -22,10 +26,20 @@ DECLARE
   v_error TEXT;
   v_conflict BOOLEAN:=FALSE;
 BEGIN
-  IF NOT has_function_privilege(
+  IF has_function_privilege(
     current_user,'public.process_product_price_update(uuid,uuid,jsonb)','EXECUTE'
+  ) OR NOT has_function_privilege(
+    current_user,'public.process_product_price_update(uuid,uuid,jsonb,uuid,text)','EXECUTE'
   ) THEN
-    RAISE EXCEPTION 'Authenticated owner cannot execute product price RPC';
+    RAISE EXCEPTION 'Authenticated owner must use the device-bound product price RPC';
+  END IF;
+  v_device_result:=public.register_sync_device(
+    v_user,'C3 price regression device','DESKTOP'
+  );
+  v_device:=(v_device_result->>'device_id')::UUID;
+  v_device_token:=v_device_result->>'device_token';
+  IF v_device IS NULL OR v_device_token IS NULL THEN
+    RAISE EXCEPTION 'Could not register the price regression device';
   END IF;
   SELECT default_sale_price INTO v_current
     FROM public.products
@@ -39,8 +53,8 @@ BEGIN
     'expected_default_sale_price',v_current::TEXT,
     'default_sale_price',v_new::TEXT
   );
-  v_first:=public.process_product_price_update(v_store,v_operation,v_payload);
-  v_replay:=public.process_product_price_update(v_store,v_operation,v_payload);
+  v_first:=public.process_product_price_update(v_store,v_operation,v_payload,v_device,v_device_token);
+  v_replay:=public.process_product_price_update(v_store,v_operation,v_payload,v_device,v_device_token);
   IF COALESCE((v_first->>'success')::BOOLEAN,FALSE) IS NOT TRUE
      OR COALESCE((v_first->>'replayed')::BOOLEAN,TRUE) IS NOT FALSE
      OR COALESCE((v_replay->>'success')::BOOLEAN,FALSE) IS NOT TRUE
@@ -62,7 +76,8 @@ BEGIN
       'id',v_product,
       'expected_default_sale_price',v_current::TEXT,
       'default_sale_price',(v_new+2)::TEXT
-    )
+    ),
+    v_device,v_device_token
   );
   IF COALESCE((v_stale->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
      OR v_stale->>'conflict_type' IS DISTINCT FROM 'PRICE'
@@ -75,7 +90,8 @@ BEGIN
       'id',v_product,
       'expected_default_sale_price',v_current::TEXT,
       'default_sale_price',(v_new+2)::TEXT
-    )
+    ),
+    v_device,v_device_token
   );
   IF v_stale_retry->>'conflict_id' IS DISTINCT FROM v_stale->>'conflict_id'
      OR COALESCE((v_stale_retry->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE THEN

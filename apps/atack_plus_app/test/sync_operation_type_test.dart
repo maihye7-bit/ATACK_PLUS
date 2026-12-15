@@ -97,4 +97,33 @@ void main() {
     );
     expect(payload, isNot(contains('device_token')));
   });
+
+  test('sends device credentials to the money and price RPCs as parameters', () {
+    final payload = <String, Object?>{'id': 'operation-entity'};
+    for (final operationType in <SyncOperationType>[
+      SyncOperationType.productPriceUpdate,
+      SyncOperationType.customerPayment,
+      SyncOperationType.supplierPayment,
+    ]) {
+      expect(
+        operationType.deviceCredentialDelivery,
+        SyncDeviceCredentialDelivery.rpcParameters,
+        reason: operationType.storageValue,
+      );
+      final parameters = operationType.rpcParameters(
+        storeId: 'store',
+        operationId: 'operation',
+        payload: payload,
+        deviceId: 'device',
+        deviceToken: 'secret-token',
+      );
+      expect(parameters['p_device_id'], 'device', reason: operationType.storageValue);
+      expect(
+        parameters['p_device_token'],
+        'secret-token',
+        reason: operationType.storageValue,
+      );
+      expect(parameters['p_payload'], payload);
+    }
+  });
 }

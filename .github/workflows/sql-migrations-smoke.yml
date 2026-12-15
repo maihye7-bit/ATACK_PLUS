@@ -343,6 +343,13 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c3-conflict-production-regression.sql"
+      # Phase A / C3: two registered devices compete for the last unit and for
+      # the same customer balance; one commits and the other gets a recorded
+      # conflict with its own device identity.
+      - name: Run Phase A C3 two-session concurrency regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase-a-c3-inventory-concurrency.sh
       # The catalog check above runs before C2. Run it again on the final schema
       # so the C2 SECURITY DEFINER functions are covered by the same rules.
       - name: Re-run complete security catalog after Phase A C2

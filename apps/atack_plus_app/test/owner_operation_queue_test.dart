@@ -200,6 +200,59 @@ void main() {
   );
 
   test(
+    'sends the local customer and supplier debt as the payment base balance',
+    () async {
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'customers',
+        records: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': _customerId,
+            'store_id': _storeId,
+            'code': 'C-DEBT',
+            'name': 'Customer With Debt',
+            'current_debt': '25.0000',
+            'is_active': true,
+          },
+        ],
+      );
+      await store.applySnapshotRecords(
+        storeId: _storeId,
+        tableName: 'suppliers',
+        records: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': _supplierId,
+            'store_id': _storeId,
+            'code': 'S-DEBT',
+            'name': 'Supplier With Debt',
+            'current_debt': '40.0000',
+            'is_active': true,
+          },
+        ],
+      );
+
+      await queue.recordCustomerPayment(
+        customerId: _customerId,
+        amount: '5.0000',
+        paymentMethod: 'CASH',
+      );
+      await queue.recordSupplierPayment(
+        supplierId: _supplierId,
+        amount: '6.0000',
+        paymentMethod: 'BANK_TRANSFER',
+      );
+
+      final pending = await store.pendingOperations(_storeId);
+      expect(pending, hasLength(2));
+      expect(pending.first.operationType, SyncOperationType.customerPayment);
+      expect(pending.first.payload['expected_customer_debt'], '25.0000');
+      expect(pending.last.operationType, SyncOperationType.supplierPayment);
+      expect(pending.last.payload['expected_supplier_debt'], '40.0000');
+      expect(pending.last.payload['amount'], '6.0000');
+    },
+  );
+
+  test(
     'queues selected expense and payment accounts without a local journal',
     () async {
       await queue.recordExpense(

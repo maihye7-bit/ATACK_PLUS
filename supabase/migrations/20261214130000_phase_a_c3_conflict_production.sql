@@ -141,6 +141,42 @@ REVOKE ALL ON FUNCTION public._c3_verified_device_id(UUID, UUID)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
+-- 2b. Numeric base-state validation.
+-- Expected values and amounts follow the 18,4 money and quantity columns.
+-- Negative values, more than four decimals and out-of-range values are rejected
+-- with an explicit SQLSTATE before any lock or write.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public._c3_parse_nonneg_amount(
+    p_value TEXT,
+    p_field TEXT
+) RETURNS NUMERIC
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $c3_parse_amount$
+DECLARE
+  v_text TEXT := btrim(COALESCE(p_value, ''));
+  v_value NUMERIC;
+BEGIN
+  IF v_text = '' THEN
+    RAISE EXCEPTION '% is required', p_field USING ERRCODE = '22023';
+  END IF;
+  IF v_text !~ '^[0-9]+(\.[0-9]{1,4})?$' THEN
+    RAISE EXCEPTION '% must be a non-negative number with at most four decimals',
+      p_field USING ERRCODE = '22023';
+  END IF;
+  v_value := v_text::NUMERIC;
+  IF v_value >= 100000000000000 THEN
+    RAISE EXCEPTION '% is out of range', p_field USING ERRCODE = '22003';
+  END IF;
+  RETURN v_value;
+END;
+$c3_parse_amount$;
+
+REVOKE ALL ON FUNCTION public._c3_parse_nonneg_amount(TEXT, TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
 -- 3. Structured conflict result. One shape for the first detection and for
 -- every retry, so the client never reads a conflict as a success.
 -- ---------------------------------------------------------------------------
@@ -406,9 +442,9 @@ SECURITY DEFINER
 SET search_path=pg_catalog,extensions,public,pg_temp
 AS $process_product_price_update$
 DECLARE
-  v_product UUID:=NULLIF(p_payload->>'id','')::UUID;
-  v_expected NUMERIC:=NULLIF(p_payload->>'expected_default_sale_price','')::NUMERIC;
-  v_new NUMERIC:=NULLIF(p_payload->>'default_sale_price','')::NUMERIC;
+  v_product UUID:=NULLIF(btrim(p_payload->>'id'),'')::UUID;
+  v_expected NUMERIC;
+  v_new NUMERIC;
   v_actor UUID;
   v_replay BOOLEAN;
   v_current NUMERIC(18,4);
@@ -426,16 +462,13 @@ BEGIN
     RAISE EXCEPTION 'Only the active store owner may change product prices'
       USING ERRCODE='42501';
   END IF;
-  IF v_product IS NULL OR v_expected IS NULL OR v_new IS NULL THEN
-    RAISE EXCEPTION 'Product, expected price and new price are required'
-      USING ERRCODE='22023';
+  IF v_product IS NULL THEN
+    RAISE EXCEPTION 'Product is required' USING ERRCODE='22023';
   END IF;
-  IF v_expected<0 OR v_new<0
-     OR v_expected<>trunc(v_expected,4) OR v_new<>trunc(v_new,4)
-     OR v_expected>=100000000000000 OR v_new>=100000000000000 THEN
-    RAISE EXCEPTION 'Product prices must be non-negative with at most four decimals'
-      USING ERRCODE='22003';
-  END IF;
+  v_expected:=public._c3_parse_nonneg_amount(
+    p_payload->>'expected_default_sale_price','expected_default_sale_price');
+  v_new:=public._c3_parse_nonneg_amount(
+    p_payload->>'default_sale_price','default_sale_price');
 
   SELECT c.already_processed INTO v_replay
     FROM public._claim_business_operation(
@@ -484,11 +517,6 @@ BEGIN
 END;
 $process_product_price_update$;
 
-REVOKE ALL ON FUNCTION public.process_product_price_update(UUID,UUID,JSONB)
-  FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.process_product_price_update(UUID,UUID,JSONB)
-  TO authenticated;
-
 -- ---------------------------------------------------------------------------
 -- 6. CUSTOMER_DEBT and INVOICE domains in the customer payment path.
 -- A debt difference alone is not a conflict. A conflict needs a declared base
@@ -502,13 +530,13 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,extensions,public,p
 AS $customer_payment_c3$
 DECLARE
     v_user UUID; v_replay BOOLEAN; v_id UUID:=(p_payload->>'id')::UUID;
-    v_customer UUID:=(p_payload->>'customer_id')::UUID; v_amount NUMERIC(18,4):=(p_payload->>'amount')::NUMERIC;
+    v_customer UUID:=(p_payload->>'customer_id')::UUID; v_amount NUMERIC;
     v_method TEXT:=p_payload->>'payment_method'; v_debt NUMERIC(18,4); v_alloc NUMERIC(18,4):=0;
     v_row JSONB; v_invoice UUID; v_part NUMERIC(18,4); v_payment UUID;
     v_remaining NUMERIC(18,4); v_invoice_row RECORD;
     v_result JSONB; v_customer_json JSONB;
     v_invoice_json JSONB; v_invoice_status TEXT; v_invoice_remaining NUMERIC(18,4);
-    v_expected NUMERIC(18,4);
+    v_expected NUMERIC(18,4); v_expected_debt NUMERIC(18,4);
 BEGIN
     SELECT c.app_user_id,c.already_processed INTO v_user,v_replay FROM public._claim_business_operation(
         p_store_id,p_operation_id,'customer_payment',v_id,p_payload,'customers.payments') c;
@@ -517,7 +545,17 @@ BEGIN
         IF v_result IS NOT NULL THEN RETURN v_result; END IF;
         RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'payment_id',v_id);
     END IF;
-    IF v_amount<=0 OR v_method NOT IN ('CASH','CARD','BANK_TRANSFER','MOBILE') THEN RAISE EXCEPTION 'Invalid payment amount or method'; END IF;
+    v_amount:=public._c3_parse_nonneg_amount(p_payload->>'amount','amount');
+    IF v_amount<=0 THEN
+        RAISE EXCEPTION 'Payment amount must be greater than zero' USING ERRCODE='22023';
+    END IF;
+    IF v_method IS NULL OR v_method NOT IN ('CASH','CARD','BANK_TRANSFER','MOBILE') THEN
+        RAISE EXCEPTION 'Invalid payment method' USING ERRCODE='22023';
+    END IF;
+    IF NULLIF(btrim(COALESCE(p_payload->>'expected_customer_debt','')),'') IS NOT NULL THEN
+        v_expected_debt:=public._c3_parse_nonneg_amount(
+            p_payload->>'expected_customer_debt','expected_customer_debt');
+    END IF;
     SELECT current_debt,to_jsonb(c) INTO v_debt,v_customer_json
       FROM public.customers c
      WHERE c.id=v_customer AND c.store_id=p_store_id AND c.is_active FOR UPDATE;
@@ -525,12 +563,11 @@ BEGIN
     IF v_amount>v_debt THEN
         -- The device declared a balance that covered this payment. A committed
         -- operation settled part of the debt first, so the payment is invalid.
-        v_expected:=NULLIF(p_payload->>'expected_customer_debt','')::NUMERIC;
-        IF v_expected IS NOT NULL AND v_expected>=v_amount THEN
+        IF v_expected_debt IS NOT NULL AND v_expected_debt>=v_amount THEN
             RETURN public._record_sync_conflict(
                 p_store_id,p_operation_id,'customers',v_customer,'CUSTOMER_DEBT',
                 jsonb_build_object(
-                    'id',v_customer,'store_id',p_store_id,'current_debt',v_expected
+                    'id',v_customer,'store_id',p_store_id,'current_debt',v_expected_debt
                 ),
                 v_customer_json,'CUSTOMER_DEBT_CHANGED_BY_COMMITTED_OPERATION');
         END IF;
@@ -539,13 +576,24 @@ BEGIN
     IF p_payload ? 'allocations' THEN
         IF jsonb_typeof(p_payload->'allocations')<>'array' THEN RAISE EXCEPTION 'allocations must be an array'; END IF;
         FOR v_row IN SELECT e.value FROM jsonb_array_elements(p_payload->'allocations') AS e(value) ORDER BY e.value->>'invoice_id' LOOP
-            v_invoice:=(v_row->>'invoice_id')::UUID; v_part:=(v_row->>'amount')::NUMERIC;
-            IF v_part<=0 THEN RAISE EXCEPTION 'Allocation amount must be positive'; END IF;
+            IF NULLIF(btrim(COALESCE(v_row->>'invoice_id','')),'') IS NULL THEN
+                RAISE EXCEPTION 'Allocation invoice_id is required' USING ERRCODE='22023';
+            END IF;
+            v_invoice:=(v_row->>'invoice_id')::UUID;
+            v_part:=public._c3_parse_nonneg_amount(v_row->>'amount','allocation amount');
+            IF v_part<=0 THEN
+                RAISE EXCEPTION 'Allocation amount must be greater than zero' USING ERRCODE='22023';
+            END IF;
+            v_expected:=NULL;
+            IF NULLIF(btrim(COALESCE(v_row->>'expected_remaining_amount','')),'') IS NOT NULL THEN
+                v_expected:=public._c3_parse_nonneg_amount(
+                    v_row->>'expected_remaining_amount','expected_remaining_amount');
+            END IF;
             SELECT i.status,i.remaining_amount,to_jsonb(i)
               INTO v_invoice_status,v_invoice_remaining,v_invoice_json
               FROM public.invoices i
              WHERE i.id=v_invoice AND i.store_id=p_store_id AND i.customer_id=v_customer
-               AND i.type='SALE' AND i.status<>'CANCELLED' FOR UPDATE;
+               AND i.type='SALE' FOR UPDATE;
             IF NOT FOUND THEN RAISE EXCEPTION 'Allocated invoice is not an open sale invoice for this customer'; END IF;
             IF NOT public.has_store_permission(p_store_id,'users.manage')
                AND NOT EXISTS (
@@ -554,27 +602,30 @@ BEGIN
                ) THEN
                 RAISE EXCEPTION 'Seller cannot allocate a customer payment to another seller''s invoice';
             END IF;
-            v_expected:=NULLIF(v_row->>'expected_remaining_amount','')::NUMERIC;
+            IF v_invoice_status='CANCELLED' THEN
+                -- C1 contract §3.2: the posted invoice was voided after the
+                -- device read its state. The payment is not applied.
+                IF v_expected IS NOT NULL THEN
+                    RETURN public._record_sync_conflict(
+                        p_store_id,p_operation_id,'invoices',v_invoice,'INVOICE',
+                        jsonb_build_object(
+                            'id',v_invoice,'store_id',p_store_id,
+                            'status','OPEN','remaining_amount',v_expected
+                        ),
+                        v_invoice_json,'INVOICE_VOIDED_AFTER_BASE_STATE');
+                END IF;
+                RAISE EXCEPTION 'Allocated invoice is not an open sale invoice for this customer';
+            END IF;
             IF v_part>v_invoice_remaining THEN
                 IF v_expected IS NOT NULL AND v_expected>=v_part THEN
-                    -- The posted invoice itself no longer matches the base state:
-                    -- a committed operation settled it completely.
-                    IF v_invoice_remaining=0 OR v_invoice_status='PAID' THEN
-                        RETURN public._record_sync_conflict(
-                            p_store_id,p_operation_id,'invoices',v_invoice,'INVOICE',
-                            jsonb_build_object(
-                                'id',v_invoice,'store_id',p_store_id,
-                                'status','OPEN','remaining_amount',v_expected
-                            ),
-                            v_invoice_json,'INVOICE_ALREADY_SETTLED');
-                    END IF;
-                    -- Part of the declared balance was settled first: the
-                    -- allocation is invalid under the existing debt rules.
+                    -- C1 contract §3.3 and acceptance test 7: a payment on an
+                    -- invoice already settled, fully or partly, by a committed
+                    -- operation is a CUSTOMER_DEBT conflict.
                     RETURN public._record_sync_conflict(
                         p_store_id,p_operation_id,'invoices',v_invoice,'CUSTOMER_DEBT',
                         jsonb_build_object(
                             'id',v_invoice,'store_id',p_store_id,
-                            'remaining_amount',v_expected
+                            'status','OPEN','remaining_amount',v_expected
                         ),
                         v_invoice_json,'INVOICE_SETTLED_BY_ANOTHER_OPERATION');
                 END IF;
@@ -667,7 +718,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,extensions,public,p
 AS $supplier_payment_c3$
 DECLARE
     v_user UUID; v_replay BOOLEAN; v_id UUID:=(p_payload->>'id')::UUID;
-    v_supplier UUID:=(p_payload->>'supplier_id')::UUID; v_amount NUMERIC(18,4):=(p_payload->>'amount')::NUMERIC;
+    v_supplier UUID:=(p_payload->>'supplier_id')::UUID; v_amount NUMERIC;
     v_method TEXT:=p_payload->>'payment_method'; v_debt NUMERIC(18,4); v_payment UUID;
     v_result JSONB; v_supplier_json JSONB; v_expected NUMERIC(18,4);
 BEGIN
@@ -678,13 +729,22 @@ BEGIN
         IF v_result IS NOT NULL THEN RETURN v_result; END IF;
         RETURN jsonb_build_object('success',TRUE,'replayed',TRUE,'payment_id',v_id);
     END IF;
-    IF v_amount<=0 OR v_method NOT IN ('CASH','CARD','BANK_TRANSFER','MOBILE') THEN RAISE EXCEPTION 'Invalid payment amount or method'; END IF;
+    v_amount:=public._c3_parse_nonneg_amount(p_payload->>'amount','amount');
+    IF v_amount<=0 THEN
+        RAISE EXCEPTION 'Payment amount must be greater than zero' USING ERRCODE='22023';
+    END IF;
+    IF v_method IS NULL OR v_method NOT IN ('CASH','CARD','BANK_TRANSFER','MOBILE') THEN
+        RAISE EXCEPTION 'Invalid payment method' USING ERRCODE='22023';
+    END IF;
+    IF NULLIF(btrim(COALESCE(p_payload->>'expected_supplier_debt','')),'') IS NOT NULL THEN
+        v_expected:=public._c3_parse_nonneg_amount(
+            p_payload->>'expected_supplier_debt','expected_supplier_debt');
+    END IF;
     SELECT current_debt,to_jsonb(s) INTO v_debt,v_supplier_json
       FROM public.suppliers s
      WHERE s.id=v_supplier AND s.store_id=p_store_id AND s.is_active FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Supplier does not belong to this store or is inactive'; END IF;
     IF v_amount>v_debt THEN
-        v_expected:=NULLIF(p_payload->>'expected_supplier_debt','')::NUMERIC;
         IF v_expected IS NOT NULL AND v_expected>=v_amount THEN
             RETURN public._record_sync_conflict(
                 p_store_id,p_operation_id,'suppliers',v_supplier,'SUPPLIER_DEBT',
@@ -754,7 +814,7 @@ DECLARE
     v_location TEXT := COALESCE(NULLIF(p_payload->>'location_id',''), 'main');
     v_invoice_no TEXT := NULLIF(btrim(p_payload->>'invoice_number'), '');
     v_date TIMESTAMPTZ := COALESCE(NULLIF(p_payload->>'invoice_date','')::TIMESTAMPTZ, NOW());
-    v_paid NUMERIC(18,4) := COALESCE(NULLIF(p_payload->>'paid_amount','')::NUMERIC, 0);
+    v_paid NUMERIC(18,4) := 0;
     v_subtotal NUMERIC(18,4) := 0; v_discount NUMERIC(18,4) := 0;
     v_tax NUMERIC(18,4) := 0; v_total NUMERIC(18,4) := 0;
     v_due NUMERIC(18,4); v_customer_debt NUMERIC(18,4);
@@ -767,6 +827,7 @@ DECLARE
     v_reason TEXT; v_device_id UUID; v_device_token TEXT;
     v_result JSONB; v_expected NUMERIC(18,4); v_available_now NUMERIC(18,4);
     v_stock_json JSONB;
+    v_group RECORD; v_total_base_qty NUMERIC(18,4);
 BEGIN
     IF COALESCE(jsonb_typeof(p_payload->'items'),'') <> 'array' THEN
         RAISE EXCEPTION 'Sale items must be a JSON array';
@@ -784,29 +845,86 @@ BEGIN
     END IF;
     v_location := public.resolve_store_location_id(p_store_id,v_location);
     IF v_invoice_no IS NULL THEN RAISE EXCEPTION 'invoice_number is required'; END IF;
-    IF v_paid < 0 THEN RAISE EXCEPTION 'paid_amount cannot be negative'; END IF;
+    IF NULLIF(btrim(COALESCE(p_payload->>'paid_amount','')),'') IS NOT NULL THEN
+        v_paid := public._c3_parse_nonneg_amount(p_payload->>'paid_amount','paid_amount');
+    END IF;
     IF v_customer_id IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM public.customers c WHERE c.id=v_customer_id AND c.store_id=p_store_id AND c.is_active
     ) THEN RAISE EXCEPTION 'Customer does not belong to this store or is inactive'; END IF;
 
-    -- Conflict detection. This runs before the invoice row exists, so a rejected
-    -- sale leaves no commercial write behind. Rows are locked in product order,
-    -- the same order the commercial loop below uses.
-    FOR v_item IN SELECT e.value FROM jsonb_array_elements(p_payload->'items') AS e(value)
-                   ORDER BY e.value->>'product_id' LOOP
-        v_expected := NULLIF(v_item->>'expected_available_quantity','')::NUMERIC;
-        CONTINUE WHEN v_expected IS NULL;
-        v_product := NULLIF(v_item->>'product_id','')::UUID;
-        v_qty := NULLIF(v_item->>'quantity','')::NUMERIC;
+    -- Validate every line before any lock or conflict decision. Quantities,
+    -- prices, discounts and base values follow the 18,4 columns; invalid values
+    -- are rejected with an explicit SQLSTATE.
+    FOR v_item IN SELECT e.value FROM jsonb_array_elements(p_payload->'items') AS e(value) ORDER BY e.value->>'product_id' LOOP
+        IF NULLIF(btrim(COALESCE(v_item->>'product_id','')),'') IS NULL THEN
+            RAISE EXCEPTION 'A product is required on every sale line' USING ERRCODE='22023';
+        END IF;
+        v_product := (v_item->>'product_id')::UUID;
+        v_qty := public._c3_parse_nonneg_amount(v_item->>'quantity','quantity');
+        v_price := public._c3_parse_nonneg_amount(v_item->>'unit_price','unit_price');
+        v_discount_line := 0;
+        IF NULLIF(btrim(COALESCE(v_item->>'discount_amount','')),'') IS NOT NULL THEN
+            v_discount_line := public._c3_parse_nonneg_amount(v_item->>'discount_amount','discount_amount');
+        END IF;
+        IF NULLIF(btrim(COALESCE(v_item->>'expected_available_quantity','')),'') IS NOT NULL THEN
+            PERFORM public._c3_parse_nonneg_amount(v_item->>'expected_available_quantity','expected_available_quantity');
+        END IF;
         v_unit := v_item->>'unit_id';
-        CONTINUE WHEN v_product IS NULL OR v_qty IS NULL OR v_qty <= 0;
+        IF v_qty <= 0 THEN
+            RAISE EXCEPTION 'Sale line quantity must be greater than zero' USING ERRCODE='22023';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id=v_product AND p.store_id=p_store_id AND p.is_active AND p.deleted_at IS NULL) THEN
+            RAISE EXCEPTION 'Product % is not active in this store', v_product;
+        END IF;
         SELECT CASE WHEN v_unit=p.primary_unit_id THEN 1 ELSE pu.conversion_factor END
-          INTO v_factor
-          FROM public.products p
-          LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=v_unit
-         WHERE p.id=v_product AND p.store_id=p_store_id;
-        CONTINUE WHEN v_factor IS NULL OR v_factor <= 0;
-        v_base_qty := v_qty * v_factor;
+          INTO v_factor FROM public.products p LEFT JOIN public.product_units pu
+            ON pu.product_id=p.id AND pu.unit_id=v_unit WHERE p.id=v_product AND p.store_id=p_store_id;
+        IF v_factor IS NULL OR v_factor <= 0 THEN RAISE EXCEPTION 'Unit % is not configured for product %', v_unit, v_product; END IF;
+        v_line_total := v_qty*v_price-v_discount_line;
+        IF v_line_total < 0 THEN RAISE EXCEPTION 'Line discount exceeds line gross amount'; END IF;
+        v_subtotal := v_subtotal + v_qty*v_price;
+        v_discount := v_discount + v_discount_line;
+    END LOOP;
+
+    -- Repeated lines of one product must declare one consistent base balance.
+    FOR v_group IN
+        SELECT e.value->>'product_id' AS product_id,
+               COUNT(*) AS line_count,
+               COUNT(NULLIF(btrim(COALESCE(e.value->>'expected_available_quantity','')),'')) AS expected_count,
+               MIN(NULLIF(btrim(COALESCE(e.value->>'expected_available_quantity','')),'')::NUMERIC) AS min_expected,
+               MAX(NULLIF(btrim(COALESCE(e.value->>'expected_available_quantity','')),'')::NUMERIC) AS max_expected
+          FROM jsonb_array_elements(p_payload->'items') AS e(value)
+         GROUP BY e.value->>'product_id'
+    LOOP
+        IF v_group.expected_count > 0
+           AND (v_group.expected_count <> v_group.line_count
+                OR v_group.min_expected IS DISTINCT FROM v_group.max_expected) THEN
+            RAISE EXCEPTION 'expected_available_quantity must be declared once and consistently for product %',
+                v_group.product_id USING ERRCODE='22023';
+        END IF;
+    END LOOP;
+
+    -- Conflict detection. This runs before the invoice row exists, so a rejected
+    -- sale leaves no commercial write behind. Base quantities are summed per
+    -- product, and stock rows are locked in product order, the same order the
+    -- commercial loop below uses. The current balance is read from the locked
+    -- database row; the expected balance is only the base of the comparison.
+    FOR v_group IN
+        SELECT e.value->>'product_id' AS product_id,
+               SUM(
+                 public._c3_parse_nonneg_amount(e.value->>'quantity','quantity') *
+                 CASE WHEN (e.value->>'unit_id')=p.primary_unit_id THEN 1 ELSE pu.conversion_factor END
+               )::NUMERIC(18,4) AS base_quantity,
+               MIN(NULLIF(btrim(COALESCE(e.value->>'expected_available_quantity','')),'')::NUMERIC)::NUMERIC(18,4) AS expected_available
+          FROM jsonb_array_elements(p_payload->'items') AS e(value)
+          JOIN public.products p ON p.id=(e.value->>'product_id')::UUID AND p.store_id=p_store_id
+          LEFT JOIN public.product_units pu ON pu.product_id=p.id AND pu.unit_id=e.value->>'unit_id'
+         GROUP BY e.value->>'product_id'
+         ORDER BY e.value->>'product_id'
+    LOOP
+        CONTINUE WHEN v_group.expected_available IS NULL;
+        v_product := v_group.product_id::UUID;
+        v_total_base_qty := v_group.base_quantity;
         -- Project the allowlisted stock columns. stock.store_id is not part of
         -- the approved stock snapshot, so it is not copied.
         SELECT jsonb_build_object(
@@ -823,46 +941,20 @@ BEGIN
         v_available_now := COALESCE(
             (v_stock_json->>'available_quantity')::NUMERIC,
             (v_stock_json->>'quantity')::NUMERIC - (v_stock_json->>'reserved_quantity')::NUMERIC);
-        IF v_available_now < v_base_qty AND v_expected >= v_base_qty THEN
+        IF v_available_now < v_total_base_qty AND v_group.expected_available >= v_total_base_qty THEN
             RETURN public._record_sync_conflict(
                 p_store_id, p_operation_id, 'stock', v_stock_id, 'INVENTORY',
                 jsonb_build_object(
                     'id', v_stock_id,
                     'product_id', v_product,
                     'location_id', v_location,
-                    'available_quantity', v_expected
+                    'available_quantity', v_group.expected_available
                 ),
                 v_stock_json,
                 'INVENTORY_SHORTFALL_AFTER_COMMITTED_MOVEMENT');
         END IF;
     END LOOP;
 
-    -- Validate and calculate every line before creating the invoice.
-    FOR v_item IN SELECT e.value FROM jsonb_array_elements(p_payload->'items') AS e(value) ORDER BY e.value->>'product_id' LOOP
-        v_product := (v_item->>'product_id')::UUID;
-        v_qty := (v_item->>'quantity')::NUMERIC;
-        v_unit := v_item->>'unit_id';
-        v_price := (v_item->>'unit_price')::NUMERIC;
-        v_discount_line := COALESCE(NULLIF(v_item->>'discount_amount','')::NUMERIC,0);
-        -- D-029: TVA is deferred in v1. Keep tax columns, but never calculate tax.
-        v_tax_rate := 0;
-        IF v_qty <= 0 OR v_price < 0 OR v_discount_line < 0 OR v_tax_rate NOT BETWEEN 0 AND 100 THEN
-            RAISE EXCEPTION 'Invalid sale line quantity, price, discount or tax rate';
-        END IF;
-        IF NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id=v_product AND p.store_id=p_store_id AND p.is_active AND p.deleted_at IS NULL) THEN
-            RAISE EXCEPTION 'Product % is not active in this store', v_product;
-        END IF;
-        SELECT CASE WHEN v_unit=p.primary_unit_id THEN 1 ELSE pu.conversion_factor END
-          INTO v_factor FROM public.products p LEFT JOIN public.product_units pu
-            ON pu.product_id=p.id AND pu.unit_id=v_unit WHERE p.id=v_product AND p.store_id=p_store_id;
-        IF v_factor IS NULL OR v_factor <= 0 THEN RAISE EXCEPTION 'Unit % is not configured for product %', v_unit, v_product; END IF;
-        v_line_total := v_qty*v_price-v_discount_line;
-        IF v_line_total < 0 THEN RAISE EXCEPTION 'Line discount exceeds line gross amount'; END IF;
-        v_tax_line := 0;
-        v_subtotal := v_subtotal + v_qty*v_price;
-        v_discount := v_discount + v_discount_line;
-        v_tax := v_tax + v_tax_line;
-    END LOOP;
     v_total := v_subtotal-v_discount+v_tax;
     IF v_paid > v_total THEN RAISE EXCEPTION 'Paid amount exceeds invoice total'; END IF;
     v_due := v_total-v_paid;
@@ -1035,8 +1127,106 @@ END;
 $sale_accounting_c3$;
 
 -- ---------------------------------------------------------------------------
--- 9. Privileges: the new helpers stay internal. The public RPC surface is
--- unchanged from C2 except for the existing owner/seller grants.
+-- 8b. Device-bound overloads for the money RPCs.
+-- The 3-parameter versions stay internal. These wrappers verify the registered
+-- device credential, expose the verified device through session variables for
+-- the C3 conflict recorder, call the internal function, and restore the previous
+-- session values so one operation cannot leak a device identity into the next.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.process_customer_payment(
+    p_store_id UUID,
+    p_operation_id UUID,
+    p_payload JSONB,
+    p_device_id UUID,
+    p_device_token TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $customer_payment_with_device_c3$
+DECLARE
+    v_result JSONB;
+    v_previous_device_id TEXT;
+    v_previous_device_token TEXT;
+BEGIN
+    PERFORM public.assert_sync_device_credential(
+        p_store_id, p_device_id::TEXT, p_device_token
+    );
+    v_previous_device_id := current_setting('atack.business_device_id', TRUE);
+    v_previous_device_token := current_setting('atack.business_device_token', TRUE);
+    PERFORM set_config('atack.business_device_id', p_device_id::TEXT, TRUE);
+    PERFORM set_config('atack.business_device_token', p_device_token, TRUE);
+    v_result := public.process_customer_payment(p_store_id, p_operation_id, p_payload);
+    PERFORM set_config('atack.business_device_id', COALESCE(v_previous_device_id, ''), TRUE);
+    PERFORM set_config('atack.business_device_token', COALESCE(v_previous_device_token, ''), TRUE);
+    RETURN v_result;
+END;
+$customer_payment_with_device_c3$;
+
+CREATE OR REPLACE FUNCTION public.process_supplier_payment(
+    p_store_id UUID,
+    p_operation_id UUID,
+    p_payload JSONB,
+    p_device_id UUID,
+    p_device_token TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $supplier_payment_with_device_c3$
+DECLARE
+    v_result JSONB;
+    v_previous_device_id TEXT;
+    v_previous_device_token TEXT;
+BEGIN
+    PERFORM public.assert_sync_device_credential(
+        p_store_id, p_device_id::TEXT, p_device_token
+    );
+    v_previous_device_id := current_setting('atack.business_device_id', TRUE);
+    v_previous_device_token := current_setting('atack.business_device_token', TRUE);
+    PERFORM set_config('atack.business_device_id', p_device_id::TEXT, TRUE);
+    PERFORM set_config('atack.business_device_token', p_device_token, TRUE);
+    v_result := public.process_supplier_payment(p_store_id, p_operation_id, p_payload);
+    PERFORM set_config('atack.business_device_id', COALESCE(v_previous_device_id, ''), TRUE);
+    PERFORM set_config('atack.business_device_token', COALESCE(v_previous_device_token, ''), TRUE);
+    RETURN v_result;
+END;
+$supplier_payment_with_device_c3$;
+
+CREATE OR REPLACE FUNCTION public.process_product_price_update(
+    p_store_id UUID,
+    p_operation_id UUID,
+    p_payload JSONB,
+    p_device_id UUID,
+    p_device_token TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $product_price_with_device_c3$
+DECLARE
+    v_result JSONB;
+    v_previous_device_id TEXT;
+    v_previous_device_token TEXT;
+BEGIN
+    PERFORM public.assert_sync_device_credential(
+        p_store_id, p_device_id::TEXT, p_device_token
+    );
+    v_previous_device_id := current_setting('atack.business_device_id', TRUE);
+    v_previous_device_token := current_setting('atack.business_device_token', TRUE);
+    PERFORM set_config('atack.business_device_id', p_device_id::TEXT, TRUE);
+    PERFORM set_config('atack.business_device_token', p_device_token, TRUE);
+    v_result := public.process_product_price_update(p_store_id, p_operation_id, p_payload);
+    PERFORM set_config('atack.business_device_id', COALESCE(v_previous_device_id, ''), TRUE);
+    PERFORM set_config('atack.business_device_token', COALESCE(v_previous_device_token, ''), TRUE);
+    RETURN v_result;
+END;
+$product_price_with_device_c3$;
+
+-- ---------------------------------------------------------------------------
+-- 9. Privileges: the new helpers stay internal. Authenticated clients may
+-- execute only the device-bound overloads; the tokenless money and price
+-- overloads stay callable by the internal wrappers and the migration owner.
 -- ---------------------------------------------------------------------------
 REVOKE ALL ON FUNCTION public.process_sale_invoice_pre_accounting(UUID,UUID,JSONB)
   FROM PUBLIC, anon, authenticated;
@@ -1045,14 +1235,27 @@ REVOKE ALL ON FUNCTION public.process_customer_payment_pre_accounting(UUID,UUID,
 REVOKE ALL ON FUNCTION public.process_supplier_payment_pre_accounting(UUID,UUID,JSONB)
   FROM PUBLIC, anon, authenticated;
 
--- The tokenless sale overload stays internal: authenticated clients must use the
--- device-bound overload, exactly as the device binding migration requires.
 REVOKE ALL ON FUNCTION public.process_sale_invoice(UUID,UUID,JSONB)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB) TO authenticated;
+REVOKE ALL ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.process_product_price_update(UUID,UUID,JSONB)
+  FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB,UUID,TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB,UUID,TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.process_product_price_update(UUID,UUID,JSONB,UUID,TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.process_customer_payment(UUID,UUID,JSONB,UUID,TEXT)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.process_supplier_payment(UUID,UUID,JSONB,UUID,TEXT)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.process_product_price_update(UUID,UUID,JSONB,UUID,TEXT)
+  TO authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 10. Postconditions.
@@ -1067,13 +1270,21 @@ BEGIN
        'public._c3_conflict_result(uuid,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'C3 postcondition failed: authenticated can execute the conflict lookup';
   END IF;
-  IF NOT has_function_privilege('authenticated',
+  IF has_function_privilege('authenticated',
        'public.process_customer_payment(uuid,uuid,jsonb)','EXECUTE')
-     OR NOT has_function_privilege('authenticated',
+     OR has_function_privilege('authenticated',
        'public.process_supplier_payment(uuid,uuid,jsonb)','EXECUTE')
-     OR NOT has_function_privilege('authenticated',
+     OR has_function_privilege('authenticated',
        'public.process_product_price_update(uuid,uuid,jsonb)','EXECUTE') THEN
-    RAISE EXCEPTION 'C3 postcondition failed: an authenticated business RPC lost its grant';
+    RAISE EXCEPTION 'C3 postcondition failed: authenticated can execute a tokenless money RPC';
+  END IF;
+  IF NOT has_function_privilege('authenticated',
+       'public.process_customer_payment(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+     OR NOT has_function_privilege('authenticated',
+       'public.process_supplier_payment(uuid,uuid,jsonb,uuid,text)','EXECUTE')
+     OR NOT has_function_privilege('authenticated',
+       'public.process_product_price_update(uuid,uuid,jsonb,uuid,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'C3 postcondition failed: authenticated lost a device-bound money RPC grant';
   END IF;
 
   IF NOT EXISTS (

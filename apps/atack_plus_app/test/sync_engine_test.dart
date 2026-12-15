@@ -443,6 +443,112 @@ void main() {
     },
   );
 
+  test(
+    'defers the push batch on a retryable response and recovers without loss or duplicate',
+    () async {
+      const firstOperationId = '123e4567-e89b-42d3-a456-426614174110';
+      const secondOperationId = '123e4567-e89b-42d3-a456-426614174111';
+      await _enqueueSale(store, firstOperationId, userId);
+      await _enqueueSale(store, secondOperationId, userId);
+      final before = await store.pendingOperations(storeId);
+      final beforePayloads = <String, Map<String, Object?>>{
+        for (final operation in before)
+          operation.operationId: operation.payload,
+      };
+      final sentPayloads = <String, Map<String, Object?>>{};
+      var firstAttempts = 0;
+      var secondAttempts = 0;
+      final observedDelays = <Duration>[];
+      final gateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_sale_invoice') {
+          final operationId = parameters['p_operation_id']! as String;
+          sentPayloads[operationId] =
+              (parameters['p_payload']! as Map).cast<String, Object?>();
+          if (operationId == firstOperationId) {
+            firstAttempts++;
+            return <String, Object?>{
+              'success': false,
+              'retryable': true,
+              'error_code': '40001',
+              'error': 'serialization failure',
+            };
+          }
+          secondAttempts++;
+          return {'success': true, 'replayed': false};
+        }
+        return _emptySyncPage(function, parameters);
+      });
+
+      final result = await _engine(
+        database,
+        credential,
+        client,
+        gateway,
+        delay: (duration) async => observedDelays.add(duration),
+      ).synchronize();
+
+      expect(firstAttempts, 4);
+      expect(secondAttempts, 0);
+      expect(observedDelays, [
+        const Duration(milliseconds: 500),
+        const Duration(seconds: 2),
+        const Duration(seconds: 8),
+      ]);
+      expect(result.syncedOperations, 0);
+      expect(result.conflictedOperations, 0);
+      expect(result.failedOperations, 0);
+      expect(result.pendingOperations, 2);
+      expect(sentPayloads.keys.toSet(), {firstOperationId});
+      expect(sentPayloads[firstOperationId], beforePayloads[firstOperationId]);
+      final rows = await (await database.open()).query(
+        'sync_outbox',
+        orderBy: 'created_at, operation_id',
+      );
+      expect(rows, hasLength(2));
+      expect(
+        rows.map((row) => row['operation_id']).toSet(),
+        {firstOperationId, secondOperationId},
+      );
+      expect(rows.every((row) => row['status'] == 'PENDING'), isTrue);
+      expect(rows.first['attempt_count'], 4);
+      expect(rows.last['attempt_count'], 0);
+      final after = await store.pendingOperations(storeId);
+      for (final operation in after) {
+        expect(operation.payload, beforePayloads[operation.operationId]);
+      }
+
+      // Recovery uses the same operation IDs and applies each operation once.
+      final applied = <String>{};
+      final recoveryCalls = <String>[];
+      final recoveryGateway = _FakeSyncRpcGateway((function, parameters) async {
+        if (function == 'process_sale_invoice') {
+          final operationId = parameters['p_operation_id']! as String;
+          recoveryCalls.add(operationId);
+          final firstApplication = applied.add(operationId);
+          return {
+            'success': true,
+            'replayed': !firstApplication,
+          };
+        }
+        return _emptySyncPage(function, parameters);
+      });
+      final recoveryResult = await _engine(
+        database,
+        credential,
+        client,
+        recoveryGateway,
+      ).synchronize();
+
+      expect(recoveryCalls, [firstOperationId, secondOperationId]);
+      expect(applied, {firstOperationId, secondOperationId});
+      expect(recoveryResult.syncedOperations, 2);
+      expect(recoveryResult.pendingOperations, 0);
+      expect(recoveryResult.conflictedOperations, 0);
+      final finalRows = await (await database.open()).query('sync_outbox');
+      expect(finalRows.every((row) => row['status'] == 'SYNCED'), isTrue);
+    },
+  );
+
   test('sends sale returns to the sale-return RPC', () async {
     const operationId = '123e4567-e89b-42d3-a456-426614174021';
     await store.enqueueOperation(
@@ -529,6 +635,14 @@ void main() {
     expect(result.syncedOperations, SyncOperationType.values.length);
     expect(result.pendingOperations, 0);
     expect(calls['process_sale_invoice']!['p_device_token'], deviceToken);
+    for (final function in <String>[
+      'process_customer_payment',
+      'process_supplier_payment',
+      'process_product_price_update',
+    ]) {
+      expect(calls[function]!['p_device_id'], deviceId, reason: function);
+      expect(calls[function]!['p_device_token'], deviceToken, reason: function);
+    }
     expect(calls['create_stock_transfer']!['p_device_token'], isNull);
     expect(
       (calls['create_stock_transfer']!['p_payload']

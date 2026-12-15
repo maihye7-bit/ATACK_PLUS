@@ -539,14 +539,18 @@ CUSTOMER_SALE_RESULT="$(rpc_call "$SELLER_TOKEN" "process_sale_invoice" "$CUSTOM
 [[ "$(jq -r '.success' <<<"$CUSTOMER_SALE_RESULT")" == "true" ]] || { echo "Unpaid customer sale failed: $CUSTOMER_SALE_RESULT" >&2; exit 1; }
 
 CUSTOMER_PAYMENT_PAYLOAD="$(jq -nc --arg id "$CUSTOMER_PAYMENT_ID" --arg customer "$CUSTOMER_A" '{id:$id,customer_id:$customer,amount:3,payment_method:"CARD"}')"
-CUSTOMER_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$CUSTOMER_PAYMENT_OPERATION" --argjson payload "$CUSTOMER_PAYMENT_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+CUSTOMER_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$CUSTOMER_PAYMENT_OPERATION" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$CUSTOMER_PAYMENT_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 CUSTOMER_PAYMENT_RESULT="$(rpc_call "$SELLER_TOKEN" "process_customer_payment" "$CUSTOMER_PAYMENT_ARGS")"
 [[ "$(jq -r '.success' <<<"$CUSTOMER_PAYMENT_RESULT")" == "true" ]] || { echo "Customer payment failed: $CUSTOMER_PAYMENT_RESULT" >&2; exit 1; }
 CUSTOMER_PAYMENT_REPLAY="$(rpc_call "$SELLER_TOKEN" "process_customer_payment" "$CUSTOMER_PAYMENT_ARGS")"
 [[ "$(jq -r '.replayed' <<<"$CUSTOMER_PAYMENT_REPLAY")" == "true" ]] || { echo "Customer payment replay was not idempotent: $CUSTOMER_PAYMENT_REPLAY" >&2; exit 1; }
 
 SELLER_OWN_PAYMENT_PAYLOAD="$(jq -nc --arg id "$SELLER_OWN_PAYMENT_ID" --arg customer "$CUSTOMER_B" '{id:$id,customer_id:$customer,amount:3,payment_method:"CASH"}')"
-SELLER_OWN_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SELLER_OWN_PAYMENT_OPERATION" --argjson payload "$SELLER_OWN_PAYMENT_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+SELLER_OWN_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SELLER_OWN_PAYMENT_OPERATION" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$SELLER_OWN_PAYMENT_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 SELLER_OWN_PAYMENT_RESULT="$(rpc_call "$SELLER_TOKEN" "process_customer_payment" "$SELLER_OWN_PAYMENT_ARGS")"
 [[ "$(jq -r '.success' <<<"$SELLER_OWN_PAYMENT_RESULT")" == "true" ]] || { echo "Seller payment for own invoice failed: $SELLER_OWN_PAYMENT_RESULT" >&2; exit 1; }
 if [[ "$(psql "$DB_URL" -Atqc "SELECT invoice_id::text FROM public.payment_allocations WHERE payment_id='$SELLER_OWN_PAYMENT_ID'::uuid")" != "a5000000-0000-4000-8000-000000000017" ]]; then
@@ -555,7 +559,9 @@ if [[ "$(psql "$DB_URL" -Atqc "SELECT invoice_id::text FROM public.payment_alloc
 fi
 
 FOREIGN_ALLOCATION_PAYLOAD="$(jq -nc --arg id "a5000000-0000-4000-8000-000000000020" --arg customer "$CUSTOMER_B" '{id:$id,customer_id:$customer,amount:1,payment_method:"CASH",allocations:[{invoice_id:"a5000000-0000-4000-8000-000000000009",amount:1}]}')"
-FOREIGN_ALLOCATION_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "a5000000-0000-4000-8000-000000000021" --argjson payload "$FOREIGN_ALLOCATION_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
+FOREIGN_ALLOCATION_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "a5000000-0000-4000-8000-000000000021" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$FOREIGN_ALLOCATION_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
 expect_rpc_error "seller allocating payment to another seller's invoice" "$SELLER_TOKEN" "process_customer_payment" "$FOREIGN_ALLOCATION_ARGS" "P0001"
 
 echo "Verifying seller-specific customer payment, ledger and allocation visibility..."
@@ -573,8 +579,13 @@ OWNER_PAYMENT_ALLOCATIONS="$(curl --fail-with-body --silent --show-error "${API_
 [[ "$(jq 'length' <<<"${OWNER_PAYMENT_ALLOCATIONS}")" -eq 4 ]] || { echo "Owner cannot see all customer payment allocations: ${OWNER_PAYMENT_ALLOCATIONS}" >&2; exit 1; }
 
 SUPPLIER_PAYMENT_PAYLOAD="$(jq -nc --arg id "$SUPPLIER_PAYMENT_ID" --arg supplier "$SUPPLIER_A" '{id:$id,supplier_id:$supplier,amount:5,payment_method:"BANK_TRANSFER"}')"
-SUPPLIER_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SUPPLIER_PAYMENT_OPERATION" --argjson payload "$SUPPLIER_PAYMENT_PAYLOAD" '{p_store_id:$store,p_operation_id:$op,p_payload:$payload}')"
-expect_rpc_denied "seller paying a supplier" "$SELLER_TOKEN" "process_supplier_payment" "$SUPPLIER_PAYMENT_ARGS"
+SUPPLIER_PAYMENT_SELLER_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SUPPLIER_PAYMENT_OPERATION" \
+  --arg device "$SELLER_DEVICE_ID" --arg token "$SELLER_DEVICE_TOKEN" --argjson payload "$SUPPLIER_PAYMENT_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
+SUPPLIER_PAYMENT_ARGS="$(jq -nc --arg store "$STORE_A" --arg op "$SUPPLIER_PAYMENT_OPERATION" \
+  --arg device "$SYNC_DEVICE_A" --arg token "$SYNC_DEVICE_TOKEN" --argjson payload "$SUPPLIER_PAYMENT_PAYLOAD" \
+  '{p_store_id:$store,p_operation_id:$op,p_payload:$payload,p_device_id:$device,p_device_token:$token}')"
+expect_rpc_denied "seller paying a supplier" "$SELLER_TOKEN" "process_supplier_payment" "$SUPPLIER_PAYMENT_SELLER_ARGS"
 SUPPLIER_PAYMENT_RESULT="$(rpc_call "$OWNER_TOKEN" "process_supplier_payment" "$SUPPLIER_PAYMENT_ARGS")"
 [[ "$(jq -r '.success' <<<"$SUPPLIER_PAYMENT_RESULT")" == "true" ]] || { echo "Supplier payment failed: $SUPPLIER_PAYMENT_RESULT" >&2; exit 1; }
 SUPPLIER_PAYMENT_REPLAY="$(rpc_call "$OWNER_TOKEN" "process_supplier_payment" "$SUPPLIER_PAYMENT_ARGS")"

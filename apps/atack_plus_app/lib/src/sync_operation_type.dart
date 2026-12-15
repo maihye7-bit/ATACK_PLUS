@@ -13,7 +13,11 @@ enum SyncOperationType {
     genericPushTable: 'products',
     genericPushOperation: 'UPDATE',
   ),
-  productPriceUpdate('PRODUCT_PRICE_UPDATE', 'process_product_price_update'),
+  productPriceUpdate(
+    'PRODUCT_PRICE_UPDATE',
+    'process_product_price_update',
+    deviceCredentialDelivery: SyncDeviceCredentialDelivery.rpcParameters,
+  ),
   productUnitUpsert('PRODUCT_UNIT_UPSERT', 'process_product_unit_upsert'),
   customerCreate(
     'CUSTOMER_CREATE',
@@ -59,8 +63,16 @@ enum SyncOperationType {
     'PURCHASE_CLOSE_REMAINING',
     'process_purchase_close_remaining',
   ),
-  customerPayment('CUSTOMER_PAYMENT', 'process_customer_payment'),
-  supplierPayment('SUPPLIER_PAYMENT', 'process_supplier_payment'),
+  customerPayment(
+    'CUSTOMER_PAYMENT',
+    'process_customer_payment',
+    deviceCredentialDelivery: SyncDeviceCredentialDelivery.rpcParameters,
+  ),
+  supplierPayment(
+    'SUPPLIER_PAYMENT',
+    'process_supplier_payment',
+    deviceCredentialDelivery: SyncDeviceCredentialDelivery.rpcParameters,
+  ),
   customerReturnSettlement(
     'CUSTOMER_RETURN_SETTLEMENT',
     'process_customer_return_settlement',
