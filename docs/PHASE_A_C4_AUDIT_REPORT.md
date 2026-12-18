@@ -1,19 +1,21 @@
 # Phase A — C4 audit report (Revision 4)
 
 **Status:** Revision 4 is the audit and design baseline (2026-12-15). **C4.1 is implemented locally, pending acceptance** — see §0.
-**Branch:** `work/phase-a-foundation` at `c8d6682` (the C4.1 work is in the working tree, not committed or pushed).
-**Date:** 2026-12-15 (audit); 2026-12-17 (status update).
+**Branch:** `work/phase-a-foundation` at `0bd7be1` (C4.1 is committed and pushed; acceptance is open).
+**Date:** 2026-12-15 (audit); 2026-12-17 (status update); 2026-12-18 (checkpoint: commit and push).
 **Companion plan:** `docs/PHASE_A_C4_UNIFIED_PLAN.md` (Revision 4).
 
-## 0. Status update — 2026-12-17
+## 0. Status update — 2026-12-17 (checkpoint 2026-12-18)
 
 **C4.1 — Implemented locally, pending acceptance**
+
+**C4.1 Acceptance: OPEN. C4.2: not started. Flutter: not started. Production: not authorized.**
 
 - **Lock order hardening:** `_lock_store_sync_counter` and the reordered legacy write paths are implemented in three C4.1 migrations and tested locally on PostgreSQL 16 with pgcrypto 1.3. Covered paths: `apply_outbox_operation`, `resolve_sync_conflict`, `soft_delete_record`, `create_store_location`, `deactivate_store_location`. `resolve_sync_conflict` and `apply_outbox_operation` also revalidate the decision fields after the lock wait.
 - **Concurrency tests:** the reported two-session scenarios in `tests/phase-a-c4-1-final-concurrency.sh` and `tests/phase-a-c4-1-lock-order-prevention.sh` passed locally. Other write paths were checked statically only and were not tested concurrently.
 - **Preflight:** `preflight_invoice_stock_links(p_store_id)` is defined and tested on local fixtures. **It has not been run on a restored copy of real historical project data.**
-- **Git:** all C4.1 files are uncommitted and unpushed in the working tree (branch `work/phase-a-foundation`, HEAD `c8d6682`).
-- **Closure:** C4.1 is **not closed**. C4.2 and C4.3 have not started.
+- **Git (checkpoint 2026-12-18):** the C4.1 files are committed in `0bd7be1` (`Complete C4.1 local implementation and evidence`) and pushed to `work/phase-a-foundation`. The local branch and the remote branch both point to `0bd7be1`. `main` is unchanged at `66ea0d9`. No merge to `main`, no deploy, and no migration was applied to the project database.
+- **Closure:** C4.1 is **not closed**. Acceptance is **open** and needs `preflight_invoice_stock_links(p_store_id)` on an approved restored backup of real project data, read-only. C4.2 and C4.3 have not started.
 - **Not implemented locally:** invoice versions, correction documents, account `2120`, the payout path, `v_invoice_effective_lines`, the new C4 RPCs and all Flutter changes remain design proposals (§2).
 
 The local test run commands are in `docs/PHASE_A_C4_UNIFIED_PLAN.md` §17.
