@@ -1,0 +1,11 @@
+ M docs/PHASE_A_C4_AUDIT_REPORT.md
+ M docs/PHASE_A_C4_UNIFIED_PLAN.md
+?? docs/PHASE_A_C4_2_EXECUTION_PLAN.md
+?? docs/phase-a-c4-2-review/
+?? supabase/migrations/20261218090000_phase_a_c4_2_preflight.sql
+?? supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
+?? supabase/migrations/20261218100100_phase_a_c4_2_invoice_lifecycle_rpcs.sql
+?? supabase/migrations/20261218100200_phase_a_c4_2_sale_payment_return_integration.sql
+?? tests/phase-a-c4-2-integration-regression.sql
+?? tests/phase-a-c4-2-lifecycle-regression.sql
+?? tests/phase-a-c4-2-migration-replay.sh

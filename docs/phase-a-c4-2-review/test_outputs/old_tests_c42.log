@@ -1,0 +1,13 @@
+===== atack_test =====
+phase-a-c2-conflict-structure-regression | rc=0 | NOTICE:  PASS: Phase A C2 conflict structure, allowlist, audit actions, queue order, RLS and append-only checks
+phase-a-c3-conflict-production-regression | rc=0 | NOTICE:  PASS: C3 conflict production, durability, retry and security
+phase-a-c4-1-corrective-regression | rc=0 | 
+phase-a-c4-1-final-corrective-regression | rc=0 | NOTICE:  PASS: C4.1 final corrective regression (post-lock revalidation, retries, idempotency, lazy counter cleanup, isolation)
+phase-a-c4-1-preflight-lock-ordering-regression | rc=0 | NOTICE:  C4.1 preflight and lock ordering regression passed
+phase3-accounting-regression | rc=3 | ERROR:  Payment exceeds outstanding supplier debt
+phase3-return-settlement-integrity-regression | rc=0 | NOTICE:  PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay
+phase3-return-settlement-regression | rc=0 | NOTICE:  PASS: debt-first cash refunds, anonymous return liability, owner-only one-time settlement, balanced journals and original sale location
+phase3-purchase-return-source-regression | rc=0 | NOTICE:  PASS: purchase returns enforce original source, aggregate received quantity across receipt and compatibility paths, atomic rejection, and supplier-credit-only settlement
+sales-return-allocation-global-invariant | rc=0 | 
+phase-a-c4-2-lifecycle-regression | rc=0 | NOTICE:  C4.2 Phase 1 lifecycle regression passed
+phase-a-c4-2-integration-regression | rc=0 | NOTICE:  C4.2 Phase 1 integration regression passed

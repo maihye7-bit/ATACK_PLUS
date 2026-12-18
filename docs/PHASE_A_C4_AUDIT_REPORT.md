@@ -1,21 +1,21 @@
 # Phase A — C4 audit report (Revision 4)
 
-**Status:** Revision 4 is the audit and design baseline (2026-12-15). **C4.1 is implemented locally, pending acceptance** — see §0.
-**Branch:** `work/phase-a-foundation` at `0bd7be1` (C4.1 is committed and pushed; acceptance is open).
-**Date:** 2026-12-15 (audit); 2026-12-17 (status update); 2026-12-18 (checkpoint: commit and push).
-**Companion plan:** `docs/PHASE_A_C4_UNIFIED_PLAN.md` (Revision 4).
+**Status:** Revision 4 is the audit and design baseline (2026-12-15). **C4.1 is closed administratively; Production Acceptance remains OPEN** (owner decision 2026-12-18, §10). **C4.2 is in final audit/planning; execution of the plan waits for one owner approval** (§11).
+**Branch:** `work/phase-a-foundation` at `1bd23ec6e7a9ebefc2bb4c5fa584002e36ad03e3` (updated locally by Fast-forward only; C4.2 has not started coding).
+**Date:** 2026-12-15 (audit); 2026-12-17 (status update); 2026-12-18 (checkpoint, owner decision on closure distinction, branch Fast-forward to `1bd23ec`).
+**Companion plans:** `docs/PHASE_A_C4_UNIFIED_PLAN.md` (Revision 4) and `docs/PHASE_A_C4_2_EXECUTION_PLAN.md` (C4.2 final execution plan).
 
 ## 0. Status update — 2026-12-17 (checkpoint 2026-12-18)
 
-**C4.1 — Implemented locally, pending acceptance**
+**C4.1 — Closed administratively (scope implemented and tested locally); Production Acceptance: OPEN** (owner decision 2026-12-18, §10).
 
-**C4.1 Acceptance: OPEN. C4.2: not started. Flutter: not started. Production: not authorized.**
+**C4.1 Production Acceptance: OPEN. C4.2: final audit/plan ready, execution not started and not yet approved. Flutter UI: not started. Production: not authorized.**
 
 - **Lock order hardening:** `_lock_store_sync_counter` and the reordered legacy write paths are implemented in three C4.1 migrations and tested locally on PostgreSQL 16 with pgcrypto 1.3. Covered paths: `apply_outbox_operation`, `resolve_sync_conflict`, `soft_delete_record`, `create_store_location`, `deactivate_store_location`. `resolve_sync_conflict` and `apply_outbox_operation` also revalidate the decision fields after the lock wait.
 - **Concurrency tests:** the reported two-session scenarios in `tests/phase-a-c4-1-final-concurrency.sh` and `tests/phase-a-c4-1-lock-order-prevention.sh` passed locally. Other write paths were checked statically only and were not tested concurrently.
 - **Preflight:** `preflight_invoice_stock_links(p_store_id)` is defined and tested on local fixtures. **It has not been run on a restored copy of real historical project data.**
 - **Git (checkpoint 2026-12-18):** the C4.1 files are committed in `0bd7be1` (`Complete C4.1 local implementation and evidence`) and pushed to `work/phase-a-foundation`. The local branch and the remote branch both point to `0bd7be1`. `main` is unchanged at `66ea0d9`. No merge to `main`, no deploy, and no migration was applied to the project database.
-- **Closure:** C4.1 is **not closed**. Acceptance is **open** and needs `preflight_invoice_stock_links(p_store_id)` on an approved restored backup of real project data, read-only. C4.2 and C4.3 have not started.
+- **Closure (updated 2026-12-18):** C4.1 is **closed administratively** and the project moved to C4.2, while **Production Acceptance remains OPEN**. This distinction is recorded in §10 and must not be removed. Acceptance still needs `preflight_invoice_stock_links(p_store_id)` on an approved restored backup of real project data, read-only, and the remaining lifecycle acceptance. C4.2 execution has not started; its final plan is §11.
 - **Not implemented locally:** invoice versions, correction documents, account `2120`, the payout path, `v_invoice_effective_lines`, the new C4 RPCs and all Flutter changes remain design proposals (§2).
 
 The local test run commands are in `docs/PHASE_A_C4_UNIFIED_PLAN.md` §17.
@@ -119,3 +119,32 @@ Closure conditions:
 ## 9. تصحيح توثيقي — 2026-12-18
 
 يُصحح هذا القسم عبارة §8 التي صنّفت دورة حياة الفاتورة وحساب `2120` ومسار الاسترداد كتبعيات مؤجلة غير مكتملة. لم يذكر المالك أنها غير مكتملة، ولم يكن لدينا تدقيق شامل حديث يثبت ذلك. حالتها الفعلية **غير محسومة في هذا السجل**؛ ويجب التحقق منها من الشيفرة والترحيلات والاختبارات قبل أي حكم. قرار إغلاق C4.1 والانتقال إلى C4.2 لا يتغير. على تدقيق C4.2 أن يحدد الموجود فعلاً ويمنع تكرار تنفيذه.
+
+---
+
+## 10. قرار المالك — حالة C4.1 — 2026-12-18
+
+اعتُمد التمييز بين نوعين من الإغلاق، ولا يُحذف ولا يُعتبر أحد القرارين ناسخاً للآخر:
+
+| الحالة | القرار |
+|---|---|
+| الإغلاق الإداري والانتقال إلى المرحلة التالية | **مغلق** |
+| القبول التقني الكامل — Production Acceptance | **مفتوح** |
+
+- الإغلاق الإداري قرار لوقف الدوران في المرحلة والانتقال إلى الأمام، وليس شهادة اجتياز قبول لدورة حياة الفاتورة.
+- Production Acceptance يبقى مفتوحاً ويحتاج preflight على نسخة Backup معتمدة واختبارات القبول الكاملة وبوابة الإنتاج.
+- الفرع المحلي `work/phase-a-foundation` حُدِّث من `bde9a1f` إلى `1bd23ec` بـ**Fast-forward فقط** بعد التحقق من نظافة الشجرة وعدم وجود commits محلية غير موجودة على البعيد. لم يُستخدم `reset --hard`، ولم يُعد كتب التاريخ.
+
+---
+
+## 11. حالة C4.2 — تدقيق نهائي وخطة تنفيذ — 2026-12-18
+
+**النطاق معتمد من المالك بشروط ستة مسجلة في `docs/PHASE_A_C4_2_EXECUTION_PLAN.md` §0.2. لا تنفيذ برمجي بعد؛ الخطة في انتظار موافقة واحدة.**
+
+نتيجة التدقيق النهائي من المصدر عند `1bd23ec`:
+- موجود فعلاً حيث يُستخدَم ولا يُعاد بناؤه: `process_sale_return` (بواجهتها العامة و`process_sale_return_pre_accounting`)، `process_customer_return_settlement`، `process_purchase_return`، `_lock_store_sync_counter`، `_claim_business_operation`، `preflight_invoice_stock_links`، بنية تعارضات C2، وتسجيل `PENDING/QUEUED` في `_record_sync_conflict`.
+- غير موجود ويجب إنشاؤه: ربط `invoice_item_id` بحركة المخزون، إصدارات الفاتورة، مستندات التصحيح ومراجعات البنود و`v_invoice_effective_lines`، حساب `2120`، أنواع مصادر اليومية الثلاثة وربط القيد بقيده الأصلي، RPCs الإلغاء/التعديل/عكس التسوية/دفع الاسترداد، كشف `INVOICE` بالإصدارات، `resolve_invoice_conflict` و`cancel_sync_conflict`، فتح `QUEUED`، `sync_operation_outcomes`، وحالتا Outbox النهائيتان `RESOLVED`/`CANCELLED`.
+- تصحيح مواءمة محاسبي (وفق ملاحظة المالك على المسودة): البيع يقيّد دائن `4000`، والمرتجع القائم يقيّد مدين `4010` (Sales Returns). الإلغاء/التعديل عكس/تصحيح للبيع نفسه فيُقيَّد على `4000` (مدين عند النقص/الإلغاء، دائن عند الزيادة) مع `reverses_journal_entry_id` لقيد `SALE`، ويبقى `4010` حصراً للمرتجعات الفعلية؛ والمسارات متبادلة الإقصاء (`INVOICE_HAS_RETURN` / رفض الفاتورة الملغاة) لمنع الاحتساب المزدوج. التفصيل في `PHASE_A_C4_2_EXECUTION_PLAN.md` §3 (المرحلة 2).
+- الشرط الخامس (منع إعادة الإرسال حتى بعد إعادة تشغيل التطبيق أو المزامنة) يحتاج، إضافة إلى حالات الخادم و`sync_operation_outcomes`، تعديلات محصورة في طبقة المزامنة المحلية (SQLite/OfflineStore/SyncEngine) في المرحلة 3، بلا أي واجهة UI جديدة.
+
+الخطة التفصيلية الكاملة، والمراحل الثلاث، والملفات المخططة، ومصفوفة الاختبارات ومعايير الخروج: `docs/PHASE_A_C4_2_EXECUTION_PLAN.md`.
