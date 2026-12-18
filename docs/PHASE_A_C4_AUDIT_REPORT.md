@@ -104,3 +104,12 @@ Closure conditions:
 6. Migration replay and preflight evidence from a copy of real data.
 7. Final C4 report and independent review before deployment.
 8. No Flutter UI is part of C4; any owner screen needs separate approval.
+
+
+---
+
+## 8. قرار المرحلة — 2026-12-18
+
+أُغلقت C4.1 إدارياً ضمن نطاق ما نُفّذ واختُبر محلياً، مع تسجيل دورة حياة الفاتورة الكاملة وحساب 2120 ومسار الاسترداد كتبعيات مؤجلة لا كوظائف مكتملة. فحص بيانات STAGING للقراءة فقط أظهر عدم وجود فواتير أو حركات مخزون تاريخية، ولذلك أُغلق فحص الربط التاريخي على أنه N/A حالياً. لم تُطبّق migrations على STAGING.
+
+الانتقال إلى C4.2 يبدأ بتدقيق وإعادة مواءمة التبعيات؛ لا يبدأ التنفيذ البرمجي قبل خطة موحدة تغطي المتطلبات المؤجلة واعتمادها. لا دمج أو نشر أو Flutter UI، ولا تغيير في قواعد البيانات ضمن هذا القرار.
