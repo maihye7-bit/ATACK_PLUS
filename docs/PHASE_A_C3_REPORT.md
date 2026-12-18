@@ -1,8 +1,8 @@
 # Phase A — C3 report (conflict production)
 
-**Status:** implemented and verified locally on `work/phase-a-foundation`. **Not** pushed, **not** deployed.
-**Branch:** `work/phase-a-foundation` (the C3 branch was fast-forward merged at commit `801565e`; later C3 closure changes are in the working tree).
-**Baseline commits:** `f240d8c` (migration and tests), `23144df` (report), `801565e` (R1–R3 deferral and expected baselines).
+**Status:** implemented, verified, committed and pushed on `work/phase-a-foundation` at `c8d6682`. **Not** deployed.
+**Branch:** `work/phase-a-foundation` (the C3 branch was fast-forward merged at commit `801565e`; the C3 closure changes are committed in `c8d6682`).
+**Baseline commits:** `f240d8c` (migration and tests), `23144df` (report), `801565e` (R1–R3 deferral and expected baselines), `c8d6682` (device-bound C3 money and price RPCs, closure evidence and report).
 **Date:** 2026-12-15. **Input:** approved contract revision 3 (C1), C2 structure, and the owner's approved C3 closure plan (seven stages, three decisions).
 
 ## 1. What C3 adds
