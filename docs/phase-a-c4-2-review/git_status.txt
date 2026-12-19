@@ -3,7 +3,5 @@
  M docs/phase-a-c4-2-review/full_phase1.patch
  M docs/phase-a-c4-2-review/git_diff_stat.txt
  M docs/phase-a-c4-2-review/git_status.txt
- M docs/phase-a-c4-2-review/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
  M docs/phase-a-c4-2-review/tracked_changes.diff
- M supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
 ?? .pgsetup/

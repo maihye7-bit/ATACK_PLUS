@@ -244,4 +244,26 @@ correction commit adds these steps:
 - C4.2 Phase 1 two-session concurrency regression
 - C4.2 Phase 1 migration replay regression
 
-The GitHub Actions run for the correction commit is recorded after the push.
+### CI result on `bc0b282` (run 50476291884)
+
+All steps through the focused search-path regression passed, including every
+C4.2 step:
+
+- C4.2 Phase 1 lifecycle regression — PASS
+- C4.2 Phase 1 integration regression — PASS (includes `I2e`)
+- C4.2 Phase 1 two-session concurrency regression — PASS
+- C4.2 Phase 1 migration replay regression — PASS
+- internal function search_path regression — PASS
+
+The job then failed at **Run real two-session Outbox deadlock regression**
+(`tests/phase2-outbox-real-deadlock.sh`) after a 30-second barrier timeout.
+This test is outside C4.2. Its trigger waits for two sessions to reach a shared
+barrier before inserting a category, but `apply_outbox_operation` now takes the
+per-store sync counter lock first (C4.1). Two operations in the same store
+serialize there, so the second session cannot reach the barrier and the first
+times out. Reproduced locally with the same result. The test's deadlock
+expectation is incompatible with same-store counter serialization; it needs a
+separate repair decision (two-store fixture or revised expectation).
+
+**Acceptance remains OPEN** until that pre-existing CI blocker is resolved and
+a full green run exists on the correction commit.

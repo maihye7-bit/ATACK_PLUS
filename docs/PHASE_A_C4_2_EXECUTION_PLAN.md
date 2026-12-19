@@ -49,6 +49,7 @@
 7. حُدثت وثائق الحالة، وأضيفت اختبارات C4.2 وconcurrency وreplay إلى `sql-migrations-smoke.yml`؛ نتائج CI تُسجل بعد الدفع.
 8. أول تشغيل CI على التزام التصحيحات كشف فشلاً في `phase2-concurrency.sh`: trigger تخصيصات الدفع كان يقارن مجموع التخصيصات السابقة + الجديدة مع `remaining_amount` الذي خُصمت منه التخصيصات نفسها. أُصلح ليقارن المبلغ الجديد فقط مع الرصيد المتبقي (مع إرجاع المبلغ القديم عند UPDATE)، وأضيف اختبار `I2e` يفرض ترتيب 40 ثم 30.
 9. إعادة تعريف `validate_payment_allocations` في migration 2 أسقطت `search_path` المثبت من `20261210150000`؛ أُعيد `SET search_path=pg_catalog,extensions,public,pg_temp`، ونجح `phase3-internal-search-path-regression.sql` على سلسلة جديدة.
+10. CI على `bc0b282` نجح في كل خطوات C4.2 وsearch_path، ثم توقف في `phase2-outbox-real-deadlock.sh` (خارج C4.2): قفل عدّاد المتجر من C4.1 يمنع جلستي نفس المتجر من الوصول إلى حاجز الاختبار. يحتاج قراراً منفصلاً لإصلاح الاختبار (متجران أو توقع جديد)؛ القبول يبقى مفتوحاً حتى تشغيل أخضر كامل.
 
 ### 0.5 مقارنة سلوك `process_sale_return_pre_accounting`
 
