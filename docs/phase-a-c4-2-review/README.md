@@ -291,6 +291,26 @@ every 20 ms, and holds its own marker for 0.25 s after the peer confirmed it.
 The C3 test passed 3 of 3 fresh-database runs locally after the change. The C4.1
 store counter lock and every payment or conflict rule are unchanged.
 
-**Acceptance remains OPEN** until a full green run exists on the corrected
-commit. Two known CI blockers remain outside the C4.2 code: the C3 barrier
-(fixed in this commit) and the pre-existing Outbox deadlock test.
+### CI result on `c57a746` (run 50508065946)
+
+The C3 barrier fix works in CI:
+
+- Phase A C3 two-session concurrency regression — **PASS** (both scenarios;
+  `PASS: C3 two-session sale serialization`, `PASS: C3 two-session payment serialization`)
+- internal function search_path regression — **PASS** (the step now runs and is
+  no longer skipped)
+- every C4.2 step and `phase3-accounting-regression` — PASS
+- Run real two-session Outbox deadlock regression — **FAIL**
+  (`Barrier timeout (30s). Other sessions: pid=578 state=active`)
+- Run authenticated Push and Outbox regression — **SKIPPED**
+
+So the C3 blocker is gone. The only remaining red step is the pre-existing
+Outbox deadlock test. Its diagnostic shows the second session connected and
+active, but blocked on the C4.1 per-store sync counter lock inside
+`apply_outbox_operation`, while the first session waits at the trigger barrier.
+Two same-store Outbox operations can no longer enter that function at the same
+time, so the test cannot create the deadlock it expects. This is a test design
+issue that needs an owner decision; the C4.2 code is not involved.
+
+**Acceptance remains OPEN** until a full green run exists. Every C4.2 and C3
+step is green; only the pre-existing Outbox test is still red.
