@@ -61,6 +61,7 @@ BEGIN
   v_res := public.process_sale_return(v_store,'c4400000-0000-4000-8000-000000010003',
     jsonb_build_object('id','c4400000-0000-4000-8000-000000050001','invoice_id','c4400000-0000-4000-8000-000000020001',
       'return_number','RET-1','refund_method','CREDIT',
+      'expected_billing_version',2,'expected_settlement_version',2,
       'items',jsonb_build_array(jsonb_build_object('invoice_item_id','c4400000-0000-4000-8000-000000030001',
         'product_id',v_p1,'quantity',2,'unit_id','pcs'))));
   IF (v_res->>'total_amount')::NUMERIC <> 20 THEN
@@ -84,6 +85,7 @@ BEGIN
     PERFORM public.process_sale_return(v_store,'c4400000-0000-4000-8000-000000010004',
       jsonb_build_object('id','c4400000-0000-4000-8000-000000050002','invoice_id','c4400000-0000-4000-8000-000000020001',
         'return_number','RET-2','refund_method','CREDIT',
+        'expected_billing_version',2,'expected_settlement_version',3,
         'items',jsonb_build_array(jsonb_build_object('invoice_item_id','c4400000-0000-4000-8000-000000030001',
           'product_id',v_p1,'quantity',2,'unit_id','pcs'))));
     RAISE EXCEPTION 'I3b: return above effective quantity accepted';
@@ -110,6 +112,82 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM NOT LIKE 'Original sale invoice not found%' THEN RAISE; END IF;
   END;
+
+  -- I3d: a stale return after an amendment records INVOICE and writes nothing.
+  PERFORM public.process_sale_invoice(v_store,'c4400000-0000-4000-8000-000000010017',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000020009','invoice_number','INV-9',
+      'customer_id',v_cust,'payment_method','CASH',
+      'items',jsonb_build_array(jsonb_build_object('id','c4400000-0000-4000-8000-000000030009',
+        'product_id',v_p1,'quantity',2,'unit_id','pcs','unit_price',10))));
+  PERFORM public.process_invoice_amendment(v_store,'c4400000-0000-4000-8000-000000010018',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000040003','invoice_id','c4400000-0000-4000-8000-000000020009',
+      'expected_billing_version',1,'expected_settlement_version',1,'reason','INTEGRATION STALE RETURN',
+      'lines',jsonb_build_array(jsonb_build_object('action','CHANGE_QTY',
+        'invoice_item_id','c4400000-0000-4000-8000-000000030009','quantity',1))));
+  v_res := public.process_sale_return(v_store,'c4400000-0000-4000-8000-000000010019',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000050005','invoice_id','c4400000-0000-4000-8000-000000020009',
+      'return_number','RET-5','refund_method','CREDIT',
+      'expected_billing_version',1,'expected_settlement_version',1,
+      'items',jsonb_build_array(jsonb_build_object('invoice_item_id','c4400000-0000-4000-8000-000000030009',
+        'product_id',v_p1,'quantity',1,'unit_id','pcs'))));
+  IF COALESCE((v_res->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
+     OR (v_res->>'conflict_type') IS DISTINCT FROM 'INVOICE' THEN
+    RAISE EXCEPTION 'I3d: stale return was not recorded as an INVOICE conflict: %', v_res;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.sales_returns WHERE id='c4400000-0000-4000-8000-000000050005')
+     OR EXISTS (SELECT 1 FROM public.return_items WHERE return_id='c4400000-0000-4000-8000-000000050005')
+     OR EXISTS (SELECT 1 FROM public.stock_movements WHERE reference_id='c4400000-0000-4000-8000-000000050005') THEN
+    RAISE EXCEPTION 'I3d: stale return wrote a business row';
+  END IF;
+  SELECT * INTO v_inv FROM public.invoices WHERE id='c4400000-0000-4000-8000-000000020009';
+  IF v_inv.billing_version <> 2 OR v_inv.settlement_version <> 2 THEN
+    RAISE EXCEPTION 'I3d: stale return changed invoice versions';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.sync_conflicts
+                  WHERE operation_id='c4400000-0000-4000-8000-000000010019'
+                    AND conflict_type='INVOICE' AND record_uuid='c4400000-0000-4000-8000-000000020009') THEN
+    RAISE EXCEPTION 'I3d: stale return conflict was not stored';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.sync_conflict_events e
+                  JOIN public.sync_conflicts c ON c.id=e.conflict_id
+                 WHERE c.operation_id='c4400000-0000-4000-8000-000000010019'
+                   AND e.reason_code='INVOICE_BILLING_VERSION_CHANGED') THEN
+    RAISE EXCEPTION 'I3d: stale return reason code wrong';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.sync_conflicts
+                  WHERE operation_id='c4400000-0000-4000-8000-000000010019'
+                    AND local_record_json ? 'billing_version'
+                    AND remote_record_json ? 'billing_version') THEN
+    RAISE EXCEPTION 'I3d: conflict snapshots do not contain billing_version';
+  END IF;
+  -- The same operation replayed returns the stored conflict, not success.
+  v_res := public.process_sale_return(v_store,'c4400000-0000-4000-8000-000000010019',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000050005','invoice_id','c4400000-0000-4000-8000-000000020009',
+      'return_number','RET-5','refund_method','CREDIT',
+      'expected_billing_version',1,'expected_settlement_version',1,
+      'items',jsonb_build_array(jsonb_build_object('invoice_item_id','c4400000-0000-4000-8000-000000030009',
+        'product_id',v_p1,'quantity',1,'unit_id','pcs'))));
+  IF COALESCE((v_res->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
+     OR COALESCE((v_res->>'replayed')::BOOLEAN,FALSE) IS TRUE THEN
+    RAISE EXCEPTION 'I3d: replayed stale return was not a conflict: %', v_res;
+  END IF;
+  IF (SELECT count(*) FROM public.sync_conflicts
+       WHERE operation_id='c4400000-0000-4000-8000-000000010019') <> 1 THEN
+    RAISE EXCEPTION 'I3d: replay stored a second conflict';
+  END IF;
+  -- A stale settlement_version alone does not block a correct return.
+  v_res := public.process_sale_return(v_store,'c4400000-0000-4000-8000-000000010020',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000050006','invoice_id','c4400000-0000-4000-8000-000000020009',
+      'return_number','RET-6','refund_method','CREDIT',
+      'expected_billing_version',2,'expected_settlement_version',1,
+      'items',jsonb_build_array(jsonb_build_object('invoice_item_id','c4400000-0000-4000-8000-000000030009',
+        'product_id',v_p1,'quantity',1,'unit_id','pcs'))));
+  IF COALESCE((v_res->>'conflict')::BOOLEAN,FALSE) IS TRUE THEN
+    RAISE EXCEPTION 'I3e: stale settlement_version blocked a correct return: %', v_res;
+  END IF;
+  IF (SELECT total_amount FROM public.sales_returns WHERE id='c4400000-0000-4000-8000-000000050006') <> 10 THEN
+    RAISE EXCEPTION 'I3e: return with stale settlement_version did not commit';
+  END IF;
 
   -- I2: customer payment bumps settlement_version once per allocated invoice.
   PERFORM public.process_sale_invoice(v_store,'c4400000-0000-4000-8000-000000010008',

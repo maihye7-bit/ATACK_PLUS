@@ -1,4 +1,1 @@
-psql:tests/phase3-accounting-regression.sql:406: ERROR:  Payment exceeds outstanding supplier debt
-CONTEXT:  PL/pgSQL function process_supplier_payment_pre_accounting(uuid,uuid,jsonb) line 39 at RAISE
-PL/pgSQL function process_supplier_payment(uuid,uuid,jsonb) line 6 at assignment
-PL/pgSQL function inline_code_block line 219 at assignment
+psql:tests/phase3-accounting-regression.sql:406: NOTICE:  PASS: default COA, sale/purchase/payment/return journals, bank-vs-cash mapping, deferred balance guard and store-scoped trial balance

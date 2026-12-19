@@ -116,6 +116,22 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase3-accounting-regression.sql"
+      - name: Run C4.2 Phase 1 lifecycle regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c4-2-lifecycle-regression.sql"
+      - name: Run C4.2 Phase 1 integration regression
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1 -f "tests/phase-a-c4-2-integration-regression.sql"
+      - name: Run C4.2 Phase 1 two-session concurrency regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase-a-c4-2-two-session-concurrency.sh
+      - name: Run C4.2 Phase 1 migration replay regression
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/phase-a-c4-2-migration-replay.sh
       - name: Run owner expense journal regression
         env:
           PGPASSWORD: postgres

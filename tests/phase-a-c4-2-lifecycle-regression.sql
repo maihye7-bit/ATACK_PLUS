@@ -613,6 +613,7 @@ DECLARE
   v_stock0 NUMERIC(18,4);
   v_res2 JSONB;
   v_orig RECORD;
+  v_conflict_id UUID; v_alloc UUID;
   v_err TEXT; v_failed BOOLEAN;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_owner_auth::TEXT,TRUE);
@@ -808,6 +809,109 @@ BEGIN
     RAISE EXCEPTION 'B2: cross-invoice correction movement not rejected: %', v_err;
   END IF;
 
+  -- D: invoice version conflicts are recorded, persist and write nothing.
+  PERFORM public.process_sale_invoice(v_store,'c4700000-0000-4000-8000-000000010030',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000020003','invoice_number','AUD-3',
+      'customer_id',v_c1,'payment_method','CASH',
+      'items',jsonb_build_array(jsonb_build_object('id','c4700000-0000-4000-8000-000000030004',
+        'product_id',v_p1,'quantity',2,'unit_id','pcs','unit_price',10))));
+
+  v_res2 := public.process_invoice_amendment(v_store,'c4700000-0000-4000-8000-000000010031',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000040030','invoice_id','c4700000-0000-4000-8000-000000020003',
+      'expected_billing_version',2,'expected_settlement_version',1,'reason','D AMENDMENT STALE',
+      'lines',jsonb_build_array(jsonb_build_object('action','CHANGE_QTY',
+        'invoice_item_id','c4700000-0000-4000-8000-000000030004','quantity',1))));
+  IF COALESCE((v_res2->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
+     OR (v_res2->>'conflict_type') IS DISTINCT FROM 'INVOICE' THEN
+    RAISE EXCEPTION 'D: amendment version mismatch not returned as conflict: %', v_res2;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.invoice_correction_documents
+              WHERE id='c4700000-0000-4000-8000-000000040030')
+     OR EXISTS (SELECT 1 FROM public.invoice_line_revisions
+                 WHERE correction_id='c4700000-0000-4000-8000-000000040030')
+     OR (SELECT billing_version FROM public.invoices
+          WHERE id='c4700000-0000-4000-8000-000000020003') <> 1 THEN
+    RAISE EXCEPTION 'D: amendment conflict wrote a business row';
+  END IF;
+  SELECT id INTO v_conflict_id FROM public.sync_conflicts
+   WHERE operation_id='c4700000-0000-4000-8000-000000010031';
+  IF v_conflict_id IS NULL THEN
+    RAISE EXCEPTION 'D: amendment conflict row was not stored';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.sync_conflict_events
+                  WHERE conflict_id=v_conflict_id
+                    AND reason_code='INVOICE_BILLING_VERSION_CHANGED') THEN
+    RAISE EXCEPTION 'D: amendment conflict reason code wrong';
+  END IF;
+  IF (SELECT local_record_json->>'billing_version' FROM public.sync_conflicts
+       WHERE id=v_conflict_id) <> '2'
+     OR (SELECT remote_record_json->>'billing_version' FROM public.sync_conflicts
+          WHERE id=v_conflict_id) <> '1' THEN
+    RAISE EXCEPTION 'D: amendment conflict snapshots do not hold both versions';
+  END IF;
+  -- Same operation and payload replay returns the stored conflict, not success.
+  v_res2 := public.process_invoice_amendment(v_store,'c4700000-0000-4000-8000-000000010031',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000040030','invoice_id','c4700000-0000-4000-8000-000000020003',
+      'expected_billing_version',2,'expected_settlement_version',1,'reason','D AMENDMENT STALE',
+      'lines',jsonb_build_array(jsonb_build_object('action','CHANGE_QTY',
+        'invoice_item_id','c4700000-0000-4000-8000-000000030004','quantity',1))));
+  IF COALESCE((v_res2->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE
+     OR COALESCE((v_res2->>'replayed')::BOOLEAN,FALSE) IS TRUE THEN
+    RAISE EXCEPTION 'D: amendment conflict replay was not a conflict: %', v_res2;
+  END IF;
+  IF (SELECT count(*) FROM public.sync_conflicts
+       WHERE operation_id='c4700000-0000-4000-8000-000000010031') <> 1 THEN
+    RAISE EXCEPTION 'D: amendment conflict replay stored a second row';
+  END IF;
+
+  v_res2 := public.process_invoice_void(v_store,'c4700000-0000-4000-8000-000000010032',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000040031','invoice_id','c4700000-0000-4000-8000-000000020003',
+      'expected_billing_version',2,'expected_settlement_version',1,'reason','D VOID STALE'));
+  IF COALESCE((v_res2->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'D: void version mismatch not returned as conflict: %', v_res2;
+  END IF;
+  IF (SELECT status FROM public.invoices
+       WHERE id='c4700000-0000-4000-8000-000000020003') <> 'OPEN'
+     OR EXISTS (SELECT 1 FROM public.invoice_correction_documents
+                 WHERE id='c4700000-0000-4000-8000-000000040031') THEN
+    RAISE EXCEPTION 'D: void conflict wrote a business row';
+  END IF;
+
+  -- A settlement reversal with a stale settlement version records INVOICE.
+  PERFORM public.process_customer_payment(v_store,'c4700000-0000-4000-8000-000000010033',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000060010','customer_id',v_c1,
+      'amount',10,'payment_method','CASH',
+      'allocations',jsonb_build_array(jsonb_build_object(
+        'invoice_id','c4700000-0000-4000-8000-000000020003','amount',10))));
+  SELECT pa.id INTO v_alloc FROM public.payment_allocations pa
+   WHERE pa.invoice_id='c4700000-0000-4000-8000-000000020003'
+     AND NOT EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines rl
+                      WHERE rl.allocation_id=pa.id)
+   LIMIT 1;
+  v_res2 := public.process_invoice_settlement_reversal(v_store,'c4700000-0000-4000-8000-000000010034',
+    jsonb_build_object('id','c4700000-0000-4000-8000-000000040032','invoice_id','c4700000-0000-4000-8000-000000020003',
+      'expected_billing_version',1,'expected_settlement_version',1,'reason','D REVERSAL STALE',
+      'settlement_target','CREDIT','allocation_ids',jsonb_build_array(v_alloc)));
+  IF COALESCE((v_res2->>'conflict')::BOOLEAN,FALSE) IS NOT TRUE THEN
+    RAISE EXCEPTION 'D: settlement version mismatch not returned as conflict: %', v_res2;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.sync_conflict_events e
+                  JOIN public.sync_conflicts c ON c.id=e.conflict_id
+                 WHERE c.operation_id='c4700000-0000-4000-8000-000000010034'
+                   AND e.reason_code='INVOICE_SETTLEMENT_VERSION_CHANGED') THEN
+    RAISE EXCEPTION 'D: settlement conflict reason code wrong';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.invoice_correction_documents
+              WHERE id='c4700000-0000-4000-8000-000000040032')
+     OR EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines
+                 WHERE correction_id='c4700000-0000-4000-8000-000000040032')
+     OR (SELECT settlement_version FROM public.invoices
+          WHERE id='c4700000-0000-4000-8000-000000020003') <> 2
+     OR (SELECT paid_amount FROM public.invoices
+          WHERE id='c4700000-0000-4000-8000-000000020003') <> 10 THEN
+    RAISE EXCEPTION 'D: settlement conflict wrote a business row';
+  END IF;
+
   -- C: catalog privileges for the owner-only RPCs and new tables.
   IF NOT has_function_privilege('authenticated','public.process_invoice_void(uuid,uuid,jsonb,uuid,text)','EXECUTE')
      OR NOT has_function_privilege('authenticated','public.process_invoice_amendment(uuid,uuid,jsonb,uuid,text)','EXECUTE')
@@ -843,6 +947,7 @@ DO $c42_privileges$
 DECLARE
   v_store UUID := 'c4300000-0000-4000-8000-000000000001';
   v_owner_auth UUID := 'c4300000-0000-4000-8000-000000000091';
+  v_seller_auth UUID := 'c4300000-0000-4000-8000-000000000092';
   v_failed BOOLEAN; v_err TEXT;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_owner_auth::TEXT,TRUE);
@@ -896,6 +1001,22 @@ BEGIN
   END;
   IF NOT v_failed OR v_err NOT LIKE 'Device authentication failed%' THEN
     RAISE EXCEPTION 'C2: wrapper without valid device not rejected: %', v_err;
+  END IF;
+
+  -- C3: preflight is owner-only. A seller cannot read store-wide link data.
+  PERFORM set_config('request.jwt.claim.sub',v_seller_auth::TEXT,TRUE);
+  v_failed := FALSE;
+  BEGIN
+    PERFORM public.preflight_invoice_stock_links_v2(v_store);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_failed := TRUE;
+  END;
+  IF NOT v_failed THEN
+    RAISE EXCEPTION 'C3: seller executed preflight_invoice_stock_links_v2';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub',v_owner_auth::TEXT,TRUE);
+  IF (SELECT count(*) FROM public.preflight_invoice_stock_links_v2(v_store)) = 0 THEN
+    RAISE EXCEPTION 'C3: owner preflight returned no classification rows';
   END IF;
 END
 $c42_privileges$;

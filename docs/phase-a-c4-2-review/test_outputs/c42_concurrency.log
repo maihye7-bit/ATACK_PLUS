@@ -1,0 +1,34 @@
+C4.2 concurrency run prefix: c75e8380
+--- Scenario A: concurrent amendments ---
+LOCK_WAIT marker=C42C_A2
+PASS: A correction count = 1
+PASS: A conflict count = 1
+PASS: A invoice versions = 2,2
+PASS: A effective quantity = 3.0000
+PASS: A stock = 497.0000
+PASS: Scenario A
+--- Scenario B: amendment vs stale return ---
+LOCK_WAIT marker=C42C_B2
+PASS: B return rows = 0
+PASS: B conflict rows = 1
+PASS: B invoice versions = 2,2
+PASS: B stock = 495.0000
+PASS: Scenario B
+--- Scenario C: concurrent settlement reversals ---
+LOCK_WAIT marker=C42C_C2
+PASS: C reversal lines = 1
+PASS: C conflict rows = 1
+PASS: C invoice paid/settlement = 0.0000,3
+PASS: Scenario C
+--- Scenario D: concurrent stock reversal ---
+LOCK_WAIT marker=C42C_D2
+PASS: D reversal rows = 1
+PASS: D reversed quantity = 1.0000
+PASS: Scenario D
+--- Scenario E: concurrent returns ---
+LOCK_WAIT marker=C42C_E2
+PASS: E return rows = 1
+PASS: E returned quantity = 1.0000
+PASS: E stock = 492.0000
+PASS: Scenario E
+C4.2 Phase 1 two-session concurrency regression passed

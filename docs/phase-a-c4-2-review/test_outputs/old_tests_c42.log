@@ -1,13 +1,44 @@
-===== atack_test =====
-phase-a-c2-conflict-structure-regression | rc=0 | NOTICE:  PASS: Phase A C2 conflict structure, allowlist, audit actions, queue order, RLS and append-only checks
-phase-a-c3-conflict-production-regression | rc=0 | NOTICE:  PASS: C3 conflict production, durability, retry and security
-phase-a-c4-1-corrective-regression | rc=0 | 
-phase-a-c4-1-final-corrective-regression | rc=0 | NOTICE:  PASS: C4.1 final corrective regression (post-lock revalidation, retries, idempotency, lazy counter cleanup, isolation)
-phase-a-c4-1-preflight-lock-ordering-regression | rc=0 | NOTICE:  C4.1 preflight and lock ordering regression passed
-phase3-accounting-regression | rc=3 | ERROR:  Payment exceeds outstanding supplier debt
-phase3-return-settlement-integrity-regression | rc=0 | NOTICE:  PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay
-phase3-return-settlement-regression | rc=0 | NOTICE:  PASS: debt-first cash refunds, anonymous return liability, owner-only one-time settlement, balanced journals and original sale location
-phase3-purchase-return-source-regression | rc=0 | NOTICE:  PASS: purchase returns enforce original source, aggregate received quantity across receipt and compatibility paths, atomic rejection, and supplier-credit-only settlement
-sales-return-allocation-global-invariant | rc=0 | 
-phase-a-c4-2-lifecycle-regression | rc=0 | NOTICE:  C4.2 Phase 1 lifecycle regression passed
-phase-a-c4-2-integration-regression | rc=0 | NOTICE:  C4.2 Phase 1 integration regression passed
+Canonical CI order on the c42 database (PostgreSQL 16.16, disposable).
+Every test below returned exit code 0.
+
+=== phase2-business-regression (rc=0) ===
+psql:tests/phase2-business-regression.sql:126: NOTICE:  PASS: weighted average cost, sale invoice details, inventory, COGS, gross profit and VAT deferral
+psql:tests/phase2-business-regression.sql:243: NOTICE:  PASS: partial receiving, idempotent receipt replay, over-receipt rejection, final completion
+psql:tests/phase2-business-regression.sql:482: NOTICE:  PASS: partial/full sale returns, stock and journal balances, idempotent credit, over-return rejection, purchase-return limits and supplier ledger
+psql:tests/phase2-business-regression.sql:588: NOTICE:  PASS: rejected goods record, approved excess, approved substitute, and authorized partial closure
+psql:tests/phase2-business-regression.sql:655: NOTICE:  PASS: post-receipt amendment, atomic financial adjustment, immutable receipt quantity, audit snapshots and reduction guard
+psql:tests/phase2-business-regression.sql:749: NOTICE:  PASS: inventory adjustment permissions, weighted adjustment cost and balanced journal entries
+
+=== phase-a-c2-conflict-structure-regression (rc=0) ===
+psql:tests/phase-a-c2-conflict-structure-regression.sql:782: NOTICE:  PASS: Phase A C2 conflict structure, allowlist, audit actions, queue order, RLS and append-only checks
+
+=== phase-a-c3-conflict-production-regression (rc=0) ===
+psql:tests/phase-a-c3-conflict-production-regression.sql:1253: NOTICE:  PASS: C3 conflict production, durability, retry and security
+psql:tests/phase-a-c3-conflict-production-regression.sql:1320: NOTICE:  PASS: C3 device-bound overloads and internal function privileges
+
+=== phase-a-c4-1-corrective-regression (rc=0) ===
+psql:tests/phase-a-c4-1-corrective-regression.sql:84: NOTICE:  trigger "trg_test_c41c_outbox_sqlstate" for relation "public.categories" does not exist, skipping
+psql:tests/phase-a-c4-1-corrective-regression.sql:89: NOTICE:  trigger "trg_test_c41c_conflict_lock_order" for relation "public.categories" does not exist, skipping
+psql:tests/phase-a-c4-1-corrective-regression.sql:94: NOTICE:  trigger "trg_test_c41c_outbox_counter_order" for relation "public.sync_outbox" does not exist, skipping
+
+=== phase-a-c4-1-final-corrective-regression (rc=0) ===
+psql:tests/phase-a-c4-1-final-corrective-regression.sql:43: NOTICE:  trigger "trg_test_c41f_category_sqlstate" for relation "public.categories" does not exist, skipping
+psql:tests/phase-a-c4-1-final-corrective-regression.sql:48: NOTICE:  trigger "trg_test_c41f_counter_cleanup" for relation "public.store_sync_counters" does not exist, skipping
+psql:tests/phase-a-c4-1-final-corrective-regression.sql:754: NOTICE:  PASS: C4.1 final corrective regression (post-lock revalidation, retries, idempotency, lazy counter cleanup, isolation)
+
+=== phase-a-c4-1-preflight-lock-ordering-regression (rc=0) ===
+psql:tests/phase-a-c4-1-preflight-lock-ordering-regression.sql:134: NOTICE:  C4.1 preflight and lock ordering regression passed
+
+=== phase3-return-settlement-integrity-regression (rc=0) ===
+psql:tests/phase3-return-settlement-integrity-regression.sql:382: NOTICE:  PASS: exact return allocations, relative and cumulative stock, stock routing, inventory legs, owner liability and replay
+
+=== phase3-return-settlement-regression (rc=0) ===
+psql:tests/phase3-return-settlement-regression.sql:248: NOTICE:  PASS: debt-first cash refunds, anonymous return liability, owner-only one-time settlement, balanced journals and original sale location
+
+=== phase3-purchase-return-source-regression (rc=0) ===
+psql:tests/phase3-purchase-return-source-regression.sql:168: NOTICE:  PASS: purchase returns enforce original source, aggregate received quantity across receipt and compatibility paths, atomic rejection, and supplier-credit-only settlement
+
+=== sales-return-allocation-global-invariant (rc=0) ===
+
+=== phase3-accounting-regression (rc=0) ===
+psql:tests/phase3-accounting-regression.sql:406: NOTICE:  PASS: default COA, sale/purchase/payment/return journals, bank-vs-cash mapping, deferred balance guard and store-scoped trial balance

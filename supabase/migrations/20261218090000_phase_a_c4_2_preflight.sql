@@ -96,13 +96,23 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.stores s WHERE s.id = p_store_id) THEN
     RAISE EXCEPTION 'Store not found' USING ERRCODE = '42501';
   END IF;
-  IF auth.uid() IS NOT NULL AND NOT EXISTS (
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '28000';
+  END IF;
+  IF NOT EXISTS (
         SELECT 1 FROM public.users u
+          JOIN public.user_roles ur ON ur.user_id = u.id
+          JOIN public.roles r ON r.id = ur.role_id
          WHERE u.auth_user_id = auth.uid()
            AND u.store_id = p_store_id
            AND u.is_active
+           AND ur.role_id = 'owner'
+           AND r.is_active
   ) THEN
-    RAISE EXCEPTION 'User is not an active member of this store' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Store owner role is required' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.has_store_permission(p_store_id, 'sync.manage') THEN
+    RAISE EXCEPTION 'sync.manage permission is required' USING ERRCODE = '42501';
   END IF;
 
   FOR v_item IN

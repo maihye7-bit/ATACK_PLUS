@@ -95,5 +95,7 @@ echo "PASS: object counts after replay = $cnt (columns, links, 2120, active 2120
 
 "${PSQL[@]}" -d "$REPLAY_DB" -q -f "${ROOT}/tests/phase-a-c4-2-lifecycle-regression.sql" >/dev/null
 "${PSQL[@]}" -d "$REPLAY_DB" -q -f "${ROOT}/tests/phase-a-c4-2-integration-regression.sql" >/dev/null
+PGDATABASE="$REPLAY_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" \
+  bash "${ROOT}/tests/phase-a-c4-2-two-session-concurrency.sh" >/dev/null
 echo "PASS: Phase 1 regressions pass on the replayed database"
 echo "C4.2 Phase 1 migration replay passed"

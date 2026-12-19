@@ -365,7 +365,10 @@ BEGIN
   END IF;
 
   IF NEW.reversal_of_movement_id IS NOT NULL THEN
-    SELECT * INTO v_orig FROM public.stock_movements WHERE id = NEW.reversal_of_movement_id;
+    -- Lock the original movement so two concurrent reversals serialise and the
+    -- quantity check below sees the committed reversed quantity.
+    SELECT * INTO v_orig FROM public.stock_movements
+     WHERE id = NEW.reversal_of_movement_id FOR UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Reversed stock movement does not exist' USING ERRCODE = '23503';
     END IF;

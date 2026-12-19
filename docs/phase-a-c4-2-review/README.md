@@ -3,17 +3,22 @@
 All tests ran on disposable local PostgreSQL 16 databases only. No commit, push,
 deployment, or migration ran against Staging, Production, or any real database.
 
+**Status:** C4.2 Phase 1 is implemented locally. The 2026-12-19 review corrections
+are applied. Independent acceptance remains **OPEN**; Phase 2 has not started.
+
 ## Package contents
 
 - `migrations/` — copies of the four Phase 1 migration files.
-- `tests/` — copies of the two SQL regression tests and the replay shell test.
+- `tests/` — copies of the SQL regressions, the replay script, and the
+  two-session concurrency script.
 - `test_outputs/` — actual logs from the final runs:
-  - `c42_lifecycle.log`, `c42_integration.log`, `c42_replay.log`
-  - `old_tests_baseline.log` (DB without the four C4.2 migrations)
-  - `old_tests_c42.log` (same DB chain plus the four C4.2 migrations)
-  - `old_phase3_accounting_baseline.log` and `old_phase3_accounting_c42.log`
-- `full_phase1.patch` — full diff of tracked changes plus every new Phase 1 file
-  (the four migrations, three tests, and the execution plan).
+  - `c42_lifecycle.log`, `c42_integration.log`, `c42_concurrency.log`,
+    `c42_replay.log`
+  - `old_tests_baseline.log`, `old_tests_c42.log` (canonical CI order on both
+    databases)
+  - `old_phase3_accounting_baseline.log`,
+    `old_phase3_accounting_c42.log` (canonical order; both pass)
+- `full_phase1.patch` — full diff of tracked changes plus every new Phase 1 file.
 - `tracked_changes.diff`, `git_diff_stat.txt`, `git_status.txt`.
 
 ## Answers to the four audit questions
@@ -42,15 +47,21 @@ deployment, or migration ran against Staging, Production, or any real database.
   `SUM(existing reversal quantities) + NEW.quantity <= original.quantity`.
   Over-reversal raises `STOCK_MOVEMENT_ALREADY_REVERSED`.
 - The correction RPC locks the invoice row `FOR UPDATE`, serialising corrections
-  for one invoice; the trigger repeats the quantity check on every insert.
+  for one invoice. The validation trigger now locks the original movement row
+  `FOR UPDATE` before it sums existing reversals, so two concurrent inserts
+  cannot both pass the check.
 - Evidence:
-  - lifecycle `L1` (one reversal per original), `L10`, audit `B1` (4→5→4→3→2
-    sequential amendments with replay), `B2` (decimal quantities with a
-    conversion unit: 1.5 kg × 12 = 18 pcs, 3 + 9 + 6 reassembled; direct
-    over-reversal rejected), and audit `B2` cross-invoice correction rejection.
-  - lifecycle `L4/L6/L8` cover reversal of added lines and quantity layers.
-- Review fix applied: when a later decrease follows an increase, the RPC now
-  skips fully reversed layers when choosing the next original movement.
+  - lifecycle `L1`, `L10`, audit `B1` (4→5→4→3→2 sequential amendments with
+    replay), `B2` (decimal quantities with a conversion unit: 1.5 kg × 12 =
+    18 pcs, 3 + 9 + 6 reassembled; direct over-reversal rejected), and audit
+    `B2` cross-invoice correction rejection.
+  - concurrency `D`: two sessions insert a reversal of the same movement; one
+    commits, the other waits and fails with `STOCK_MOVEMENT_ALREADY_REVERSED`.
+    Total reversed quantity stays 1.
+  - concurrency `A`, `B`, `E`: concurrent amendments, amendment vs return, and
+    two returns of the last unit never exceed the remaining quantity.
+- Review fix applied: when a later decrease follows an increase, the RPC skips
+  fully reversed layers when choosing the next original movement.
 
 ### 3. Invoice billing and settlement versions
 
@@ -65,10 +76,25 @@ deployment, or migration ran against Staging, Production, or any real database.
   `process_customer_payment` after `process_customer_payment_pre_accounting`
   succeeds. Replay and conflict return before the bump; an exception rolls the
   whole transaction back.
+- Version conflicts are now **recorded, not raised**:
+  - `process_invoice_void`, `process_invoice_amendment`, and
+    `process_invoice_settlement_reversal` compare the expected versions after
+    locking the invoice. A mismatch calls `_record_sync_conflict(..., 'INVOICE')`
+    and returns its structured result. Because the RPC returns normally, the
+    conflict row, event, and audit row commit; the transaction is not rolled
+    back.
+  - Replaying the same operation returns `_c3_conflict_result`, not
+    `replayed=true`. The conflict row is kept.
+  - The C2 snapshot allowlist now includes `billing_version` and
+    `settlement_version` for `invoices`; other tables keep the approved list.
 - Evidence: integration `I2` (multi-allocation payment +1 each), `I2b` (payment
   replay does not bump again), `I2c` (failed multi-allocation payment leaves no
   version bump, payment, allocation, or journal), `I2d` (caller-set GUC has no
-  effect), and lifecycle `I2/L8/L9`.
+  effect), lifecycle `I2/L8/L9`, and lifecycle audit `D` (all three RPCs record
+  a persisted `INVOICE` conflict; no correction, stock, ledger, or invoice
+  write; replay returns the conflict).
+- Concurrency `A` and `C`: the losing amendment/reversal gets an `INVOICE`
+  conflict that is still present after commit; only one correction applies.
 
 ### 4. Migrations and permissions
 
@@ -76,6 +102,9 @@ deployment, or migration ran against Staging, Production, or any real database.
   a second time with one store seeded. Replay leaves: 2 version columns,
   3 link columns, exactly one active `2120`, 20 chart accounts (no duplicate),
   0 obligations, and no legacy GUC trigger.
+- `preflight_invoice_stock_links_v2` is now **owner-only**: it requires an
+  authenticated active `owner` in the store and `sync.manage`. The seller test
+  receives `42501`; the owner receives the classification rows.
 - `authenticated` can execute only the 5-argument device-bound wrappers and
   `preflight_invoice_stock_links_v2`. The 3-argument RPCs, internal helpers, and
   `seed_default_chart_of_accounts` are revoked from `PUBLIC`, `anon`,
@@ -85,52 +114,119 @@ deployment, or migration ran against Staging, Production, or any real database.
 - Every RPC resolves the caller as an active user in the store with the active
   `owner` role and required permission. A seller or a different store's owner is
   rejected.
-- Evidence: lifecycle audit `C/C2` (catalog privilege checks, direct authenticated
-  calls denied with `42501`, direct insert denied, missing device credential
-  rejected) and `B1` cross-store owner rejection.
+- Evidence: lifecycle audit `C/C2/C3` (catalog privilege checks, direct
+  authenticated calls denied with `42501`, seller preflight denied, direct
+  insert denied, missing device credential rejected) and `B1` cross-store owner
+  rejection.
+
+## Return behavior with expected invoice versions
+
+`process_sale_return_pre_accounting` now accepts optional
+`expected_billing_version` and `expected_settlement_version`.
+
+- If `expected_billing_version` is sent and differs from the stored value, the
+  return records an `INVOICE` conflict (`INVOICE_BILLING_VERSION_CHANGED`) and
+  writes no return, no stock, no ledger, and no customer change.
+- If the invoice is `CANCELLED` and the device sent the pre-void billing
+  version, the conflict reason is `INVOICE_VOIDED_AFTER_BASE_STATE`.
+- If the invoice has `billing_version > 1` and the request omits
+  `expected_billing_version`, the RPC refuses with
+  `INVOICE_BASE_VERSION_REQUIRED`. It cannot tell a stale device from a current
+  one, so it does not guess.
+- A mismatch of `settlement_version` alone does **not** block a correct return,
+  because payments, prior returns, and settlement reversals do not change the
+  invoice lines.
+- The accounting wrapper `process_sale_return` passes the structured conflict
+  back before it looks for a return row, so a conflict is never reported as a
+  missing return.
+- Replay of a conflicted return returns the stored conflict, not success.
+
+### Behavioral comparison with the previous return function
+
+The previous implementation is `process_sale_return` in
+`20261202160300_business_returns_repair.sql:97` (later renamed to
+`process_sale_return_pre_accounting`).
+
+Intended differences:
+1. Effective quantities and line totals come from `v_invoice_effective_lines`
+   instead of `invoice_items`; this is required after an amendment.
+2. The source-location query ignores correction movements
+   (`correction_id IS NULL`). Original sale movements are unchanged. This keeps
+   amendment-created OUT movements from changing the inferred return location.
+3. The expected billing version is checked and conflicts are recorded, and
+   `settlement_version` is incremented once.
+
+Everything else is kept: validation order, unit conversion, proportional line
+refund, weighted-average cost update, customer debt/credit handling,
+`OWNER_SETTLEMENT` behavior, stock movement fields, and the JSON result fields.
+Any other behavioral difference is a defect.
+
+## Correction round — 2026-12-19
+
+1. **Preflight privilege:** owner role + `sync.manage` required; seller rejected
+   with an explicit test.
+2. **Conflict persistence:** version mismatches in void, amendment, settlement
+   reversal, and stale return return a structured conflict instead of raising;
+   replay returns the stored conflict. Tests verify the row exists after the RPC
+   and that no business row was written.
+3. **Return base version:** expected versions accepted and checked; amended
+   invoice requires the billing version; settlement-only mismatch is allowed.
+4. **Concurrency:** new two-session script covers concurrent amendments,
+   amendment vs return, concurrent settlement reversals, concurrent stock
+   reversals, and concurrent returns. Lock waits are recorded from
+   `pg_stat_activity`.
+5. **Stock trigger:** original movement is locked `FOR UPDATE` before the
+   reversible-quantity check.
+6. **Accounting test failure:** root cause is a missing supplier-debt fixture
+   from `phase2-business-regression`, not a C4.2 regression. The canonical CI
+   order passes on the baseline and C4.2 databases.
+7. **Docs and CI:** status documents updated; C4.2 lifecycle, integration,
+   concurrency, and replay steps added to `sql-migrations-smoke.yml`.
 
 ## Actual test results (final files)
+
+Local environment: PostgreSQL 16.16, disposable databases, `pgcrypto`,
+`anon`/`authenticated`/`service_role`, `auth.uid()`.
 
 | Test | Result |
 | --- | --- |
 | `tests/phase-a-c4-2-lifecycle-regression.sql` | PASS (`C4.2 Phase 1 lifecycle regression passed`) |
 | `tests/phase-a-c4-2-integration-regression.sql` | PASS (`C4.2 Phase 1 integration regression passed`) |
-| `tests/phase-a-c4-2-migration-replay.sh` | PASS (all four checks) |
-| `phase-a-c2-conflict-structure-regression.sql` | PASS on baseline and C4.2 |
-| `phase-a-c3-conflict-production-regression.sql` | PASS on baseline and C4.2 |
-| `phase-a-c4-1-corrective-regression.sql` | PASS on baseline and C4.2 |
-| `phase-a-c4-1-final-corrective-regression.sql` | PASS on baseline and C4.2 |
-| `phase-a-c4-1-preflight-lock-ordering-regression.sql` | PASS on baseline and C4.2 |
-| `phase3-return-settlement-integrity-regression.sql` | PASS on baseline and C4.2 |
-| `phase3-return-settlement-regression.sql` | PASS on baseline and C4.2 |
-| `phase3-purchase-return-source-regression.sql` | PASS on baseline and C4.2 |
-| `sales-return-allocation-global-invariant.sql` | PASS on baseline and C4.2 |
-| `phase3-accounting-regression.sql` | FAIL on baseline and C4.2 with the same error |
+| `tests/phase-a-c4-2-two-session-concurrency.sh` | PASS (5 scenarios, lock waits observed) |
+| `tests/phase-a-c4-2-migration-replay.sh` | PASS (replay + lifecycle + integration + concurrency) |
+| Old tests in canonical CI order, baseline and C4.2 | PASS (all 11 listed runs on both databases) |
 
-### Old-test comparison notes
+Old tests run in this order on each database:
+`phase2-business-regression`, `phase-a-c2-conflict-structure-regression`,
+`phase-a-c3-conflict-production-regression`,
+`phase-a-c4-1-corrective-regression`,
+`phase-a-c4-1-final-corrective-regression`,
+`phase-a-c4-1-preflight-lock-ordering-regression`,
+`phase3-return-settlement-integrity-regression`,
+`phase3-return-settlement-regression`,
+`phase3-purchase-return-source-regression`,
+`sales-return-allocation-global-invariant`, `phase3-accounting-regression`.
 
-- The old tests are not standalone: they assume a shared fixture store
-  `10000000-0000-4000-8000-000000000001` and owner user
-  `30000000-0000-4000-8000-000000000001`. Without that fixture they fail
-  identically on the baseline database and the C4.2 database (for example
-  `Default chart of accounts is incomplete` and `sync.manage permission
-  required`), so the comparison above seeds the same fixture in both databases.
-- With the shared fixture, every listed old test passes on both databases except
-  `phase3-accounting-regression.sql`, which fails on both with
-  `Payment exceeds outstanding supplier debt`. This is a pre-existing failure in
-  the test fixture/order, not caused by the C4.2 migrations, but it is still an
-  open old-test defect and is not documented as a known failure. It should be
-  fixed separately from C4.2.
+## Old-test failure diagnosis
 
-## Review fixes made after the first report
+`phase3-accounting-regression.sql` makes a supplier payment of 1, so the
+supplier needs a positive payable. `phase2-business-regression.sql` creates that
+payable earlier in the canonical CI sequence. When the two tests ran alone on a
+minimal fixture, the supplier debt was 0 and the payment failed with
+`Payment exceeds outstanding supplier debt`.
 
-1. Amendment skips fully reversed stock layers and rejects a duplicate item in
-   one amendment (`DUPLICATE_AMENDMENT_ITEM`).
-2. Payment version bump moved from a forgeable session GUC/trigger into the
-   payment wrapper after a successful pre-accounting call.
-3. Settlement reversal rejects duplicate, missing, and other-invoice allocation
-   IDs before writing.
-4. Tests expanded for sequential reversals, decimal/conversion units,
-   cross-invoice/cross-store isolation, payment rollback and replay, GUC
-   tampering, fresh-store `2120` behavior, replay side effects, and direct
-   privileges as `authenticated`.
+Proof: on both the baseline database (without the four C4.2 migrations) and the
+C4.2 database, the full canonical order above passes, including
+`phase3-accounting-regression`. The earlier failure was a fixture-order problem,
+not a C4.2 behavior change.
+
+## CI
+
+`sql-migrations-smoke.yml` runs on pushes to `work/phase-a-foundation`. The
+correction commit adds these steps:
+- C4.2 Phase 1 lifecycle regression
+- C4.2 Phase 1 integration regression
+- C4.2 Phase 1 two-session concurrency regression
+- C4.2 Phase 1 migration replay regression
+
+The GitHub Actions run for the correction commit is recorded after the push.

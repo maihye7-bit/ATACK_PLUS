@@ -1,3 +1,31 @@
- docs/PHASE_A_C4_AUDIT_REPORT.md | 43 ++++++++++++++++++++++++++++++++++-------
- docs/PHASE_A_C4_UNIFIED_PLAN.md | 30 ++++++++++++++++++++++++++--
- 2 files changed, 64 insertions(+), 9 deletions(-)
+ .github/workflows/sql-migrations-smoke.yml         |   16 +
+ docs/PHASE_A_C4_2_EXECUTION_PLAN.md                |   30 +-
+ docs/PHASE_A_C4_AUDIT_REPORT.md                    |   23 +-
+ docs/PHASE_A_C4_UNIFIED_PLAN.md                    |   18 +-
+ docs/phase-a-c4-2-review/README.md                 |  212 +-
+ docs/phase-a-c4-2-review/full_phase1.patch         | 5620 ++++----------------
+ docs/phase-a-c4-2-review/git_diff_stat.txt         |    3 -
+ .../20261218090000_phase_a_c4_2_preflight.sql      |   14 +-
+ ...0261218100000_phase_a_c4_2_lifecycle_schema.sql |    5 +-
+ ...8100100_phase_a_c4_2_invoice_lifecycle_rpcs.sql |  152 +-
+ ...hase_a_c4_2_sale_payment_return_integration.sql |  201 +-
+ .../test_outputs/c42_integration.log               |    5 +-
+ .../test_outputs/c42_lifecycle.log                 |    7 -
+ .../test_outputs/c42_replay.log                    |   16 +-
+ .../old_phase3_accounting_baseline.log             |    5 +-
+ .../test_outputs/old_phase3_accounting_c42.log     |    5 +-
+ .../test_outputs/old_tests_baseline.log            |   57 +-
+ .../test_outputs/old_tests_c42.log                 |   57 +-
+ .../tests/phase-a-c4-2-integration-regression.sql  |   78 +
+ .../tests/phase-a-c4-2-lifecycle-regression.sql    |  121 +
+ .../tests/phase-a-c4-2-migration-replay.sh         |    2 +
+ docs/phase-a-c4-2-review/tracked_changes.diff      | 2692 +++++++++-
+ .../20261218090000_phase_a_c4_2_preflight.sql      |   14 +-
+ ...0261218100000_phase_a_c4_2_lifecycle_schema.sql |    5 +-
+ ...8100100_phase_a_c4_2_invoice_lifecycle_rpcs.sql |  152 +-
+ ...hase_a_c4_2_sale_payment_return_integration.sql |  201 +-
+ tests/phase-a-c4-2-integration-regression.sql      |   78 +
+ tests/phase-a-c4-2-lifecycle-regression.sql        |  121 +
+ tests/phase-a-c4-2-migration-replay.sh             |    2 +
+ tests/phase-a-c4-2-two-session-concurrency.sh      |  337 ++
+ 30 files changed, 5550 insertions(+), 4699 deletions(-)

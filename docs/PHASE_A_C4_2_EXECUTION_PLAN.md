@@ -1,8 +1,8 @@
 # خطة C4.2 التنفيذية النهائية — التدقيق وإعادة المواءمة
 
-**الحالة:** خطة نهائية جاهزة للاعتماد الواحد للتنفيذ. **لم يُنفَّذ أي ترحيل، ولم تُعدَّل أي قاعدة بيانات، ولم تُكتب اختبارات تنفيذية بعد.**
-**الفرع:** `work/phase-a-foundation` عند `1bd23ec6e7a9ebefc2bb4c5fa584002e36ad03e3` (تحديث Fast-forward فقط من `bde9a1f`).
-**التاريخ:** 2026-12-18.
+**الحالة:** **المرحلة 1 من C4.2 منفذة محلياً ومختبرة، وتصحيحات مراجعة 2026-12-19 منفذة.** القبول المستقل ما زال **مفتوحاً**، والمرحلة 2 **لم تبدأ**. لا تطبيق على قاعدة المشروع أو Staging أو Production، ولا دمج إلى `main`، ولا نشر.
+**الفرع:** `work/phase-a-foundation` (المرحلة 1 عند `589e7ff`، ثم التزام التصحيحات على رأسه).
+**التاريخ:** 2026-12-18 (الخطة)؛ 2026-12-19 (تنفيذ المرحلة 1 وتصحيحات المراجعة).
 **المرجع:** `docs/PHASE_A_C4_AUDIT_REPORT.md` (Revision 4 + §8–§11)، `docs/PHASE_A_C4_UNIFIED_PLAN.md` (Revision 4 + §18–§20)، وقرار المالك في 2026-12-18.
 
 ---
@@ -36,6 +36,25 @@
 - التدقيق النهائي وإعداد الخطة التفصيلية واختباراتها — منجز في هذه الوثيقة.
 - التنفيذ (كتابة migrations وSQL وDart واختبارات) يبدأ بعد **موافقة واحدة** على هذه الخطة.
 - التنفيذ مقسّم إلى ثلاث مراحل متتابعة؛ لا تُبدأ مرحلة قبل اجتياز اختبارات سابقتها.
+
+### 0.4 تصحيحات مراجعة المرحلة 1 — 2026-12-19
+
+المرحلة 1 نُفذت محلياً ثم راجعها المالك. هذه التصحيحات منفذة ومختبرة:
+1. `preflight_invoice_stock_links_v2` أصبحت **للمالك فقط** (دور `owner` نشط + `sync.manage`)، مع اختبار يرفض البائع.
+2. اختلاف `expected_billing_version` أو `expected_settlement_version` في `process_invoice_void` و`process_invoice_amendment` و`process_invoice_settlement_reversal` يسجل تعارض `INVOICE` ويعيد نتيجة منظمة **بدون رفع استثناء**، فتبقى صفوف التعارض محفوظة بلا أي أثر تجاري. إعادة نفس العملية تعيد التعارض نفسه لا نجاحاً.
+3. `process_sale_return_pre_accounting` تتحقق من `expected_billing_version` عند إرساله؛ الفاتورة المعدّلة تتطلب الإصدار، والمرتجع ذو الإصدار القديم يسجل `INVOICE` بلا كتابة. اختلاف `settlement_version` وحده لا يرفض مرتجعاً صحيحاً.
+4. أضيفت اختبارات تزامن بجلستين حقيقيتين: تعديلان متزامنان، تعديل مع مرتجع قديم، عكسا تسوية متزامنان، عكسا حركة مخزون متزامنان، ومرتجعان متزامنان للوحدة الأخيرة. trigger عكس المخزون يقفل الحركة الأصلية `FOR UPDATE`.
+5. أضيفت مقارنة سلوكية بين نسخة المرتجع السابقة والجديدة (الفرق مقصود ومحدود في §0.5).
+6. فشل `phase3-accounting-regression` شُخّص: الاختبار يعتمد على مورد له رصيد دائن ينشئه `phase2-business-regression` قبله. عند تشغيلهما بترتيب CI على قاعدة الأساس وعلى قاعدة C4.2 ينجحان معاً.
+7. حُدثت وثائق الحالة، وأضيفت اختبارات C4.2 وconcurrency وreplay إلى `sql-migrations-smoke.yml`؛ نتائج CI تُسجل بعد الدفع.
+
+### 0.5 مقارنة سلوك `process_sale_return_pre_accounting`
+
+النسخة السابقة (قبل C4.2) موجودة في `20261202160300_business_returns_repair.sql:97`. الفرق الوحيد المقصود:
+- الكميات والإجماليات تُقرأ من `v_invoice_effective_lines` بدلاً من `invoice_items` (مطلوب بعد التعديل).
+- استنتاج موقع المخزون يتجاهل الحركات التصحيحية (`correction_id IS NULL`)؛ حركات البيع الأصلية لا تتغير.
+- تُضاف حماية إصدار الفاتورة، وزيادة `settlement_version` مرة واحدة.
+- ترتيب التحقق، حساب الاسترداد النسبي، متوسط الكلفة، تحديث العميل، ومخرجات JSON بقيت كما هي. أي فرق آخر يُعد خطأ.
 
 ---
 
@@ -223,8 +242,9 @@
 10. `20261218120200_phase_a_c4_2_terminal_outbox_states.sql`
 
 **كشف `INVOICE` بالإصدارات:**
-- في `process_invoice_void`/`process_invoice_amendment`: اختلاف أي من `expected_billing_version` أو `expected_settlement_version` → `_record_sync_conflict(..., 'INVOICE', ...)` بلا أي كتابة، برمز `INVOICE_BILLING_VERSION_CHANGED` أو `INVOICE_SETTLEMENT_VERSION_CHANGED`، مع `local_record_json` = المتوقع و`remote_record_json` = الحالة الحالية بعد تنقية C2.
-- في `process_sale_return_pre_accounting`: اختلاف `expected_billing_version` أو تغيّر البنود/الكمية → `INVOICE` برمز `INVOICE_BILLING_VERSION_CHANGED` أو `INVOICE_AMENDED_AFTER_BASE_STATE` إن كانت الفاتورة ملغاة/معدّلة بعد حالة الجهاز؛ اختلاف `settlement_version` وحده لا يرفض مرتجعاً صحيحاً. يبقى `INVOICE_VOIDED_AFTER_BASE_STATE` كما هو.
+- **نُقل هذا الكشف إلى المرحلة 1 في تصحيحات 2026-12-19** لثلاثة RPCs: `process_invoice_void` و`process_invoice_amendment` و`process_invoice_settlement_reversal`، وكذلك مسار المرتجع. التسجيل يعيد نتيجة منظمة بدلاً من رفع استثناء حتى يُحفظ صف التعارض.
+- اختلاف أي من `expected_billing_version` أو `expected_settlement_version` → `_record_sync_conflict(..., 'INVOICE', ...)` بلا أي كتابة، برمز `INVOICE_BILLING_VERSION_CHANGED` أو `INVOICE_SETTLEMENT_VERSION_CHANGED`، مع `local_record_json` = المتوقع و`remote_record_json` = الحالة الحالية بعد تنقية C2 (أُضيف الإصداران إلى allowlist).
+- في `process_sale_return_pre_accounting`: اختلاف `expected_billing_version` → `INVOICE` برمز `INVOICE_BILLING_VERSION_CHANGED`، والفاتورة الملغاة → `INVOICE_VOIDED_AFTER_BASE_STATE`. الفاتورة المعدّلة تتطلب `expected_billing_version` وإلا رُفض الطلب برمز `INVOICE_BASE_VERSION_REQUIRED`. اختلاف `settlement_version` وحده لا يرفض مرتجعاً صحيحاً.
 - في الدفع: لا تعارض لمجرد اختلاف `settlement_version`؛ يسري كشف C3 القائم عبر `expected_remaining_amount`/`expected_customer_debt`.
 - `_record_sync_conflict` القائم هو المسؤول عن `PENDING` مقابل `QUEUED`؛ لا تغيير على دلالاته.
 

@@ -63,6 +63,117 @@ $parse_version$;
 
 REVOKE ALL ON FUNCTION public._c4_2_parse_version(TEXT, TEXT) FROM PUBLIC, anon, authenticated, service_role;
 
+-- The C2 snapshot allowlist is extended with the two invoice versions only.
+-- Every other table and column keeps the approved C2 list.
+CREATE OR REPLACE FUNCTION public.sync_conflict_snapshot_allowlist(p_table_name TEXT)
+RETURNS TEXT[]
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $allowlist_c42$
+BEGIN
+  RETURN CASE p_table_name
+    WHEN 'products' THEN ARRAY[
+      'id','store_id','barcode','name','category_id','brand_id',
+      'primary_unit_id','cost_price','default_sale_price','tax_rate',
+      'minimum_stock','max_stock','is_active','deleted_at','created_at','updated_at'
+    ]
+    WHEN 'stock' THEN ARRAY[
+      'id','product_id','location_id','quantity','reserved_quantity',
+      'available_quantity','last_updated'
+    ]
+    WHEN 'inventory_batches' THEN ARRAY[
+      'id','store_id','product_id','batch_number','quantity','reserved_quantity',
+      'available_quantity','expiry_date','cost_per_unit','created_at','updated_at'
+    ]
+    WHEN 'invoices' THEN ARRAY[
+      'id','store_id','invoice_number','type','customer_id','supplier_id',
+      'invoice_date','due_date','subtotal','discount_total','tax_total',
+      'total_amount','paid_amount','remaining_amount','payment_method','status',
+      'billing_version','settlement_version',
+      'deleted_at','created_by','created_at','updated_at'
+    ]
+    WHEN 'invoice_items' THEN ARRAY[
+      'id','invoice_id','product_id','quantity','quantity_unit_id','unit_price',
+      'cost_per_unit','discount_percent','discount_amount','tax_rate',
+      'tax_amount','line_total','batch_number','expiry_date','created_at'
+    ]
+    WHEN 'customers' THEN ARRAY[
+      'id','store_id','code','name','credit_limit','current_debt',
+      'total_sales','is_active','created_at','updated_at'
+    ]
+    WHEN 'customer_payments' THEN ARRAY[
+      'id','customer_id','amount','payment_method','reference_no',
+      'created_by','created_at'
+    ]
+    WHEN 'customer_ledgers' THEN ARRAY[
+      'id','customer_id','type','amount','balance','reference_id',
+      'created_by','created_at'
+    ]
+    WHEN 'payment_allocations' THEN ARRAY[
+      'id','payment_id','invoice_id','allocated_amount','created_at'
+    ]
+    WHEN 'suppliers' THEN ARRAY[
+      'id','store_id','code','name','current_debt','is_active',
+      'created_at','updated_at'
+    ]
+    WHEN 'supplier_payments' THEN ARRAY[
+      'id','supplier_id','amount','payment_method','reference_no',
+      'created_by','created_at'
+    ]
+    WHEN 'supplier_ledger' THEN ARRAY[
+      'id','supplier_id','type','amount','balance','reference_id',
+      'created_by','created_at'
+    ]
+    WHEN 'product_seller_discount_limits' THEN ARRAY[
+      'id','store_id','product_id','max_discount_percent','updated_by','updated_at'
+    ]
+    WHEN 'sale_price_audit_snapshots' THEN ARRAY[
+      'id','store_id','invoice_id','invoice_item_id','product_id','seller_user_id',
+      'event_type','quantity','unit_id','list_unit_price','actual_unit_price',
+      'line_discount_amount','effective_unit_price','discount_percent','recorded_at'
+    ]
+    ELSE NULL
+  END;
+END
+$allowlist_c42$;
+
+REVOKE ALL ON FUNCTION public.sync_conflict_snapshot_allowlist(TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Record one INVOICE version conflict and return the structured result. The
+-- function returns normally so the conflict row commits; no exception is raised.
+CREATE OR REPLACE FUNCTION public._c4_2_record_invoice_version_conflict(
+  p_store_id UUID,
+  p_operation_id UUID,
+  p_invoice_id UUID,
+  p_expected_billing INTEGER,
+  p_expected_settlement INTEGER,
+  p_current JSONB,
+  p_reason_code TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $invoice_version_conflict$
+BEGIN
+  RETURN public._record_sync_conflict(
+    p_store_id, p_operation_id, 'invoices', p_invoice_id, 'INVOICE',
+    jsonb_build_object(
+      'id', p_invoice_id,
+      'store_id', p_store_id,
+      'billing_version', p_expected_billing,
+      'settlement_version', p_expected_settlement
+    ),
+    p_current,
+    p_reason_code
+  );
+END
+$invoice_version_conflict$;
+
+REVOKE ALL ON FUNCTION public._c4_2_record_invoice_version_conflict(UUID, UUID, UUID, INTEGER, INTEGER, JSONB, TEXT)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public._c4_2_request_hash(p_operation_name TEXT, p_payload JSONB)
 RETURNS TEXT
 LANGUAGE sql
@@ -173,7 +284,7 @@ DECLARE
   v_hash TEXT;
   v_ledger_amount NUMERIC(18,4);
   v_new_debt NUMERIC(18,4); v_new_credit NUMERIC(18,4);
-  v_before JSONB; v_after JSONB;
+  v_before JSONB; v_after JSONB; v_result JSONB;
 BEGIN
   IF v_correction_id IS NULL OR v_invoice_id IS NULL THEN
     RAISE EXCEPTION 'id and invoice_id are required' USING ERRCODE = '22023';
@@ -197,6 +308,8 @@ BEGIN
       p_store_id, p_operation_id, 'invoice_void', v_correction_id,
       p_payload - 'device_token', 'sales.void') c;
   IF v_replay THEN
+    v_result := public._c3_conflict_result(p_store_id, p_operation_id);
+    IF v_result IS NOT NULL THEN RETURN v_result; END IF;
     RETURN jsonb_build_object('success', TRUE, 'replayed', TRUE, 'correction_id', v_correction_id,
                               'invoice_id', v_invoice_id);
   END IF;
@@ -213,8 +326,14 @@ BEGIN
     RAISE EXCEPTION 'INVOICE_ALREADY_CANCELLED' USING ERRCODE = '23514';
   END IF;
   IF v_inv.billing_version <> v_exp_bill OR v_inv.settlement_version <> v_exp_settle THEN
-    RAISE EXCEPTION 'INVOICE_VERSION_MISMATCH: expected billing % settlement %, current billing % settlement %',
-      v_exp_bill, v_exp_settle, v_inv.billing_version, v_inv.settlement_version USING ERRCODE = '23514';
+    -- P0: record and return. No exception, so the conflict row commits and no
+    -- correction, stock, ledger or invoice row is written.
+    RETURN public._c4_2_record_invoice_version_conflict(
+      p_store_id, p_operation_id, v_invoice_id,
+      v_exp_bill, v_exp_settle, to_jsonb(v_inv),
+      CASE WHEN v_inv.billing_version <> v_exp_bill
+           THEN 'INVOICE_BILLING_VERSION_CHANGED'
+           ELSE 'INVOICE_SETTLEMENT_VERSION_CHANGED' END);
   END IF;
   IF EXISTS (SELECT 1 FROM public.sales_returns WHERE original_invoice_id = v_invoice_id) THEN
     RAISE EXCEPTION 'INVOICE_HAS_RETURN' USING ERRCODE = '23514';
@@ -439,6 +558,7 @@ DECLARE
   v_j_items INTEGER := 0;
   v_stock_action TEXT;
   v_seen_items UUID[] := ARRAY[]::UUID[];
+  v_result JSONB;
 BEGIN
   IF v_correction_id IS NULL OR v_invoice_id IS NULL THEN
     RAISE EXCEPTION 'id and invoice_id are required' USING ERRCODE = '22023';
@@ -462,6 +582,8 @@ BEGIN
       p_store_id, p_operation_id, 'invoice_amendment', v_correction_id,
       p_payload - 'device_token', 'sales.write') c;
   IF v_replay THEN
+    v_result := public._c3_conflict_result(p_store_id, p_operation_id);
+    IF v_result IS NOT NULL THEN RETURN v_result; END IF;
     RETURN jsonb_build_object('success', TRUE, 'replayed', TRUE, 'correction_id', v_correction_id,
                               'invoice_id', v_invoice_id);
   END IF;
@@ -478,8 +600,14 @@ BEGIN
     RAISE EXCEPTION 'INVOICE_ALREADY_CANCELLED' USING ERRCODE = '23514';
   END IF;
   IF v_inv.billing_version <> v_exp_bill OR v_inv.settlement_version <> v_exp_settle THEN
-    RAISE EXCEPTION 'INVOICE_VERSION_MISMATCH: expected billing % settlement %, current billing % settlement %',
-      v_exp_bill, v_exp_settle, v_inv.billing_version, v_inv.settlement_version USING ERRCODE = '23514';
+    -- P0: record and return. No exception, so the conflict row commits and no
+    -- correction, stock, ledger or invoice row is written.
+    RETURN public._c4_2_record_invoice_version_conflict(
+      p_store_id, p_operation_id, v_invoice_id,
+      v_exp_bill, v_exp_settle, to_jsonb(v_inv),
+      CASE WHEN v_inv.billing_version <> v_exp_bill
+           THEN 'INVOICE_BILLING_VERSION_CHANGED'
+           ELSE 'INVOICE_SETTLEMENT_VERSION_CHANGED' END);
   END IF;
   IF EXISTS (SELECT 1 FROM public.sales_returns WHERE original_invoice_id = v_invoice_id) THEN
     RAISE EXCEPTION 'INVOICE_HAS_RETURN' USING ERRCODE = '23514';
@@ -1029,7 +1157,7 @@ DECLARE
   v_alloc RECORD; v_total_reversed NUMERIC(18,4) := 0;
   v_new_debt NUMERIC(18,4); v_new_credit NUMERIC(18,4);
   v_lines JSONB := '[]'::JSONB; v_hash TEXT;
-  v_before JSONB; v_after JSONB;
+  v_before JSONB; v_after JSONB; v_result JSONB;
 BEGIN
   IF v_correction_id IS NULL OR v_invoice_id IS NULL THEN
     RAISE EXCEPTION 'id and invoice_id are required' USING ERRCODE = '22023';
@@ -1054,6 +1182,8 @@ BEGIN
       p_store_id, p_operation_id, 'invoice_settlement_reversal', v_correction_id,
       p_payload - 'device_token', 'sales.return.settle') c;
   IF v_replay THEN
+    v_result := public._c3_conflict_result(p_store_id, p_operation_id);
+    IF v_result IS NOT NULL THEN RETURN v_result; END IF;
     RETURN jsonb_build_object('success', TRUE, 'replayed', TRUE, 'correction_id', v_correction_id,
                               'invoice_id', v_invoice_id);
   END IF;
@@ -1070,8 +1200,14 @@ BEGIN
     RAISE EXCEPTION 'INVOICE_ALREADY_CANCELLED' USING ERRCODE = '23514';
   END IF;
   IF v_inv.billing_version <> v_exp_bill OR v_inv.settlement_version <> v_exp_settle THEN
-    RAISE EXCEPTION 'INVOICE_VERSION_MISMATCH: expected billing % settlement %, current billing % settlement %',
-      v_exp_bill, v_exp_settle, v_inv.billing_version, v_inv.settlement_version USING ERRCODE = '23514';
+    -- P0: record and return. No exception, so the conflict row commits and no
+    -- correction, stock, ledger or invoice row is written.
+    RETURN public._c4_2_record_invoice_version_conflict(
+      p_store_id, p_operation_id, v_invoice_id,
+      v_exp_bill, v_exp_settle, to_jsonb(v_inv),
+      CASE WHEN v_inv.billing_version <> v_exp_bill
+           THEN 'INVOICE_BILLING_VERSION_CHANGED'
+           ELSE 'INVOICE_SETTLEMENT_VERSION_CHANGED' END);
   END IF;
   IF EXISTS (SELECT 1 FROM public.sales_returns WHERE original_invoice_id = v_invoice_id) THEN
     RAISE EXCEPTION 'INVOICE_HAS_RETURN' USING ERRCODE = '23514';

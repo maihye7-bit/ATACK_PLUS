@@ -1,8 +1,8 @@
 # Phase A — C4 audit report (Revision 4)
 
-**Status:** Revision 4 is the audit and design baseline (2026-12-15). **C4.1 is closed administratively; Production Acceptance remains OPEN** (owner decision 2026-12-18, §10). **C4.2 is in final audit/planning; execution of the plan waits for one owner approval** (§11).
-**Branch:** `work/phase-a-foundation` at `1bd23ec6e7a9ebefc2bb4c5fa584002e36ad03e3` (updated locally by Fast-forward only; C4.2 has not started coding).
-**Date:** 2026-12-15 (audit); 2026-12-17 (status update); 2026-12-18 (checkpoint, owner decision on closure distinction, branch Fast-forward to `1bd23ec`).
+**Status:** Revision 4 is the audit and design baseline (2026-12-15). **C4.1 is closed administratively; Production Acceptance remains OPEN** (owner decision 2026-12-18, §10). **C4.2 Phase 1 is implemented locally and its review corrections are applied; independent acceptance remains OPEN and Phase 2 has not started** (§12).
+**Branch:** `work/phase-a-foundation` (C4.2 Phase 1 at `589e7ff`, with the 2026-12-19 correction commit on top).
+**Date:** 2026-12-15 (audit); 2026-12-17 (status update); 2026-12-18 (owner decision and branch Fast-forward); 2026-12-19 (C4.2 Phase 1 implementation and review corrections).
 **Companion plans:** `docs/PHASE_A_C4_UNIFIED_PLAN.md` (Revision 4) and `docs/PHASE_A_C4_2_EXECUTION_PLAN.md` (C4.2 final execution plan).
 
 ## 0. Status update — 2026-12-17 (checkpoint 2026-12-18)
@@ -148,3 +148,20 @@ Closure conditions:
 - الشرط الخامس (منع إعادة الإرسال حتى بعد إعادة تشغيل التطبيق أو المزامنة) يحتاج، إضافة إلى حالات الخادم و`sync_operation_outcomes`، تعديلات محصورة في طبقة المزامنة المحلية (SQLite/OfflineStore/SyncEngine) في المرحلة 3، بلا أي واجهة UI جديدة.
 
 الخطة التفصيلية الكاملة، والمراحل الثلاث، والملفات المخططة، ومصفوفة الاختبارات ومعايير الخروج: `docs/PHASE_A_C4_2_EXECUTION_PLAN.md`.
+
+---
+
+## 12. حالة C4.2 — المرحلة 1 والتصحيحات — 2026-12-19
+
+**C4.2 Phase 1: implemented locally. Independent acceptance: OPEN. Phase 2: not started.**
+
+المرحلة 1 تتضمن 4 migrations و4 اختبارات (lifecycle، integration، two-session concurrency، migration replay) وحزمة الأدلة في `docs/phase-a-c4-2-review/`.
+
+التصحيحات المنفذة بعد مراجعة 2026-12-19:
+- `preflight_invoice_stock_links_v2` للمالك فقط، مع اختبار رفض البائع.
+- تعارضات إصدارات الفاتورة في VOID/AMENDMENT/SETTLEMENT_REVERSAL والمرتجع تُسجل `INVOICE` وتُعاد كنتيجة منظمة، فتبقى محفوظة بلا أثر تجاري.
+- المرتجع يتحقق من `expected_billing_version`؛ اختلاف `settlement_version` وحده لا يرفض مرتجعاً صحيحاً.
+- trigger عكس المخزون يقفل الحركة الأصلية، واختبارات التزامن تثبت منع تجاوز العكس.
+- `phase3-accounting-regression` ينجح بترتيب CI (بعد `phase2-business-regression`) على قاعدة الأساس وقاعدة C4.2؛ فشله السابق كان غياب fixture المورد، لا عيباً في C4.2.
+
+**القيود مستمرة:** لا تطبيق على قاعدة المشروع أو Staging/Production، لا دمج إلى `main`، لا نشر، لا Flutter UI، والمرحلة 2 لم تبدأ. النتائج الفعلية وCI في `docs/phase-a-c4-2-review/README.md`.
