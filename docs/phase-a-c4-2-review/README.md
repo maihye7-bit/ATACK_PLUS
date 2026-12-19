@@ -182,6 +182,16 @@ Any other behavioral difference is a defect.
    order passes on the baseline and C4.2 databases.
 7. **Docs and CI:** status documents updated; C4.2 lifecycle, integration,
    concurrency, and replay steps added to `sql-migrations-smoke.yml`.
+8. **Allocation credit regression:** the first CI run on the correction commit
+   failed in `phase2-concurrency.sh` with
+   `Total allocations exceed invoice remaining amount`. Reproduced locally:
+   the allocation trigger compared the **sum of earlier allocations plus the
+   new amount** with `remaining_amount`, which already subtracted those earlier
+   allocations. A 40-then-30 order therefore failed (40 + 30 > 60) while
+   30-then-40 passed. The trigger now compares only the new amount with the
+   current remaining credit, adding back the old amount on UPDATE. Integration
+   `I2e` forces the 40-then-30 order; `phase2-concurrency.sh` passed three
+   fresh local runs after the fix.
 
 ## Actual test results (final files)
 
@@ -191,7 +201,7 @@ Local environment: PostgreSQL 16.16, disposable databases, `pgcrypto`,
 | Test | Result |
 | --- | --- |
 | `tests/phase-a-c4-2-lifecycle-regression.sql` | PASS (`C4.2 Phase 1 lifecycle regression passed`) |
-| `tests/phase-a-c4-2-integration-regression.sql` | PASS (`C4.2 Phase 1 integration regression passed`) |
+| `tests/phase-a-c4-2-integration-regression.sql` | PASS (`C4.2 Phase 1 integration regression passed`; `I2e` covers 40-then-30 allocations) |
 | `tests/phase-a-c4-2-two-session-concurrency.sh` | PASS (5 scenarios, lock waits observed) |
 | `tests/phase-a-c4-2-migration-replay.sh` | PASS (replay + lifecycle + integration + concurrency) |
 | Old tests in canonical CI order, baseline and C4.2 | PASS (all 11 listed runs on both databases) |

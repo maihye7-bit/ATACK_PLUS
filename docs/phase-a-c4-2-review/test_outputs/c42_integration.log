@@ -1,1 +1,4 @@
-psql:tests/phase-a-c4-2-integration-regression.sql:345: NOTICE:  C4.2 Phase 1 integration regression passed
+BEGIN
+psql:tests/phase-a-c4-2-integration-regression.sql:368: NOTICE:  C4.2 Phase 1 integration regression passed
+DO
+ROLLBACK

@@ -804,8 +804,8 @@ CREATE OR REPLACE FUNCTION public.validate_payment_allocations()
 RETURNS TRIGGER AS $$
 DECLARE
     v_invoice_remaining NUMERIC(18,4);
+    v_invoice_credit NUMERIC(18,4):=0;
     v_payment_amount NUMERIC(18,4);
-    v_invoice_allocated NUMERIC(18,4);
     v_payment_allocated NUMERIC(18,4);
 BEGIN
     PERFORM 1 FROM invoices WHERE id = NEW.invoice_id FOR UPDATE;
@@ -816,12 +816,13 @@ BEGIN
     SELECT remaining_amount INTO v_invoice_remaining FROM invoices WHERE id = NEW.invoice_id;
     SELECT amount INTO v_payment_amount FROM customer_payments WHERE id = NEW.payment_id;
 
-    SELECT COALESCE(SUM(pa.allocated_amount), 0) INTO v_invoice_allocated
-      FROM payment_allocations pa
-     WHERE pa.invoice_id = NEW.invoice_id
-       AND pa.id IS DISTINCT FROM NEW.id
-       AND NOT EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines rl
-                        WHERE rl.allocation_id = pa.id);
+    -- remaining_amount already nets out every active allocation. On UPDATE the
+    -- old amount is added back so the row can be replaced without double count.
+    IF TG_OP = 'UPDATE' AND NOT EXISTS (
+         SELECT 1 FROM public.invoice_settlement_reversal_lines rl
+          WHERE rl.allocation_id = OLD.id) THEN
+      v_invoice_credit := OLD.allocated_amount;
+    END IF;
     SELECT COALESCE(SUM(pa.allocated_amount), 0) INTO v_payment_allocated
       FROM payment_allocations pa
      WHERE pa.payment_id = NEW.payment_id
@@ -829,8 +830,8 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines rl
                         WHERE rl.allocation_id = pa.id);
 
-    IF v_invoice_allocated + NEW.allocated_amount > v_invoice_remaining THEN
-        RAISE EXCEPTION 'Total allocations exceed invoice remaining amount';
+    IF NEW.allocated_amount > v_invoice_remaining + v_invoice_credit THEN
+        RAISE EXCEPTION 'Allocation exceeds invoice remaining amount';
     END IF;
     IF v_payment_allocated + NEW.allocated_amount > v_payment_amount THEN
         RAISE EXCEPTION 'Total allocations exceed payment amount';

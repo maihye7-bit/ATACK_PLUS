@@ -1,4 +1,4 @@
-NOTICE:  database "atack_test_c42_replay_8060" does not exist, skipping
+NOTICE:  database "atack_plus_test_c42_replay_14305" does not exist, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261202160000_initial_schema.sql:9: NOTICE:  extension "pgcrypto" already exists, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261202160000_initial_schema.sql:10: NOTICE:  extension "uuid-ossp" already exists, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261202160000_initial_schema.sql:2052: NOTICE:  policy "rbac_insert_categories" for relation "public.categories" does not exist, skipping
@@ -427,8 +427,8 @@ psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/2026121810000
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:249: NOTICE:  index "uq_stock_movements_reversal_of" does not exist, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:310: NOTICE:  trigger "trg_stock_movements_c4_2_autolink" for relation "public.stock_movements" does not exist, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:407: NOTICE:  trigger "trg_stock_movements_c4_2_validate" for relation "public.stock_movements" does not exist, skipping
-psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:845: NOTICE:  trigger "trg_payment_allocations_bump_settlement" for relation "public.payment_allocations" does not exist, skipping
-psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:846: NOTICE:  function public._c4_2_bump_invoice_settlement_version() does not exist, skipping
+psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:846: NOTICE:  trigger "trg_payment_allocations_bump_settlement" for relation "public.payment_allocations" does not exist, skipping
+psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:847: NOTICE:  function public._c4_2_bump_invoice_settlement_version() does not exist, skipping
 PASS: full migration chain applied on a fresh database
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:12: NOTICE:  column "billing_version" of relation "invoices" already exists, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:12: NOTICE:  column "settlement_version" of relation "invoices" already exists, skipping
@@ -451,11 +451,11 @@ psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/2026121810000
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:253: NOTICE:  relation "uq_stock_movements_correction_item" already exists, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:256: NOTICE:  relation "idx_stock_movements_correction" already exists, skipping
 psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:467: NOTICE:  column "reverses_journal_entry_id" of relation "journal_entries" already exists, skipping
-psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:845: NOTICE:  trigger "trg_payment_allocations_bump_settlement" for relation "public.payment_allocations" does not exist, skipping
-psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:846: NOTICE:  function public._c4_2_bump_invoice_settlement_version() does not exist, skipping
+psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:846: NOTICE:  trigger "trg_payment_allocations_bump_settlement" for relation "public.payment_allocations" does not exist, skipping
+psql:/workspace/chats/321a8cd1a08adb8373791d90/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql:847: NOTICE:  function public._c4_2_bump_invoice_settlement_version() does not exist, skipping
 PASS: Phase 1 C4.2 migrations re-applied without error
 PASS: object counts after replay = 2,3,1,1,20,0,0 (columns, links, 2120, active 2120, accounts, obligations, legacy GUC trigger)
 psql:/workspace/chats/321a8cd1a08adb8373791d90/tests/phase-a-c4-2-lifecycle-regression.sql:594: NOTICE:  C4.2 Phase 1 lifecycle regression passed
-psql:/workspace/chats/321a8cd1a08adb8373791d90/tests/phase-a-c4-2-integration-regression.sql:345: NOTICE:  C4.2 Phase 1 integration regression passed
+psql:/workspace/chats/321a8cd1a08adb8373791d90/tests/phase-a-c4-2-integration-regression.sql:368: NOTICE:  C4.2 Phase 1 integration regression passed
 PASS: Phase 1 regressions pass on the replayed database
 C4.2 Phase 1 migration replay passed

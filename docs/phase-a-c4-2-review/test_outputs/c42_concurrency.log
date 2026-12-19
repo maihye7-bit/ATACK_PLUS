@@ -1,4 +1,4 @@
-C4.2 concurrency run prefix: c75e8380
+C4.2 concurrency run prefix: 9bff90ff
 --- Scenario A: concurrent amendments ---
 LOCK_WAIT marker=C42C_A2
 PASS: A correction count = 1

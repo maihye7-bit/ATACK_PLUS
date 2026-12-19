@@ -340,6 +340,29 @@ BEGIN
     RAISE EXCEPTION 'I2d: session GUC changed settlement_version on a new sale';
   END IF;
 
+  -- I2e: a second explicit allocation must fit the invoice credit that the
+  -- first payment already reduced. Regression for the 40-then-30 ordering.
+  PERFORM public.process_sale_invoice(v_store,'c4400000-0000-4000-8000-000000010021',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000020010','invoice_number','INV-10',
+      'customer_id',v_cust,'payment_method','CASH',
+      'items',jsonb_build_array(jsonb_build_object('id','c4400000-0000-4000-8000-000000030010',
+        'product_id',v_p1,'quantity',10,'unit_id','pcs','unit_price',10))));
+  PERFORM public.process_customer_payment(v_store,'c4400000-0000-4000-8000-000000010022',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000060007','customer_id',v_cust,
+      'amount',40,'payment_method','CASH',
+      'allocations',jsonb_build_array(
+        jsonb_build_object('invoice_id','c4400000-0000-4000-8000-000000020010','amount',40))));
+  PERFORM public.process_customer_payment(v_store,'c4400000-0000-4000-8000-000000010023',
+    jsonb_build_object('id','c4400000-0000-4000-8000-000000060008','customer_id',v_cust,
+      'amount',30,'payment_method','CASH',
+      'allocations',jsonb_build_array(
+        jsonb_build_object('invoice_id','c4400000-0000-4000-8000-000000020010','amount',30))));
+  SELECT * INTO v_inv FROM public.invoices WHERE id='c4400000-0000-4000-8000-000000020010';
+  IF v_inv.paid_amount <> 70 OR v_inv.remaining_amount <> 30 THEN
+    RAISE EXCEPTION 'I2e: sequential allocations double-counted credit (paid %, remaining %)',
+      v_inv.paid_amount,v_inv.remaining_amount;
+  END IF;
+
   RAISE NOTICE 'C4.2 Phase 1 integration regression passed';
 END
 $c42_integration$;
