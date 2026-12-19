@@ -838,7 +838,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path=pg_catalog,extensions,public,pg_temp;
 
 -- Settlement-version bumps are performed inside the payment wrapper after the
 -- pre-accounting RPC succeeds. A session GUC or trigger is not used because

@@ -1,91 +1,25 @@
 diff --git a/docs/PHASE_A_C4_2_EXECUTION_PLAN.md b/docs/PHASE_A_C4_2_EXECUTION_PLAN.md
-index 804fc54..bb64961 100644
+index bb64961..8b4c5eb 100644
 --- a/docs/PHASE_A_C4_2_EXECUTION_PLAN.md
 +++ b/docs/PHASE_A_C4_2_EXECUTION_PLAN.md
-@@ -47,6 +47,7 @@
- 5. أضيفت مقارنة سلوكية بين نسخة المرتجع السابقة والجديدة (الفرق مقصود ومحدود في §0.5).
+@@ -48,6 +48,7 @@
  6. فشل `phase3-accounting-regression` شُخّص: الاختبار يعتمد على مورد له رصيد دائن ينشئه `phase2-business-regression` قبله. عند تشغيلهما بترتيب CI على قاعدة الأساس وعلى قاعدة C4.2 ينجحان معاً.
  7. حُدثت وثائق الحالة، وأضيفت اختبارات C4.2 وconcurrency وreplay إلى `sql-migrations-smoke.yml`؛ نتائج CI تُسجل بعد الدفع.
-+8. أول تشغيل CI على التزام التصحيحات كشف فشلاً في `phase2-concurrency.sh`: trigger تخصيصات الدفع كان يقارن مجموع التخصيصات السابقة + الجديدة مع `remaining_amount` الذي خُصمت منه التخصيصات نفسها. أُصلح ليقارن المبلغ الجديد فقط مع الرصيد المتبقي (مع إرجاع المبلغ القديم عند UPDATE)، وأضيف اختبار `I2e` يفرض ترتيب 40 ثم 30.
+ 8. أول تشغيل CI على التزام التصحيحات كشف فشلاً في `phase2-concurrency.sh`: trigger تخصيصات الدفع كان يقارن مجموع التخصيصات السابقة + الجديدة مع `remaining_amount` الذي خُصمت منه التخصيصات نفسها. أُصلح ليقارن المبلغ الجديد فقط مع الرصيد المتبقي (مع إرجاع المبلغ القديم عند UPDATE)، وأضيف اختبار `I2e` يفرض ترتيب 40 ثم 30.
++9. إعادة تعريف `validate_payment_allocations` في migration 2 أسقطت `search_path` المثبت من `20261210150000`؛ أُعيد `SET search_path=pg_catalog,extensions,public,pg_temp`، ونجح `phase3-internal-search-path-regression.sql` على سلسلة جديدة.
  
  ### 0.5 مقارنة سلوك `process_sale_return_pre_accounting`
  
 diff --git a/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql b/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
-index 2c48161..58e79c4 100644
+index 58e79c4..97809d1 100644
 --- a/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
 +++ b/supabase/migrations/20261218100000_phase_a_c4_2_lifecycle_schema.sql
-@@ -804,8 +804,8 @@ CREATE OR REPLACE FUNCTION public.validate_payment_allocations()
- RETURNS TRIGGER AS $$
- DECLARE
-     v_invoice_remaining NUMERIC(18,4);
-+    v_invoice_credit NUMERIC(18,4):=0;
-     v_payment_amount NUMERIC(18,4);
--    v_invoice_allocated NUMERIC(18,4);
-     v_payment_allocated NUMERIC(18,4);
- BEGIN
-     PERFORM 1 FROM invoices WHERE id = NEW.invoice_id FOR UPDATE;
-@@ -816,12 +816,13 @@ BEGIN
-     SELECT remaining_amount INTO v_invoice_remaining FROM invoices WHERE id = NEW.invoice_id;
-     SELECT amount INTO v_payment_amount FROM customer_payments WHERE id = NEW.payment_id;
- 
--    SELECT COALESCE(SUM(pa.allocated_amount), 0) INTO v_invoice_allocated
--      FROM payment_allocations pa
--     WHERE pa.invoice_id = NEW.invoice_id
--       AND pa.id IS DISTINCT FROM NEW.id
--       AND NOT EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines rl
--                        WHERE rl.allocation_id = pa.id);
-+    -- remaining_amount already nets out every active allocation. On UPDATE the
-+    -- old amount is added back so the row can be replaced without double count.
-+    IF TG_OP = 'UPDATE' AND NOT EXISTS (
-+         SELECT 1 FROM public.invoice_settlement_reversal_lines rl
-+          WHERE rl.allocation_id = OLD.id) THEN
-+      v_invoice_credit := OLD.allocated_amount;
-+    END IF;
-     SELECT COALESCE(SUM(pa.allocated_amount), 0) INTO v_payment_allocated
-       FROM payment_allocations pa
-      WHERE pa.payment_id = NEW.payment_id
-@@ -829,8 +830,8 @@ BEGIN
-        AND NOT EXISTS (SELECT 1 FROM public.invoice_settlement_reversal_lines rl
-                         WHERE rl.allocation_id = pa.id);
- 
--    IF v_invoice_allocated + NEW.allocated_amount > v_invoice_remaining THEN
--        RAISE EXCEPTION 'Total allocations exceed invoice remaining amount';
-+    IF NEW.allocated_amount > v_invoice_remaining + v_invoice_credit THEN
-+        RAISE EXCEPTION 'Allocation exceeds invoice remaining amount';
+@@ -838,7 +838,7 @@ BEGIN
      END IF;
-     IF v_payment_allocated + NEW.allocated_amount > v_payment_amount THEN
-         RAISE EXCEPTION 'Total allocations exceed payment amount';
-diff --git a/tests/phase-a-c4-2-integration-regression.sql b/tests/phase-a-c4-2-integration-regression.sql
-index 22b441a..26d1d38 100644
---- a/tests/phase-a-c4-2-integration-regression.sql
-+++ b/tests/phase-a-c4-2-integration-regression.sql
-@@ -340,6 +340,29 @@ BEGIN
-     RAISE EXCEPTION 'I2d: session GUC changed settlement_version on a new sale';
-   END IF;
- 
-+  -- I2e: a second explicit allocation must fit the invoice credit that the
-+  -- first payment already reduced. Regression for the 40-then-30 ordering.
-+  PERFORM public.process_sale_invoice(v_store,'c4400000-0000-4000-8000-000000010021',
-+    jsonb_build_object('id','c4400000-0000-4000-8000-000000020010','invoice_number','INV-10',
-+      'customer_id',v_cust,'payment_method','CASH',
-+      'items',jsonb_build_array(jsonb_build_object('id','c4400000-0000-4000-8000-000000030010',
-+        'product_id',v_p1,'quantity',10,'unit_id','pcs','unit_price',10))));
-+  PERFORM public.process_customer_payment(v_store,'c4400000-0000-4000-8000-000000010022',
-+    jsonb_build_object('id','c4400000-0000-4000-8000-000000060007','customer_id',v_cust,
-+      'amount',40,'payment_method','CASH',
-+      'allocations',jsonb_build_array(
-+        jsonb_build_object('invoice_id','c4400000-0000-4000-8000-000000020010','amount',40))));
-+  PERFORM public.process_customer_payment(v_store,'c4400000-0000-4000-8000-000000010023',
-+    jsonb_build_object('id','c4400000-0000-4000-8000-000000060008','customer_id',v_cust,
-+      'amount',30,'payment_method','CASH',
-+      'allocations',jsonb_build_array(
-+        jsonb_build_object('invoice_id','c4400000-0000-4000-8000-000000020010','amount',30))));
-+  SELECT * INTO v_inv FROM public.invoices WHERE id='c4400000-0000-4000-8000-000000020010';
-+  IF v_inv.paid_amount <> 70 OR v_inv.remaining_amount <> 30 THEN
-+    RAISE EXCEPTION 'I2e: sequential allocations double-counted credit (paid %, remaining %)',
-+      v_inv.paid_amount,v_inv.remaining_amount;
-+  END IF;
-+
-   RAISE NOTICE 'C4.2 Phase 1 integration regression passed';
+     RETURN NEW;
  END
- $c42_integration$;
+-$$ LANGUAGE plpgsql;
++$$ LANGUAGE plpgsql SET search_path=pg_catalog,extensions,public,pg_temp;
+ 
+ -- Settlement-version bumps are performed inside the payment wrapper after the
+ -- pre-accounting RPC succeeds. A session GUC or trigger is not used because

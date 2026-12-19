@@ -192,6 +192,11 @@ Any other behavioral difference is a defect.
    current remaining credit, adding back the old amount on UPDATE. Integration
    `I2e` forces the 40-then-30 order; `phase2-concurrency.sh` passed three
    fresh local runs after the fix.
+9. **Search-path regression:** the replacement of
+   `validate_payment_allocations` in migration 2 dropped the pinned
+   `search_path` added by `20261210150000`. The function now declares
+   `SET search_path=pg_catalog,extensions,public,pg_temp`; the focused
+   `phase3-internal-search-path-regression.sql` passes on a fresh chain.
 
 ## Actual test results (final files)
 
