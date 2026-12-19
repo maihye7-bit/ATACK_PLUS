@@ -312,5 +312,17 @@ Two same-store Outbox operations can no longer enter that function at the same
 time, so the test cannot create the deadlock it expects. This is a test design
 issue that needs an owner decision; the C4.2 code is not involved.
 
-**Acceptance remains OPEN** until a full green run exists. Every C4.2 and C3
-step is green; only the pre-existing Outbox test is still red.
+### Outbox test fix: two stores
+
+The owner decided to use two stores. The test now runs session A on the first
+store and session B on a second store that the test creates. Each session has
+its own owner and device. The C4.1 per-store counter lock no longer serialises
+the two sessions, so both reach the test trigger and the real deadlock happens
+on the store-independent `_batch2a_deadlock_locks` rows. The C4.1 lock, the
+payment path and the conflict rules are unchanged.
+
+The test passed 3 of 3 iterations on a fresh local database. Each iteration
+reported `PASS: real two-session deadlock + recovery`, with one `40P01` victim
+and one successful Push.
+
+**Acceptance remains OPEN** until a full green CI run exists.

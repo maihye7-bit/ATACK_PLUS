@@ -2,9 +2,15 @@
 set -euo pipefail
 : "${PGPASSWORD:?PGPASSWORD must be set}"
 PSQL=(psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1)
-store_id="10000000-0000-4000-8000-000000000001"
-auth_user="20000000-0000-4000-8000-000000000001"
-app_user="30000000-0000-4000-8000-000000000001"
+# Two stores are required: C4.1 serialises writers through a per-store counter
+# lock, so two sessions on one store never reach the test barrier together.
+# The deadlock itself uses the store-independent _batch2a_deadlock_locks rows.
+store_a="10000000-0000-4000-8000-000000000001"
+auth_user_a="20000000-0000-4000-8000-000000000001"
+app_user_a="30000000-0000-4000-8000-000000000001"
+store_b="10000000-0000-4000-8000-000000000002"
+auth_user_b="20000000-0000-4000-8000-000000000002"
+app_user_b="30000000-0000-4000-8000-000000000002"
 tmpdir="$(mktemp -d)"
 
 cleanup() {
@@ -19,6 +25,16 @@ trap cleanup EXIT
 
 # The first-lock table is deliberately isolated from Change Log and audit triggers.
 # Recreate it so a stale table from an interrupted prior run cannot affect the test.
+"${PSQL[@]}" >/dev/null <<SQL
+INSERT INTO public.stores(id,name) VALUES ('$store_b','Real deadlock store B')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
+VALUES ('$app_user_b','$auth_user_b','$store_b','real_deadlock_owner_b','Real deadlock owner B',TRUE)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.user_roles(user_id,role_id) VALUES ('$app_user_b','owner')
+ON CONFLICT DO NOTHING;
+SQL
+
 "${PSQL[@]}" <<'SQL'
 DROP TABLE IF EXISTS public._batch2a_deadlock_locks;
 CREATE TABLE public._batch2a_deadlock_locks(id integer PRIMARY KEY);
@@ -103,31 +119,38 @@ BEFORE INSERT ON public.categories
 FOR EACH ROW EXECUTE FUNCTION public.atack_plus_test_outbox_real_deadlock();
 SQL
 
-device_json="$("${PSQL[@]}" -X -qAt <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false) \\g /dev/null
+register_device() {
+  local auth="$1" user="$2" name="$3"
+  "${PSQL[@]}" -X -qAt <<SQL
+SELECT set_config('request.jwt.claim.sub', '$auth', false) \\g /dev/null
 SELECT set_config('request.jwt.claim.role', 'authenticated', false) \\g /dev/null
-SELECT public.register_sync_device(
-  '$app_user', 'Batch 2A real deadlock regression', 'DESKTOP'
-)::text;
+SELECT public.register_sync_device('$user', '$name', 'DESKTOP')::text;
 SQL
-)"
-device_id="$(printf '%s' "$device_json" | jq -r '.device_id')"
-device_token="$(printf '%s' "$device_json" | jq -r '.device_token')"
-if [[ -z "$device_id" || "$device_id" == "null" || -z "$device_token" || "$device_token" == "null" ]]; then
-  echo "Could not register the real-deadlock regression device"
+}
+
+device_json_a="$(register_device "$auth_user_a" "$app_user_a" 'Batch 2A real deadlock regression A')"
+device_json_b="$(register_device "$auth_user_b" "$app_user_b" 'Batch 2A real deadlock regression B')"
+device_id_a="$(printf '%s' "$device_json_a" | jq -r '.device_id')"
+device_token_a="$(printf '%s' "$device_json_a" | jq -r '.device_token')"
+device_id_b="$(printf '%s' "$device_json_b" | jq -r '.device_id')"
+device_token_b="$(printf '%s' "$device_json_b" | jq -r '.device_token')"
+if [[ -z "$device_id_a" || "$device_id_a" == "null" || -z "$device_token_a" || "$device_token_a" == "null" \
+   || -z "$device_id_b" || "$device_id_b" == "null" || -z "$device_token_b" || "$device_token_b" == "null" ]]; then
+  echo "Could not register the real-deadlock regression devices"
+  printf '%s\n%s\n' "$device_json_a" "$device_json_b"
   exit 1
 fi
 
-run_apply() {
-  local order="$1" outbox="$2" output="$3"
+run_apply() { # auth device_id device_token order outbox output
+  local auth="$1" device="$2" token="$3" order="$4" outbox="$5" output="$6"
   "${PSQL[@]}" -X -qAt >"$output" 2>"$output.err" <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false) \\g /dev/null
+SELECT set_config('request.jwt.claim.sub', '$auth', false) \\g /dev/null
 SELECT set_config('request.jwt.claim.role', 'authenticated', false) \\g /dev/null
 SELECT set_config('atack_plus.deadlock_order', '$order', false) \\g /dev/null
 SET lock_timeout = '0';
 SET statement_timeout = '0';
 SET ROLE authenticated;
-SELECT public.apply_outbox_operation('$outbox', '$device_id', '$device_token');
+SELECT public.apply_outbox_operation('$outbox', '$device', '$token');
 SQL
 }
 
@@ -138,18 +161,22 @@ for iteration in 1 2 3; do
   idem_b="$("${PSQL[@]}" -Atc 'SELECT gen_random_uuid()')"
 
   "${PSQL[@]}" >/dev/null <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false);
+SELECT set_config('request.jwt.claim.sub', '$auth_user_a', false);
 SELECT set_config('request.jwt.claim.role', 'authenticated', false);
 SET ROLE authenticated;
 SELECT public.create_outbox_entry(
-  '$store_id', '$device_id', 'categories', 'INSERT', '$record_a', '$idem_a',
-  jsonb_build_object('id', '$record_a', 'store_id', '$store_id',
-    'name', 'Real deadlock A', 'is_active', true), '$device_token'
+  '$store_a', '$device_id_a', 'categories', 'INSERT', '$record_a', '$idem_a',
+  jsonb_build_object('id', '$record_a', 'store_id', '$store_a',
+    'name', 'Real deadlock A', 'is_active', true), '$device_token_a'
 );
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '$auth_user_b', false);
+SELECT set_config('request.jwt.claim.role', 'authenticated', false);
+SET ROLE authenticated;
 SELECT public.create_outbox_entry(
-  '$store_id', '$device_id', 'categories', 'INSERT', '$record_b', '$idem_b',
-  jsonb_build_object('id', '$record_b', 'store_id', '$store_id',
-    'name', 'Real deadlock B', 'is_active', true), '$device_token'
+  '$store_b', '$device_id_b', 'categories', 'INSERT', '$record_b', '$idem_b',
+  jsonb_build_object('id', '$record_b', 'store_id', '$store_b',
+    'name', 'Real deadlock B', 'is_active', true), '$device_token_b'
 );
 RESET ROLE;
 SQL
@@ -161,8 +188,8 @@ SQL
     exit 1
   fi
 
-  run_apply A "$outbox_a" "$tmpdir/a" & pid_a=$!
-  run_apply B "$outbox_b" "$tmpdir/b" & pid_b=$!
+  run_apply "$auth_user_a" "$device_id_a" "$device_token_a" A "$outbox_a" "$tmpdir/a" & pid_a=$!
+  run_apply "$auth_user_b" "$device_id_b" "$device_token_b" B "$outbox_b" "$tmpdir/b" & pid_b=$!
   set +e
   wait "$pid_a"; status_a=$?
   wait "$pid_b"; status_b=$?
@@ -219,20 +246,31 @@ END;
 SQL
 
   # Retry the victim on a fresh connection with no deadlock marker.
-  victim="$("${PSQL[@]}" -Atc "
-    SELECT id FROM public.sync_outbox
+  victim_row="$("${PSQL[@]}" -Atc "
+    SELECT id::text || '|' || store_id::text FROM public.sync_outbox
     WHERE id IN ('$outbox_a', '$outbox_b') AND status = 'PENDING'
   ")"
-  if [[ -z "$victim" ]]; then
+  victim="${victim_row%%|*}"
+  victim_store="${victim_row##*|}"
+  if [[ -z "$victim" || -z "$victim_store" ]]; then
     echo "Could not identify the pending deadlock victim (iteration $iteration)"
     exit 1
   fi
 
+  if [[ "$victim_store" == "$store_a" ]]; then
+    victim_auth="$auth_user_a"; victim_device="$device_id_a"; victim_token="$device_token_a"
+  elif [[ "$victim_store" == "$store_b" ]]; then
+    victim_auth="$auth_user_b"; victim_device="$device_id_b"; victim_token="$device_token_b"
+  else
+    echo "Unexpected victim store $victim_store (iteration $iteration)"
+    exit 1
+  fi
+
   "${PSQL[@]}" -At >/dev/null <<SQL
-SELECT set_config('request.jwt.claim.sub', '$auth_user', false);
+SELECT set_config('request.jwt.claim.sub', '$victim_auth', false);
 SELECT set_config('request.jwt.claim.role', 'authenticated', false);
 SET ROLE authenticated;
-SELECT public.apply_outbox_operation('$victim', '$device_id', '$device_token');
+SELECT public.apply_outbox_operation('$victim', '$victim_device', '$victim_token');
 SQL
 
   "${PSQL[@]}" <<SQL
