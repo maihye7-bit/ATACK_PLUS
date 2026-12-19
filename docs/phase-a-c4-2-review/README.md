@@ -265,5 +265,32 @@ times out. Reproduced locally with the same result. The test's deadlock
 expectation is incompatible with same-store counter serialization; it needs a
 separate repair decision (two-store fixture or revised expectation).
 
-**Acceptance remains OPEN** until that pre-existing CI blocker is resolved and
-a full green run exists on the correction commit.
+### CI result on `b36d430` (run 50477291145)
+
+This run does **not** reach the Outbox step. It failed earlier, at
+**Run Phase A C3 two-session concurrency regression**
+(`tests/phase-a-c3-inventory-concurrency.sh`):
+
+- every C4.2 step — PASS
+- `phase3-accounting-regression` — PASS
+- C3 two-session concurrency — **FAIL** in the payment scenario
+  (`A payment session exited unexpectedly (C=3 D=0)`)
+- internal function search_path, Outbox, and Push/Outbox steps — **SKIPPED**
+
+The server log shows the failing session raised
+`C3 concurrency barrier timeout. Other sessions: none`, while the other session
+committed its payment successfully (`remaining_debt: 40`). The payment path was
+correct; the barrier was not. It counted holders of a single transaction-level
+shared lock. A session that saw both holders could pass, commit and release its
+lock before the other session's 50 ms poll, so the slower session waited to the
+30-second limit with no peer left.
+
+Fix: the barrier is now two-way. Each session holds its own **session-level**
+shared advisory lock (not released by `COMMIT`), waits for the peer key, polls
+every 20 ms, and holds its own marker for 0.25 s after the peer confirmed it.
+The C3 test passed 3 of 3 fresh-database runs locally after the change. The C4.1
+store counter lock and every payment or conflict rule are unchanged.
+
+**Acceptance remains OPEN** until a full green run exists on the corrected
+commit. Two known CI blockers remain outside the C4.2 code: the C3 barrier
+(fixed in this commit) and the pre-existing Outbox deadlock test.

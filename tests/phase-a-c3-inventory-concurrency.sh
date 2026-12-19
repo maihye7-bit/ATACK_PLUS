@@ -86,44 +86,55 @@ INSERT INTO public.invoices(
 );
 SQL
 
-# Runs one session inside a transaction. Both sessions reach the advisory
-# barrier before either calls the business RPC, so they contend for real.
+# Runs one session inside a transaction. Both sessions meet at a two-way
+# advisory barrier before either calls the business RPC, so they contend for
+# real.
+#
+# Each session holds its own session-level shared lock and waits for the peer
+# key. Session-level locks are not released by COMMIT, so a peer that already
+# finished its transaction is still visible to the other session. Counting
+# holders of a single transaction-level lock was one-way: a session could pass,
+# commit and release the lock before the other session polled, which left the
+# slower session waiting without a peer.
 run_session() {
-  local output="$1" barrier_key="$2" device="$3" token="$4" function_name="$5" op="$6" payload="$7"
+  local output="$1" own_key="$2" peer_key="$3" device="$4" token="$5" function_name="$6" op="$7" payload="$8"
   "${PSQL[@]}" -X -qAt >"$output.out" 2>"$output.err" <<SQL
 BEGIN;
 SELECT set_config('request.jwt.claim.sub', '$SELLER_AUTH', TRUE) \\g /dev/null
 SELECT set_config('request.jwt.claim.role', 'authenticated', TRUE) \\g /dev/null
 SET LOCAL ROLE authenticated;
+SELECT pg_advisory_lock_shared($own_key::bigint) \\g /dev/null
 DO \$barrier\$
 DECLARE
   v_arrived integer;
   v_wait integer := 0;
   v_diag text;
 BEGIN
-  PERFORM pg_advisory_xact_lock_shared($barrier_key::bigint);
   LOOP
     SELECT count(*) INTO v_arrived
       FROM pg_locks
      WHERE locktype = 'advisory'
        AND classid = 0
-       AND objid = $barrier_key
+       AND objid = $peer_key
        AND objsubid = 1
        AND mode = 'ShareLock'
        AND granted;
-    EXIT WHEN v_arrived >= 2;
+    EXIT WHEN v_arrived >= 1;
     v_wait := v_wait + 1;
-    IF v_wait >= 600 THEN
+    IF v_wait >= 1500 THEN
       SELECT string_agg(format('pid=%s state=%s wait=%s/%s query=%s',
         pid, state, wait_event_type, wait_event, left(query, 100)), chr(10))
         INTO v_diag
         FROM pg_stat_activity
        WHERE datname = current_database() AND pid <> pg_backend_pid();
-      RAISE EXCEPTION 'C3 concurrency barrier timeout. Other sessions:%',
-        chr(10) || coalesce(v_diag, 'none');
+      RAISE EXCEPTION 'C3 concurrency barrier timeout (own key %, peer key %). Other sessions:%',
+        $own_key, $peer_key, chr(10) || coalesce(v_diag, 'none');
     END IF;
-    PERFORM pg_sleep(0.05);
+    PERFORM pg_sleep(0.02);
   END LOOP;
+  -- Hold our arrival marker for a moment after the peer confirmed it, so a
+  -- fast business path cannot release the marker before the peer sees it.
+  PERFORM pg_sleep(0.25);
 END
 \$barrier\$;
 SELECT public.$function_name('$STORE', '$op', '$payload'::jsonb, '$device', '$token');
@@ -158,9 +169,9 @@ PAYLOAD_B="$(jq -nc --arg id "$INV_B" --arg product "$PRODUCT" \
   '{id:$id,invoice_number:"C3-CONC-SALE-B",paid_amount:100,payment_method:"CASH",
     items:[{product_id:$product,quantity:1,unit_id:"pcs",unit_price:100,expected_available_quantity:1}]}')"
 
-run_session "$tmpdir/sale-a" 917263451 "$DEV_A" "$TOKEN_A" process_sale_invoice "$OP_A" "$PAYLOAD_A" &
+run_session "$tmpdir/sale-a" 917263451 917263461 "$DEV_A" "$TOKEN_A" process_sale_invoice "$OP_A" "$PAYLOAD_A" &
 pid_a=$!
-run_session "$tmpdir/sale-b" 917263451 "$DEV_B" "$TOKEN_B" process_sale_invoice "$OP_B" "$PAYLOAD_B" &
+run_session "$tmpdir/sale-b" 917263461 917263451 "$DEV_B" "$TOKEN_B" process_sale_invoice "$OP_B" "$PAYLOAD_B" &
 pid_b=$!
 set +e
 wait "$pid_a"; status_a=$?
@@ -255,9 +266,9 @@ PAYLOAD_C="$(jq -nc --arg id "$PAY_C" --arg customer "$CUSTOMER" \
 PAYLOAD_D="$(jq -nc --arg id "$PAY_D" --arg customer "$CUSTOMER" \
   '{id:$id,customer_id:$customer,amount:60,payment_method:"CASH",expected_customer_debt:100}')"
 
-run_session "$tmpdir/pay-a" 917263452 "$DEV_A" "$TOKEN_A" process_customer_payment "$OP_C" "$PAYLOAD_C" &
+run_session "$tmpdir/pay-a" 917263452 917263462 "$DEV_A" "$TOKEN_A" process_customer_payment "$OP_C" "$PAYLOAD_C" &
 pid_c=$!
-run_session "$tmpdir/pay-b" 917263452 "$DEV_B" "$TOKEN_B" process_customer_payment "$OP_D" "$PAYLOAD_D" &
+run_session "$tmpdir/pay-b" 917263462 917263452 "$DEV_B" "$TOKEN_B" process_customer_payment "$OP_D" "$PAYLOAD_D" &
 pid_d=$!
 set +e
 wait "$pid_c"; status_c=$?
