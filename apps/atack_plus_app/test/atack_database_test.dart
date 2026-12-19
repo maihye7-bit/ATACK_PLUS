@@ -116,7 +116,12 @@ void main() {
         where: 'key = ?',
         whereArgs: <Object?>['database_format'],
       );
-      expect(metadata.single['value'], 'atack_plus_sqlite_v5');
+      expect(metadata.single['value'], 'atack_plus_sqlite_v6');
+      final localTables = await database.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' "
+        "AND name IN ('local_products', 'local_stock', 'local_invoices')",
+      );
+      expect(localTables, hasLength(3));
       await owner.close();
     },
   );
@@ -493,7 +498,7 @@ void main() {
         databasePath: databasePath,
       );
       final upgraded = await owner.open();
-      expect(await upgraded.getVersion(), 5);
+      expect(await upgraded.getVersion(), AtackDatabase.schemaVersion);
       final preserved = (await upgraded.query('sync_outbox')).single;
       expect(preserved['operation_id'], 'op-purchase');
       expect(preserved['attempt_count'], 2);
@@ -589,7 +594,7 @@ void main() {
     );
     final database = await owner.open();
 
-    expect(await database.getVersion(), 5);
+    expect(await database.getVersion(), AtackDatabase.schemaVersion);
     final preserved = (await database.query('sync_outbox')).single;
     expect(preserved['operation_id'], 'v4-sale');
     expect(preserved['status'], 'CONFLICT');
@@ -603,7 +608,7 @@ void main() {
       where: 'key = ?',
       whereArgs: <Object?>['database_format'],
     );
-    expect(metadata.single['value'], 'atack_plus_sqlite_v5');
+    expect(metadata.single['value'], 'atack_plus_sqlite_v6');
 
     for (final operationType in [
       'CUSTOMER_CREATE',

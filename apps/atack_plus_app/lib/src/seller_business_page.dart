@@ -1,6 +1,7 @@
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/fixed4.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
+import 'package:atack_plus/src/local_business_store.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,6 +63,7 @@ class _SellerBusinessPageState extends State<SellerBusinessPage>
               storeId: widget.storeId,
               userId: widget.userId,
               store: _store,
+              database: widget.database,
             ),
             _ReturnTab(
               storeId: widget.storeId,
@@ -167,11 +169,13 @@ class _SaleTab extends StatefulWidget {
     required this.storeId,
     required this.userId,
     required this.store,
+    required this.database,
   });
 
   final String storeId;
   final String userId;
   final OfflineStore store;
+  final AtackDatabase database;
 
   @override
   State<_SaleTab> createState() => _SaleTabState();
@@ -179,10 +183,12 @@ class _SaleTab extends StatefulWidget {
 
 class _SaleTabState extends State<_SaleTab> {
   late Future<_LocalBusinessData> _data;
+  late final LocalBusinessStore _localStore;
 
   @override
   void initState() {
     super.initState();
+    _localStore = LocalBusinessStore(widget.database);
     _data = _loadBusinessData(widget.store, widget.storeId);
   }
 
@@ -211,54 +217,37 @@ class _SaleTabState extends State<_SaleTab> {
     );
     if (draft == null || !mounted) return;
 
-    final stockError = _stockValidationError(draft, data, locationId);
-    if (stockError != null) {
-      _showMessage(stockError);
+    final lines = draft.items
+        .map(
+          (item) => LocalSaleLine(
+            id: item['id']! as String,
+            productId: item['product_id']! as String,
+            unitId: item['unit_id']! as String,
+            quantity: Fixed4.parse(item['quantity']! as String),
+            unitPrice: item['unit_price']! as String,
+            discountAmount: (item['discount_amount'] ?? '0').toString(),
+          ),
+        )
+        .toList(growable: false);
+    try {
+      // Stock validation, the local stock decrement, the invoice, its lines,
+      // the stock movement and the Outbox row commit as one transaction.
+      await _localStore.recordSale(
+        storeId: widget.storeId,
+        userId: widget.userId,
+        operationId: draft.operationId,
+        invoiceId: draft.entityId,
+        invoiceNumber: draft.payload['invoice_number']! as String,
+        locationId: locationId,
+        lines: lines,
+        customerId: draft.payload['customer_id'] as String?,
+        paymentMethod: (draft.payload['payment_method'] ?? 'CASH').toString(),
+        paidAmount: Fixed4.parse(draft.payload['paid_amount']! as String),
+      );
+    } on LocalSaleException catch (error) {
+      _showMessage(_localSaleMessage(error.code));
       return;
     }
-
-    // The base stock balance is the unreserved quantity the device held when it
-    // validated the sale. It is sent per item so the server can detect a
-    // shortfall caused by a committed movement without guessing a base state.
-    final expectedByProduct = <String, String>{};
-    for (final item in draft.items) {
-      final productId = item['product_id']! as String;
-      expectedByProduct.putIfAbsent(productId, () {
-        var available = _decimal4('0');
-        for (final row in data.stock.where(
-          (record) =>
-              record['product_id'] == productId &&
-              record['location_id']?.toString() == locationId,
-        )) {
-          available +=
-              _decimal4(row['quantity'] ?? '0') -
-              _decimal4(row['reserved_quantity'] ?? '0');
-        }
-        return available.toString();
-      });
-    }
-    final payloadItems = draft.items
-        .map(
-          (item) => <String, Object?>{
-            ...item,
-            'expected_available_quantity':
-                expectedByProduct[item['product_id']! as String],
-          },
-        )
-        .toList();
-    final payload = <String, Object?>{
-      ...draft.payload,
-      'items': payloadItems,
-    };
-
-    await widget.store.enqueueOperation(
-      operationId: draft.operationId,
-      storeId: widget.storeId,
-      userId: widget.userId,
-      operationType: SyncOperationType.saleInvoice,
-      entityId: draft.entityId,
-      payload: payload,
-    );
     final pending = await widget.store.pendingOperations(widget.storeId);
     if (!mounted) return;
     setState(() {
@@ -285,65 +274,6 @@ class _SaleTabState extends State<_SaleTab> {
           orElse: () => null,
         );
     return defaultLocation?['id']?.toString();
-  }
-
-  String? _stockValidationError(
-    _SaleDraft draft,
-    _LocalBusinessData data,
-    String locationId,
-  ) {
-    final demands = <String, FixedDecimal>{};
-    for (final item in draft.items) {
-      final productId = item['product_id']! as String;
-      final quantity = _decimal4(item['quantity']!);
-      final unitId = item['unit_id']! as String;
-      final factor = _unitFactor(data.products, data.units, productId, unitId);
-      final baseQuantity = quantity.multiplyTo(
-        factor,
-        outputScale: 4,
-        outputPrecision: 18,
-      );
-      demands[productId] =
-          (demands[productId] ?? _decimal4('0')) + baseQuantity;
-    }
-
-    for (final entry in demands.entries) {
-      var available = _decimal4('0');
-      for (final row in data.stock.where(
-        (record) =>
-            record['product_id'] == entry.key &&
-            record['location_id']?.toString() == locationId,
-      )) {
-        available +=
-            _decimal4(row['quantity'] ?? '0') -
-            _decimal4(row['reserved_quantity'] ?? '0');
-      }
-
-      for (final operation in data.pending.where(
-        (item) => item.operationType == SyncOperationType.saleInvoice,
-      )) {
-        final pendingItems = operation.payload['items'];
-        if (pendingItems is! List) continue;
-        for (final pendingValue in pendingItems) {
-          if (pendingValue is! Map<String, dynamic> ||
-              pendingValue['product_id'] != entry.key) {
-            continue;
-          }
-          final unitId = pendingValue['unit_id'];
-          final quantity = pendingValue['quantity'];
-          if (unitId is! String || quantity == null) continue;
-          available -= _decimal4(quantity).multiplyTo(
-            _unitFactor(data.products, data.units, entry.key, unitId),
-            outputScale: 4,
-            outputPrecision: 18,
-          );
-        }
-      }
-      if (entry.value.compareTo(available) > 0) {
-        return 'المخزون المحلي المتاح غير كافٍ لهذا الصنف. حدّث المزامنة قبل تسجيل البيع.';
-      }
-    }
-    return null;
   }
 
   void _showMessage(String message) {
@@ -1359,34 +1289,21 @@ String _multiplyPrice(String price, String factor) {
       .toString();
 }
 
-FixedDecimal _unitFactor(
-  List<Map<String, dynamic>> products,
-  List<Map<String, dynamic>> units,
-  String productId,
-  String unitId,
-) {
-  final unit = units.firstWhere(
-    (row) => row['product_id'] == productId && row['unit_id'] == unitId,
-    orElse: () => <String, dynamic>{},
-  );
-  if (unit.isNotEmpty) {
-    return FixedDecimal.parse(
-      (unit['conversion_factor'] ?? '1').toString(),
-      scale: 6,
-      precision: 18,
-    );
+String _localSaleMessage(String code) {
+  switch (code) {
+    case LocalBusinessStore.insufficientStockCode:
+      return 'المخزون المحلي المتاح غير كافٍ لهذا الصنف. حدّث المزامنة قبل تسجيل البيع.';
+    case LocalBusinessStore.missingStockCode:
+      return 'لا يوجد رصيد محلي لهذا الصنف في المستودع المحدد. نفّذ المزامنة أولاً.';
+    case LocalBusinessStore.unknownProductCode:
+      return 'الصنف غير متاح في الكتالوج المحلي. حدّث المزامنة أولاً.';
+    case LocalBusinessStore.unknownUnitCode:
+      return 'وحدة البيع غير مهيأة محلياً لهذا الصنف.';
+    case LocalBusinessStore.creditRequiresCustomerCode:
+      return 'اختر عميلاً للبيع الآجل.';
+    default:
+      return 'تعذر حفظ الفاتورة محلياً. تحقق من البيانات وأعد المحاولة.';
   }
-  final product = products.firstWhere(
-    (row) => row['id'] == productId,
-    orElse: () => <String, dynamic>{},
-  );
-  if (product['primary_unit_id'] == unitId) {
-    return FixedDecimal.parse('1', scale: 6, precision: 18);
-  }
-  throw const FormatException('Unit conversion is missing from local catalog');
 }
-
-FixedDecimal _decimal4(Object? value) =>
-    FixedDecimal.parse(value.toString(), scale: 4, precision: 18);
 
 Fixed4 _fixed4(Object? value) => Fixed4.parse(value.toString());

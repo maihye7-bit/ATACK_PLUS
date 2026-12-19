@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_ffi/sqflite_ffi.dart';
 
+import 'local_business_schema.dart';
 import 'sync_operation_type.dart';
 
 /// Owns the single application SQLite connection.
@@ -14,7 +15,7 @@ import 'sync_operation_type.dart';
 class AtackDatabase {
   AtackDatabase({required this.dbFactory, required this.databasePath});
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String databaseFileName = 'atack_plus.db';
   static const String _metadataTable = '_atack_runtime_metadata';
 
@@ -99,51 +100,35 @@ class AtackDatabase {
             'value': 'atack_plus_sqlite_v$schemaVersion',
           });
           await _createSyncSchema(database);
+          await LocalBusinessSchema.create(database);
         },
         onUpgrade: (database, oldVersion, newVersion) async {
-          if (oldVersion == 1 && newVersion >= 2) {
+          // Steps run in order so every approved starting version reaches the
+          // current schema instead of stopping at the first match.
+          var version = oldVersion;
+          if (version == 1) {
             await _createSyncSchema(database);
-            await database.update(
-              _metadataTable,
-              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
-              where: 'key = ?',
-              whereArgs: <Object?>['database_format'],
-            );
-            return;
+            version = 2;
           }
-          if (oldVersion == 2 && newVersion >= 3) {
+          if (version >= 2 && version <= 5) {
             await _migrateOutboxOperationTypes(database);
-            await database.update(
-              _metadataTable,
-              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
-              where: 'key = ?',
-              whereArgs: <Object?>['database_format'],
-            );
-            return;
+            version = 5;
           }
-          if (oldVersion == 3 && newVersion >= 4) {
-            await _migrateOutboxOperationTypes(database);
-            await database.update(
-              _metadataTable,
-              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
-              where: 'key = ?',
-              whereArgs: <Object?>['database_format'],
-            );
-            return;
+          if (version == 5) {
+            await LocalBusinessSchema.create(database);
+            version = 6;
           }
-          if (oldVersion == 4 && newVersion >= 5) {
-            await _migrateOutboxOperationTypes(database);
-            await database.update(
-              _metadataTable,
-              <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
-              where: 'key = ?',
-              whereArgs: <Object?>['database_format'],
+          if (version != newVersion) {
+            throw StateError(
+              'No approved SQLite migration exists from '
+              'version $oldVersion to $newVersion',
             );
-            return;
           }
-          throw StateError(
-            'No approved SQLite migration exists from '
-            'version $oldVersion to $newVersion',
+          await database.update(
+            _metadataTable,
+            <String, Object?>{'value': 'atack_plus_sqlite_v$schemaVersion'},
+            where: 'key = ?',
+            whereArgs: <Object?>['database_format'],
           );
         },
         onDowngrade: (database, oldVersion, newVersion) async {

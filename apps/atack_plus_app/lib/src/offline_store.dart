@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/local_business_store.dart';
+import 'package:atack_plus/src/outbox_writer.dart';
 import 'package:sqflite_ffi/sqflite_ffi.dart';
 
 import 'sync_operation_type.dart';
@@ -89,17 +91,19 @@ class OfflineStore {
         );
         if (tombstones.isNotEmpty) continue;
 
-        await transaction.rawInsert(
-          '''
-          INSERT INTO sync_records(
-            store_id, table_name, record_uuid, record_json, sync_cursor, updated_at
-          ) VALUES (?, ?, ?, ?, 0, ?)
-          ON CONFLICT(store_id, table_name, record_uuid) DO UPDATE SET
-            record_json = excluded.record_json,
-            updated_at = excluded.updated_at
-          WHERE sync_records.sync_cursor = 0
-          ''',
-          <Object?>[storeId, tableName, recordId, jsonEncode(record), now],
+        await upsertSyncRecord(
+          transaction,
+          storeId: storeId,
+          tableName: tableName,
+          recordId: recordId,
+          record: record,
+          updatedAt: now,
+        );
+        await LocalBusinessStore.projectRecord(
+          transaction,
+          storeId: storeId,
+          tableName: tableName,
+          record: record,
         );
       }
     });
@@ -189,6 +193,11 @@ class OfflineStore {
             where: 'store_id = ? AND table_name = ? AND record_uuid = ? AND sync_cursor <= ?',
             whereArgs: <Object?>[storeId, eventTable, recordId, cursorValue],
           );
+          await LocalBusinessStore.projectDeletion(
+            transaction,
+            tableName: eventTable,
+            recordId: recordId,
+          );
           continue;
         }
 
@@ -231,6 +240,12 @@ class OfflineStore {
             now,
           ],
         );
+        await LocalBusinessStore.projectRecord(
+          transaction,
+          storeId: storeId,
+          tableName: eventTable,
+          record: record,
+        );
       }
     });
     return deliveryId;
@@ -246,75 +261,24 @@ class OfflineStore {
     Map<String, List<Map<String, Object?>>> localRecords =
         const <String, List<Map<String, Object?>>>{},
   }) async {
-    if (payload.containsKey('device_token') ||
-        payload.containsKey('p_device_token')) {
-      throw ArgumentError.value(
-        payload,
-        'payload',
-        'Device credentials must not be persisted in the Outbox',
-      );
-    }
-    final now = DateTime.now().toUtc().toIso8601String();
     await _database.transaction((transaction) async {
-      await transaction.insert('sync_outbox', <String, Object?>{
-        'operation_id': operationId,
-        'store_id': storeId,
-        'user_id': userId,
-        'operation_type': operationType.storageValue,
-        'entity_id': entityId,
-        'payload_json': jsonEncode(payload),
-        'status': 'PENDING',
-        'attempt_count': 0,
-        'created_at': now,
-        'updated_at': now,
-      });
-      for (final entry in localRecords.entries) {
-        if (entry.key.isEmpty) {
-          throw ArgumentError.value(
-            localRecords,
-            'localRecords',
-            'Table names must not be empty',
-          );
-        }
-        for (final record in entry.value) {
-          final recordId = record['id'];
-          final recordStoreId = record['store_id'];
-          if (recordId is! String || recordId.isEmpty) {
-            throw const FormatException(
-              'Local business record is missing its ID',
-            );
-          }
-          if (recordStoreId != null && recordStoreId != storeId) {
-            throw const FormatException(
-              'Local business record belongs to another store',
-            );
-          }
-          final tombstones = await transaction.query(
-            'sync_tombstones',
-            columns: <String>['record_uuid'],
-            where: 'store_id = ? AND table_name = ? AND record_uuid = ?',
-            whereArgs: <Object?>[storeId, entry.key, recordId],
-            limit: 1,
-          );
-          if (tombstones.isNotEmpty) {
-            throw StateError(
-              'Cannot enqueue a local record for a tombstoned entity',
-            );
-          }
-          await transaction.rawInsert(
-            '''
-            INSERT INTO sync_records(
-              store_id, table_name, record_uuid, record_json, sync_cursor, updated_at
-            ) VALUES (?, ?, ?, ?, 0, ?)
-            ON CONFLICT(store_id, table_name, record_uuid) DO UPDATE SET
-              record_json = excluded.record_json,
-              updated_at = excluded.updated_at
-            ''',
-            <Object?>[storeId, entry.key, recordId, jsonEncode(record), now],
-          );
-        }
-      }
+      await insertOutboxOperation(
+        transaction,
+        operationId: operationId,
+        storeId: storeId,
+        userId: userId,
+        operationType: operationType,
+        entityId: entityId,
+        payload: payload,
+        localRecords: localRecords,
+      );
     });
+  }
+
+  /// Fills the normalized tables from the JSON cache when an older device
+  /// database already completed its snapshot before the local schema existed.
+  Future<int> ensureLocalProjection(String storeId) async {
+    return LocalBusinessStore(_database).rebuildProjection(storeId);
   }
 
   Future<List<PendingOperation>> pendingOperations(String storeId) async {
@@ -450,6 +414,12 @@ class OfflineStore {
         where: 'operation_id = ?',
         whereArgs: <Object?>[operationId],
       );
+      await LocalBusinessStore.reconcileOperation(
+        transaction,
+        operationId: operationId,
+        status: 'SYNCED',
+        serverResult: serverResult,
+      );
     });
   }
 
@@ -474,6 +444,11 @@ class OfflineStore {
         'error_code': errorCode,
         'created_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await LocalBusinessStore.reconcileOperation(
+        transaction,
+        operationId: operationId,
+        status: 'CONFLICT',
+      );
     });
   }
 
@@ -497,6 +472,11 @@ class OfflineStore {
         'sync_conflicts',
         where: 'operation_id = ?',
         whereArgs: <Object?>[operationId],
+      );
+      await LocalBusinessStore.reconcileOperation(
+        transaction,
+        operationId: operationId,
+        status: 'FAILED',
       );
     });
   }

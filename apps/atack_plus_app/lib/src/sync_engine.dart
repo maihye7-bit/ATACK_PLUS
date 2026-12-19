@@ -362,12 +362,18 @@ class SyncEngine {
         ),
       );
     } else {
+      // An existing device database may hold a snapshot from before the
+      // normalized local tables existed. Rebuilding from the JSON cache keeps
+      // one local truth without touching the server.
+      final projected = await _store.ensureLocalProjection(credential.storeId);
       stageDiagnostics.add(
-        const SyncStageDiagnostic(
+        SyncStageDiagnostic(
           stage: 'snapshot',
           status: 'skipped',
-          processedItems: 0,
-          detail: 'Initial snapshot was already complete.',
+          processedItems: projected,
+          detail: projected == 0
+              ? 'Initial snapshot was already complete.'
+              : 'Local business projection rebuilt from the JSON cache.',
         ),
       );
     }
