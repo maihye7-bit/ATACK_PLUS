@@ -8,9 +8,11 @@ PSQL=(psql -h localhost -U postgres -d atack_plus_test -v ON_ERROR_STOP=1)
 store_a="10000000-0000-4000-8000-000000000001"
 auth_user_a="20000000-0000-4000-8000-000000000001"
 app_user_a="30000000-0000-4000-8000-000000000001"
-store_b="10000000-0000-4000-8000-000000000002"
-auth_user_b="20000000-0000-4000-8000-000000000002"
-app_user_b="30000000-0000-4000-8000-000000000002"
+# Dedicated IDs: generic fixture IDs may already exist in the CI database
+# from earlier tests, with a different owner.
+store_b="b1000000-0000-4000-8000-000000000001"
+auth_user_b="b2000000-0000-4000-8000-000000000001"
+app_user_b="b3000000-0000-4000-8000-000000000001"
 tmpdir="$(mktemp -d)"
 
 cleanup() {
@@ -25,12 +27,19 @@ trap cleanup EXIT
 
 # The first-lock table is deliberately isolated from Change Log and audit triggers.
 # Recreate it so a stale table from an interrupted prior run cannot affect the test.
+run_suffix="$("${PSQL[@]}" -X -qAt -c 'SELECT substr(gen_random_uuid()::text, 1, 8)')"
 "${PSQL[@]}" >/dev/null <<SQL
 INSERT INTO public.stores(id,name) VALUES ('$store_b','Real deadlock store B')
 ON CONFLICT (id) DO NOTHING;
+-- The username is unique per run so a repeated run cannot collide with the
+-- user row that a previous run left behind.
 INSERT INTO public.users(id,auth_user_id,store_id,username,full_name,is_active)
-VALUES ('$app_user_b','$auth_user_b','$store_b','real_deadlock_owner_b','Real deadlock owner B',TRUE)
-ON CONFLICT (id) DO NOTHING;
+VALUES ('$app_user_b','$auth_user_b','$store_b','outbox_deadlock_b_$run_suffix','Real deadlock owner B',TRUE)
+ON CONFLICT (id) DO UPDATE SET
+  auth_user_id = EXCLUDED.auth_user_id,
+  store_id = EXCLUDED.store_id,
+  username = EXCLUDED.username,
+  is_active = TRUE;
 INSERT INTO public.user_roles(user_id,role_id) VALUES ('$app_user_b','owner')
 ON CONFLICT DO NOTHING;
 SQL
@@ -128,8 +137,8 @@ SELECT public.register_sync_device('$user', '$name', 'DESKTOP')::text;
 SQL
 }
 
-device_json_a="$(register_device "$auth_user_a" "$app_user_a" 'Batch 2A real deadlock regression A')"
-device_json_b="$(register_device "$auth_user_b" "$app_user_b" 'Batch 2A real deadlock regression B')"
+device_json_a="$(register_device "$auth_user_a" "$app_user_a" "Batch 2A real deadlock regression A $run_suffix")"
+device_json_b="$(register_device "$auth_user_b" "$app_user_b" "Batch 2A real deadlock regression B $run_suffix")"
 device_id_a="$(printf '%s' "$device_json_a" | jq -r '.device_id')"
 device_token_a="$(printf '%s' "$device_json_a" | jq -r '.device_token')"
 device_id_b="$(printf '%s' "$device_json_b" | jq -r '.device_id')"
