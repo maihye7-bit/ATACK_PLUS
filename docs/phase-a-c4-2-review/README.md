@@ -18,8 +18,13 @@ are applied. Independent acceptance remains **OPEN**; Phase 2 has not started.
     databases)
   - `old_phase3_accounting_baseline.log`,
     `old_phase3_accounting_c42.log` (canonical order; both pass)
-- `full_phase1.patch` — full diff of tracked changes plus every new Phase 1 file.
-- `tracked_changes.diff`, `git_diff_stat.txt`, `git_status.txt`.
+- `tracked_changes.diff` — branch diff from the Phase 1 base (`589e7ff^`) to
+  the package HEAD, limited to `supabase/migrations/` and `tests/`: the code
+  and test surface under review.
+- `full_phase1.patch` — the same base-to-HEAD diff for every path except the
+  four generated artifact files, so the patch never contains itself.
+- `git_diff_stat.txt` — `git diff --stat` for the full patch range.
+- `git_status.txt` — the working-tree state recorded at the package refresh.
 
 ## Answers to the four audit questions
 
@@ -330,6 +335,21 @@ The first CI run on this change (`ab29f6f`) failed in one second with
 exist in the CI database from earlier tests, so the new owner was not created.
 The test now uses dedicated fixture IDs and a per-run username and device name.
 It repeats safely on the same database; three local iterations pass.
+
+### Evidence refresh — 2026-12-19 (acceptance review)
+
+The diff artifacts were generated at `b36d430` and were not refreshed after the
+C3 barrier and Outbox two-store fixes. `full_phase1.patch` had been overwritten
+by a docs-only diff (12 lines, one hunk in the execution plan), and
+`tracked_changes.diff` contained its own earlier content. Both are regenerated
+from `589e7ff^` at the package HEAD. The generated artifact files are excluded
+from `full_phase1.patch`, so no artifact contains itself.
+
+The four migration copies and the four C4.2 test copies under
+`docs/phase-a-c4-2-review/` are byte-identical to the tracked originals. The
+corrected C3 and Outbox tests are not duplicated into the package; they appear
+in `full_phase1.patch` only, because they belong to the shared test suite, not
+to C4.2.
 
 ### CI result on `a7c14f1` (run 50513457725)
 

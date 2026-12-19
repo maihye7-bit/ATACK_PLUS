@@ -1,4 +1,8 @@
- M docs/PHASE_A_C4_2_EXECUTION_PLAN.md
+Package refreshed at HEAD 2e323e8 + the evidence-refresh edits.
+Branch: work/phase-a-foundation
+Base: 589e7ff~1 (parent of 589e7ff, the Phase 1 commit)
+
+Working tree before refresh (generated files are the only changes):
  M docs/phase-a-c4-2-review/README.md
  M docs/phase-a-c4-2-review/full_phase1.patch
  M docs/phase-a-c4-2-review/git_diff_stat.txt
