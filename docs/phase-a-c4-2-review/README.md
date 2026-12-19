@@ -325,4 +325,21 @@ The test passed 3 of 3 iterations on a fresh local database. Each iteration
 reported `PASS: real two-session deadlock + recovery`, with one `40P01` victim
 and one successful Push.
 
-**Acceptance remains OPEN** until a full green CI run exists.
+The first CI run on this change (`ab29f6f`) failed in one second with
+`Device authentication failed`. The generic second-store fixture IDs already
+exist in the CI database from earlier tests, so the new owner was not created.
+The test now uses dedicated fixture IDs and a per-run username and device name.
+It repeats safely on the same database; three local iterations pass.
+
+### CI result on `a7c14f1` (run 50513457725)
+
+The SQL migration smoke test is **fully green**: all 71 steps passed. The Outbox
+steps now run and pass:
+
+- Run real two-session Outbox deadlock regression — **PASS** (5 s)
+- Run authenticated Push and Outbox regression — **PASS** (no longer skipped)
+- internal function search_path regression — **PASS**
+- Phase A C3 two-session concurrency regression — **PASS**
+- every C4.2 step — **PASS**
+
+**Acceptance remains OPEN** until the owner gives the independent acceptance.
