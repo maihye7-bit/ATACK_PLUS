@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:atack_plus/src/seller_provisioning_request_storage.dart';
 import 'package:flutter/foundation.dart';
@@ -664,7 +665,7 @@ class _MessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: isError ? const Color(0xFFFFEBEE) : const Color(0xFFE6F4F1),
+      color: isError ? AppColors.errorLight : AppColors.glass,
       child: Padding(padding: const EdgeInsets.all(14), child: Text(message)),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
@@ -34,6 +35,7 @@ class OwnerDashboardPage extends StatefulWidget {
 }
 
 class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late Future<SyncDeviceCredential?> _deviceCredential;
   SyncRunResult? _syncResult;
   String? _syncMessage;
@@ -167,62 +169,106 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     }
   }
 
+  Future<void> _showNotice(String title, String message) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAppInfo() {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('معلومات التطبيق'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'ATACK PLUS',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text('الإصدار 1.0.0 (1)', style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'إدارة المبيعات والمخزون والمحاسبة.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sections = <_OwnerSection>[
       _OwnerSection(
         key: const Key('owner-section-sales'),
         title: 'المبيعات والفواتير',
-        subtitle: 'المبيعات والمرتجعات المتاحة حالياً',
         icon: Icons.point_of_sale,
         onTap: widget.onOpenSales,
       ),
       _OwnerSection(
         key: const Key('owner-section-products'),
         title: 'المنتجات',
-        subtitle: 'عرض المنتجات والفئات والأسعار من البيانات المحلية',
         icon: Icons.inventory_2_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.products),
       ),
       _OwnerSection(
         key: const Key('owner-section-inventory'),
         title: 'المخزون والمستودعات',
-        subtitle: 'الأرصدة والحركات والتنبيهات والمستودعات',
         icon: Icons.warehouse_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.inventory),
       ),
       _OwnerSection(
         key: const Key('owner-section-customers'),
         title: 'العملاء والديون',
-        subtitle: 'أرصدة العملاء والدفعات المسجلة',
         icon: Icons.groups_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.customers),
       ),
       _OwnerSection(
         key: const Key('owner-section-purchases'),
         title: 'المشتريات والموردون',
-        subtitle: 'المشتريات والموردون والدفعات المسجلة',
         icon: Icons.local_shipping_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.purchases),
       ),
       _OwnerSection(
         key: const Key('owner-section-finance'),
         title: 'المصروفات والإيرادات',
-        subtitle: 'المصروفات والإيرادات وقيود الأستاذ',
         icon: Icons.account_balance_wallet_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.finance),
       ),
       _OwnerSection(
         key: const Key('owner-section-reports'),
         title: 'التقارير المحاسبية',
-        subtitle: 'ملخص محلي للمبيعات والمرتجعات والمصروفات',
         icon: Icons.assessment_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.reports),
       ),
       _OwnerSection(
         key: const Key('owner-section-sellers'),
         title: 'إدارة البائعين والأجهزة',
-        subtitle: 'إنشاء الحسابات وربط الأجهزة وتسوية المرتجعات',
         icon: Icons.manage_accounts_outlined,
         onTap: _openSellerManagement,
       ),
@@ -231,7 +277,32 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: AppColors.background,
+        drawer: _OwnerMenu(
+          ownerName: widget.account.fullName,
+          onOpenSellers: _openSellerManagement,
+          onOpenDevices: _openSellerManagement,
+          onShowSettings: () => _showNotice(
+            'الإعدادات',
+            'لا توجد إعدادات عامة متاحة بعد.',
+          ),
+          onShowLanguage: () => _showNotice(
+            'اللغة',
+            'واجهة التطبيق حالياً بالعربية فقط. اختيار اللغة العربية أو الفرنسية '
+                'واتباع لغة الجهاز سيُضاف في مرحلة لاحقة.',
+          ),
+          onShowBackup: () =>
+              _showNotice('النسخ الاحتياطي', 'النسخ الاحتياطي غير متاح بعد.'),
+          onShowAppInfo: _showAppInfo,
+        ),
         appBar: AppBar(
+          leading: IconButton(
+            key: const Key('owner-menu-button'),
+            tooltip: 'القائمة',
+            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+            icon: const Icon(Icons.menu),
+          ),
           title: const Text('لوحة المالك'),
           actions: [
             IconButton(
@@ -241,65 +312,74 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
             ),
           ],
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1440),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(
-                  'مرحباً ${widget.account.fullName}',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'تسجيل جهاز المالك غير مطلوب لعرض لوحة التحكم. '
-                  'بعض العمليات والمزامنة تتطلب اعتماد جهاز.',
-                ),
-                const SizedBox(height: 20),
-                _buildSyncCard(),
-                const SizedBox(height: 8),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columnCount = constraints.maxWidth >= 1100
-                        ? 3
-                        : constraints.maxWidth >= 680
-                        ? 2
-                        : 1;
-                    const spacing = 12.0;
-                    final tileWidth =
-                        (constraints.maxWidth - spacing * (columnCount - 1)) /
-                        columnCount;
-                    return Wrap(
-                      spacing: spacing,
-                      runSpacing: 8,
+        body: DecoratedBox(
+          decoration: const BoxDecoration(gradient: AppGradients.page),
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1440),
+                child: LayoutBuilder(
+                  builder: (context, pageConstraints) {
+                    final width = pageConstraints.maxWidth;
+                    final horizontal = width >= 1100
+                        ? 32.0
+                        : width >= 680
+                        ? 24.0
+                        : 16.0;
+                    return ListView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontal,
+                        vertical: 20,
+                      ),
                       children: [
-                        for (final section in sections)
-                          SizedBox(
-                            width: tileWidth,
-                            child: Card(
-                              child: ListTile(
-                                key: section.key,
-                                enabled: section.onTap != null,
-                                onTap: section.onTap,
-                                leading: Icon(section.icon),
-                                title: Text(section.title),
-                                subtitle: Text(section.subtitle),
-                                trailing: section.onTap == null
-                                    ? const Icon(Icons.lock_clock_outlined)
-                                    : const Icon(Icons.chevron_left),
-                              ),
-                            ),
-                          ),
+                        Text(
+                          'مرحباً، ${widget.account.fullName}',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildSyncPanel(),
+                        const SizedBox(height: AppSpacing.xl),
+                        _SectionLabel(label: 'الأقسام'),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildSectionGrid(sections, width - horizontal * 2),
                       ],
                     );
                   },
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSectionGrid(List<_OwnerSection> sections, double width) {
+    final columnCount = width >= 1200
+        ? 4
+        : width >= 680
+        ? 3
+        : 2;
+    final spacing = width >= 680 ? 14.0 : 10.0;
+    // Round down so floating-point error never wraps a tile to a new row.
+    final tileWidth =
+        ((width - spacing * (columnCount - 1)) / columnCount).floorToDouble() -
+        1;
+    final tileHeight = width >= 680 ? 124.0 : 116.0;
+    return Wrap(
+      spacing: spacing,
+      runSpacing: spacing,
+      children: [
+        for (final section in sections)
+          SizedBox(
+            width: tileWidth,
+            height: tileHeight,
+            child: _ModuleTile(section: section),
+          ),
+      ],
     );
   }
 
@@ -319,89 +399,529 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     _ => status,
   };
 
-  Widget _buildSyncCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FutureBuilder<SyncDeviceCredential?>(
-          future: _deviceCredential,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Text('تعذر قراءة بيانات اعتماد الجهاز الآمنة.');
-            }
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const LinearProgressIndicator();
-            }
-            final credential = snapshot.data;
-            if (credential == null) {
+  Widget _statusBadge(IconData icon, {Color? color}) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: AppColors.glass,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.glassBorder, width: 1.2),
+      ),
+      child: Icon(icon, color: color ?? AppColors.primaryStrong, size: 21),
+    );
+  }
+
+  Widget _buildSyncPanel() {
+    return AppGlassPanel(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: FutureBuilder<SyncDeviceCredential?>(
+        future: _deviceCredential,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Row(
+              children: [
+                _statusBadge(Icons.error_outline, color: AppColors.error),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    'تعذر قراءة بيانات اعتماد الجهاز الآمنة.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const ClipRRect(
+              borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)),
+              child: LinearProgressIndicator(minHeight: 4),
+            );
+          }
+          final credential = snapshot.data;
+          if (credential == null) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked = constraints.maxWidth < 520;
+                final status = Row(
+                  children: [
+                    _statusBadge(Icons.cloud_off_outlined),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'المزامنة',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'الجهاز غير معتمد للمزامنة.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                final action = OutlinedButton.icon(
+                  key: const Key('owner-sync-manage-devices'),
+                  onPressed: _openSellerManagement,
+                  icon: const Icon(Icons.devices_other, size: 18),
+                  label: const Text('إدارة الأجهزة'),
+                );
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [status, const SizedBox(height: AppSpacing.md), action],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: status),
+                    const SizedBox(width: AppSpacing.md),
+                    action,
+                  ],
+                );
+              },
+            );
+          }
+          return _buildApprovedSyncContent(context, credential);
+        },
+      ),
+    );
+  }
+
+  Widget _buildApprovedSyncContent(
+    BuildContext context,
+    SyncDeviceCredential credential,
+  ) {
+    final syncButton = FilledButton.icon(
+      onPressed: _isSyncing ? null : () => _synchronize(credential),
+      icon: _isSyncing
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.sync, size: 19),
+      label: Text(_isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final status = Row(
+              children: [
+                _statusBadge(Icons.cloud_done_outlined),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    'الجهاز معتمد للمزامنة.',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            );
+            if (constraints.maxWidth < 520) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'اعتماد جهاز المالك غير مطلوب لفتح اللوحة. يلزم اعتماد '
-                    'الجهاز لمزامنة البيانات، ووجود بيانات محلية مسبقة للبيع '
-                    'دون اتصال.',
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _openSellerManagement,
-                    icon: const Icon(Icons.devices_other),
-                    label: const Text('إدارة الأجهزة'),
-                  ),
-                ],
+                children: [status, const SizedBox(height: AppSpacing.md), syncButton],
               );
             }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            return Row(
               children: [
-                const Text('هذا الجهاز معتمد لمزامنة بيانات المتجر.'),
-                const SizedBox(height: 8),
-                FilledButton.icon(
-                  onPressed: _isSyncing ? null : () => _synchronize(credential),
-                  icon: _isSyncing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.sync),
-                  label: Text(_isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
-                ),
-                if (_syncMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(_syncMessage!),
-                ],
-                if (_syncResult case final result?) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'عمليات أُرسلت: ${result.syncedOperations} · '
-                    'فاشلة: ${result.failedOperations} · '
-                    'تعارضات محفوظة: ${result.conflictedOperations} · '
-                    'قيد الانتظار: ${result.pendingOperations} · '
-                    'أحداث مستلمة: ${result.pulledEvents}',
-                  ),
-                  if (result.stageDiagnostics.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    const Text(
-                      'تشخيص مراحل المزامنة',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    for (final diagnostic in result.stageDiagnostics)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text(
-                          '${_stageTitle(diagnostic.stage)}: '
-                          '${_stageStatus(diagnostic.status)} '
-                          '(${diagnostic.processedItems}) — '
-                          '${diagnostic.detail}',
-                        ),
-                      ),
-                  ],
-                ],
+                Expanded(child: status),
+                const SizedBox(width: AppSpacing.md),
+                syncButton,
               ],
             );
           },
+        ),
+        if (_syncMessage != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            _syncMessage!,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: _syncResult != null &&
+                      (_syncResult!.conflictedOperations > 0 ||
+                          _syncResult!.failedOperations > 0)
+                  ? AppColors.warning
+                  : AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        if (_syncResult case final result?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'عمليات أُرسلت: ${result.syncedOperations} · '
+            'فاشلة: ${result.failedOperations} · '
+            'تعارضات محفوظة: ${result.conflictedOperations} · '
+            'قيد الانتظار: ${result.pendingOperations} · '
+            'أحداث مستلمة: ${result.pulledEvents}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (result.stageDiagnostics.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'تشخيص مراحل المزامنة',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            for (final diagnostic in result.stageDiagnostics)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${_stageTitle(diagnostic.stage)}: '
+                  '${_stageStatus(diagnostic.status)} '
+                  '(${diagnostic.processedItems}) — '
+                  '${diagnostic.detail}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _ModuleTile extends StatelessWidget {
+  const _ModuleTile({required this.section});
+
+  final _OwnerSection section;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.lg);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: AppGradients.tile,
+        borderRadius: radius,
+        border: Border.all(color: AppColors.glassBorder, width: 1.4),
+        boxShadow: AppShadows.card,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          key: section.key,
+          onTap: section.onTap,
+          borderRadius: radius,
+          splashColor: AppColors.primary.withValues(alpha: 0.16),
+          highlightColor: AppColors.glass.withValues(alpha: 0.5),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.glass,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(
+                          color: AppColors.white.withValues(alpha: 0.9),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Icon(
+                        section.icon,
+                        color: AppColors.primaryStrong,
+                        size: 22,
+                      ),
+                    ),
+                    const Spacer(),
+                    const Icon(
+                      Icons.chevron_left,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  section.title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    height: 1.3,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 16,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text(label, style: Theme.of(context).textTheme.titleMedium),
+      ],
+    );
+  }
+}
+
+class _OwnerMenu extends StatelessWidget {
+  const _OwnerMenu({
+    required this.ownerName,
+    required this.onOpenDevices,
+    required this.onOpenSellers,
+    required this.onShowSettings,
+    required this.onShowLanguage,
+    required this.onShowBackup,
+    required this.onShowAppInfo,
+  });
+
+  final String ownerName;
+  final VoidCallback onOpenDevices;
+  final VoidCallback onOpenSellers;
+  final VoidCallback onShowSettings;
+  final VoidCallback onShowLanguage;
+  final VoidCallback onShowBackup;
+  final VoidCallback onShowAppInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      width: 300,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: AppGlassPanel(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: AppGradients.brandMark,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        boxShadow: AppShadows.card,
+                      ),
+                      child: const Icon(
+                        Icons.storefront_outlined,
+                        color: AppColors.white,
+                        size: 23,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ATACK PLUS',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'لوحة المالك · $ownerName',
+                            style: Theme.of(context).textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                children: [
+                  const _MenuSectionLabel(label: 'يعمل الآن'),
+                  _MenuTile(
+                    tileKey: const Key('menu-devices-sync'),
+                    icon: Icons.devices_other_outlined,
+                    label: 'إدارة الأجهزة والمزامنة',
+                    onTap: onOpenDevices,
+                  ),
+                  _MenuTile(
+                    tileKey: const Key('menu-sellers'),
+                    icon: Icons.manage_accounts_outlined,
+                    label: 'إدارة البائعين والصلاحيات',
+                    onTap: onOpenSellers,
+                  ),
+                  _MenuTile(
+                    tileKey: const Key('menu-app-info'),
+                    icon: Icons.info_outline,
+                    label: 'معلومات التطبيق',
+                    onTap: onShowAppInfo,
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  const _MenuSectionLabel(label: 'مؤجل — غير متاح بعد'),
+                  _MenuTile(
+                    tileKey: const Key('menu-settings'),
+                    icon: Icons.settings_outlined,
+                    label: 'الإعدادات',
+                    deferred: true,
+                    onTap: onShowSettings,
+                  ),
+                  _MenuTile(
+                    tileKey: const Key('menu-language'),
+                    icon: Icons.translate,
+                    label: 'اللغة',
+                    deferred: true,
+                    onTap: onShowLanguage,
+                  ),
+                  _MenuTile(
+                    tileKey: const Key('menu-backup'),
+                    icon: Icons.backup_outlined,
+                    label: 'النسخ الاحتياطي',
+                    deferred: true,
+                    onTap: onShowBackup,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuSectionLabel extends StatelessWidget {
+  const _MenuSectionLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: AppColors.textMuted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({
+    required this.tileKey,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.deferred = false,
+  });
+
+  final Key tileKey;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool deferred;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.md);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
+          key: tileKey,
+          borderRadius: radius,
+          onTap: () {
+            Navigator.of(context).pop();
+            onTap();
+          },
+          splashColor: AppColors.primary.withValues(alpha: 0.16),
+          highlightColor: AppColors.glass.withValues(alpha: 0.5),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.glass,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Icon(icon, size: 20, color: AppColors.primaryStrong),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                if (deferred) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningLight,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: const Text(
+                      'قريباً',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -412,14 +932,12 @@ class _OwnerSection {
   const _OwnerSection({
     required this.key,
     required this.title,
-    required this.subtitle,
     required this.icon,
-    this.onTap,
+    required this.onTap,
   });
 
   final Key key;
   final String title;
-  final String subtitle;
   final IconData icon;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 }

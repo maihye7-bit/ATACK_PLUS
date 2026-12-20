@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/account_login_page.dart';
 import 'package:atack_plus/src/app_config.dart';
+import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
@@ -53,46 +54,18 @@ class AtackPlusApp extends StatelessWidget {
     super.key,
   });
 
-  static const Color brandColor = Color(0xFF087E78);
-
   final AccountAuthService? service;
   final AtackDatabase? database;
   final String? configurationError;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: brandColor,
-      brightness: Brightness.light,
-    );
+    final theme = buildAppTheme();
     return MaterialApp(
       title: 'ATACK PLUS',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: const Color(0xFFF3F6F7),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 17,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE5E7)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDCE5E7)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: brandColor, width: 1.6),
-          ),
-        ),
-      ),
+      theme: theme,
+      themeMode: ThemeMode.light,
       home: configurationError != null
           ? _ConfigurationErrorPage(message: configurationError!)
           : service == null
@@ -153,7 +126,6 @@ class _AuthGateState extends State<_AuthGate> {
             credential: credential,
             includeOwnerModuleData: true,
           ).synchronize(),
-          onSignedOut: _signedOut,
           onOpenSales: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => OwnerSalesManagementPage(
@@ -185,6 +157,7 @@ class _AuthGateState extends State<_AuthGate> {
               ),
             );
           },
+          onSignedOut: _signedOut,
         );
       }
       return _SellerHomePage(

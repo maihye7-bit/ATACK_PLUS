@@ -67,10 +67,7 @@ void main() {
 
     expect(find.text('لوحة المالك'), findsOneWidget);
     expect(find.text('قيد التنفيذ'), findsNothing);
-    expect(
-      find.textContaining('اعتماد جهاز المالك غير مطلوب لفتح اللوحة.'),
-      findsOneWidget,
-    );
+    expect(find.text('الجهاز غير معتمد للمزامنة.'), findsOneWidget);
 
     for (final section in [
       'المبيعات والفواتير',
@@ -139,7 +136,9 @@ void main() {
     var inventoryRect = tester.getRect(
       find.byKey(const Key('owner-section-inventory')),
     );
-    expect(productsRect.top, greaterThan(salesRect.top));
+    expect(productsRect.top, salesRect.top);
+    expect(productsRect.left, isNot(salesRect.left));
+    expect(inventoryRect.top, greaterThan(salesRect.top));
 
     tester.view.physicalSize = const Size(800, 1000);
     await tester.pumpAndSettle();
@@ -150,8 +149,12 @@ void main() {
     inventoryRect = tester.getRect(
       find.byKey(const Key('owner-section-inventory')),
     );
+    final customersRect = tester.getRect(
+      find.byKey(const Key('owner-section-customers')),
+    );
     expect(productsRect.top, salesRect.top);
-    expect(inventoryRect.top, greaterThan(salesRect.top));
+    expect(inventoryRect.top, salesRect.top);
+    expect(customersRect.top, greaterThan(salesRect.top));
 
     tester.view.physicalSize = const Size(1280, 900);
     await tester.pumpAndSettle();
@@ -162,9 +165,21 @@ void main() {
     inventoryRect = tester.getRect(
       find.byKey(const Key('owner-section-inventory')),
     );
+    final customersWideRect = tester.getRect(
+      find.byKey(const Key('owner-section-customers')),
+    );
+    final financeRect = tester.getRect(
+      find.byKey(const Key('owner-section-finance')),
+    );
+    final purchasesRect = tester.getRect(
+      find.byKey(const Key('owner-section-purchases')),
+    );
     expect(productsRect.top, salesRect.top);
     expect(inventoryRect.top, salesRect.top);
+    expect(customersWideRect.top, salesRect.top);
     expect(productsRect.left, isNot(salesRect.left));
+    expect(purchasesRect.top, greaterThan(salesRect.top));
+    expect(financeRect.top, purchasesRect.top);
   });
 
   testWidgets('opens the existing seller and device management section', (
@@ -531,5 +546,84 @@ void main() {
     );
     expect(find.textContaining('internal_table_9f3'), findsNothing);
     expect(find.textContaining(credential.deviceToken), findsNothing);
+  });
+
+  testWidgets('shows the secondary features in the hamburger menu', (
+    tester,
+  ) async {
+    var sellerManagementOpened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnerDashboardPage(
+          account: account,
+          loadDeviceCredential: () async => null,
+          synchronize: (_) async => const SyncRunResult(
+            syncedOperations: 0,
+            conflictedOperations: 0,
+            pendingOperations: 0,
+            pulledEvents: 0,
+          ),
+          onOpenSales: () {},
+          onOpenModule: (_) {},
+          onOpenSellerManagement: () async => sellerManagementOpened = true,
+          onSignedOut: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('owner-menu-button')));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'الإعدادات',
+      'اللغة',
+      'إدارة الأجهزة والمزامنة',
+      'إدارة البائعين والصلاحيات',
+      'النسخ الاحتياطي',
+      'معلومات التطبيق',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('يعمل الآن'), findsOneWidget);
+    expect(find.text('مؤجل — غير متاح بعد'), findsOneWidget);
+    expect(find.text('قريباً'), findsNWidgets(3));
+
+    await tester.tap(find.byKey(const Key('menu-language')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('واجهة التطبيق حالياً بالعربية فقط.'), findsOneWidget);
+    await tester.tap(find.text('إغلاق'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('owner-menu-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد إعدادات عامة متاحة بعد.'), findsOneWidget);
+    await tester.tap(find.text('إغلاق'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('owner-menu-button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('menu-backup')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-backup')));
+    await tester.pumpAndSettle();
+    expect(find.text('النسخ الاحتياطي غير متاح بعد.'), findsOneWidget);
+    await tester.tap(find.text('إغلاق'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('owner-menu-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-app-info')));
+    await tester.pumpAndSettle();
+    expect(find.text('الإصدار 1.0.0 (1)'), findsOneWidget);
+    await tester.tap(find.text('إغلاق'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('owner-menu-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-sellers')));
+    await tester.pumpAndSettle();
+    expect(sellerManagementOpened, isTrue);
   });
 }

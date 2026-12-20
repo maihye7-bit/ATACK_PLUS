@@ -1,4 +1,5 @@
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -102,10 +103,10 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   Widget _buildCard() {
     return Card(
       elevation: 0,
-      color: Colors.white,
+      color: AppColors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: Color(0xFFE6ECEE)),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        side: const BorderSide(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -121,7 +122,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                 key: const Key('login-title'),
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF172B2B),
+                  color: AppColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 16),
@@ -238,7 +239,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                   onPressed: _isSubmitting ? null : _submit,
                   style: FilledButton.styleFrom(
                     backgroundColor: AtackPlusBrand.brandColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -263,7 +264,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                 'الدخول متاح للمالك الذي أُنشئ إدارياً ولحسابات البائعين التي ينشئها المالك.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Color(0xFF748384),
+                  color: AppColors.textMuted,
                   fontSize: 12,
                   height: 1.6,
                 ),
@@ -288,7 +289,7 @@ class _CompactBrand extends StatelessWidget {
         Text(
           'ATACK PLUS',
           style: TextStyle(
-            color: Color(0xFF173B3A),
+            color: AppColors.dark,
             fontSize: 24,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.2,
@@ -297,7 +298,7 @@ class _CompactBrand extends StatelessWidget {
         SizedBox(height: 5),
         Text(
           'إدارة تجارة الجملة والمواد المنزلية',
-          style: TextStyle(color: Color(0xFF718181)),
+          style: TextStyle(color: AppColors.textSecondary),
         ),
       ],
     );
@@ -310,7 +311,7 @@ class _BrandPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFF103C3A),
+      color: AppColors.dark,
       padding: const EdgeInsets.all(48),
       child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -331,7 +332,7 @@ class _BrandPanel extends StatelessWidget {
           Text(
             'منصة واحدة لإدارة البيع بالجملة والمخزون والمبيعات.',
             style: TextStyle(
-              color: Color(0xFFD0E3E1),
+              color: AppColors.glass,
               fontSize: 18,
               height: 1.8,
             ),
@@ -369,5 +370,5 @@ class _BrandMark extends StatelessWidget {
 }
 
 abstract final class AtackPlusBrand {
-  static const Color brandColor = Color(0xFF087E78);
+  static const Color brandColor = AppColors.primaryStrong;
 }
