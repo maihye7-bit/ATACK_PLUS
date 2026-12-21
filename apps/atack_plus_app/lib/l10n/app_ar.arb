@@ -73,6 +73,8 @@
     "description": "Error when device credentials cannot be read."
   },
   "sellerDeviceNotApproved": "الجهاز غير معتمد للمزامنة.",
+  "sellerDeviceApproved": "الجهاز معتمد للمزامنة.",
+  "sellerDeviceApprovalHint": "اطلب من مالك المتجر اعتماد هذا الجهاز، ثم حدّث الحالة.",
   "@sellerDeviceNotApproved": {
     "description": "Message shown when the seller device is not approved."
   },
@@ -364,6 +366,8 @@
   "sellerAmountRange": "قيمة المبلغ خارج النطاق المسموح.",
   "sellerQuantityRange": "قيمة الكمية خارج النطاق المسموح.",
   "sellerAtLeastOneItem": "أضف صنفاً واحداً على الأقل.",
+  "sellerCartEmptyHint": "المنتج المحدد لا يُضاف تلقائياً. استخدم + لإضافته إلى السلة.",
+  "sellerCartTotalLabel": "إجمالي السلة",
   "sellerSaveLocal": "حفظ محلياً",
   "sellerSaveInvoiceSuccess": "حُفظت الفاتورة محلياً وستُرسل عند المزامنة.",
   "sellerSaveInvoiceError": "تعذر حفظ الفاتورة محلياً. تحقق من البيانات وأعد المحاولة.",
@@ -990,7 +994,7 @@
   "sellerSelectProductAndUnit": "اختر صنفاً ووحدة بيع.",
   "sellerScanBarcodeFirst": "امسح باركود المنتج أو أدخله أولاً.",
   "sellerApprovedPrice": "سعر البيع المعتمد: {price} دج",
-  "sellerTotalAmount": "الإجمالي: {amount} دج",
+  "sellerTotalAmount": "إجمالي السلة: {amount} دج",
   "sellerCustomerCreditLabel": "العميل (مطلوب للبيع الآجل)",
   "sellerRegisterReturn": "تسجيل مرتجع مبيعات",
   "sellerAvailableInvoicesCount": "فواتير البيع المتاحة محلياً: {count}",

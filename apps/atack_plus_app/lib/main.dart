@@ -310,6 +310,12 @@ class _SellerHomePageState extends State<_SellerHomePage> {
     _deviceCredential = widget.service.deviceCredential(widget.account);
   }
 
+  void _reloadDeviceCredential() {
+    setState(() {
+      _deviceCredential = widget.service.deviceCredential(widget.account);
+    });
+  }
+
   Future<void> _synchronize(SyncDeviceCredential credential) async {
     if (_isSyncing) return;
     final l10n = AppLocalizations.of(context);
@@ -401,10 +407,32 @@ class _SellerHomePageState extends State<_SellerHomePage> {
           if (credential == null) {
             return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  AppLocalizations.of(context).sellerDeviceNotApproved,
-                  textAlign: TextAlign.center,
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 48),
+                      const SizedBox(height: 12),
+                      Text(
+                        AppLocalizations.of(context).sellerDeviceNotApproved,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        AppLocalizations.of(context).sellerDeviceApprovalHint,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: _reloadDeviceCredential,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(AppLocalizations.of(context).retry),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -428,6 +456,18 @@ class _SellerHomePageState extends State<_SellerHomePage> {
                     Text(
                       AppLocalizations.of(context).greetingName(widget.account.fullName),
                       style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_circle_outline, size: 18),
+                        const SizedBox(width: 6),
+                        Text(
+                          AppLocalizations.of(context).sellerDeviceApproved,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     FilledButton.icon(

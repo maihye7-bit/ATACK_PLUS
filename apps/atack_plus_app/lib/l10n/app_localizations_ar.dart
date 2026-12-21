@@ -73,6 +73,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get sellerDeviceNotApproved => 'الجهاز غير معتمد للمزامنة.';
 
   @override
+  String get sellerDeviceApproved => 'الجهاز معتمد للمزامنة.';
+
+  @override
+  String get sellerDeviceApprovalHint =>
+      'اطلب من مالك المتجر اعتماد هذا الجهاز، ثم حدّث الحالة.';
+
+  @override
   String greetingName(String name) {
     return 'مرحباً، $name';
   }
@@ -797,6 +804,13 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get sellerAtLeastOneItem => 'أضف صنفاً واحداً على الأقل.';
+
+  @override
+  String get sellerCartEmptyHint =>
+      'المنتج المحدد لا يُضاف تلقائياً. استخدم + لإضافته إلى السلة.';
+
+  @override
+  String get sellerCartTotalLabel => 'إجمالي السلة';
 
   @override
   String get sellerSaveLocal => 'حفظ محلياً';
@@ -1923,7 +1937,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String sellerTotalAmount(Object amount) {
-    return 'الإجمالي: $amount دج';
+    return 'إجمالي السلة: $amount دج';
   }
 
   @override

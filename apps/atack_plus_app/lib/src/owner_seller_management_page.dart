@@ -655,15 +655,15 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
               ? AppLocalizations.of(context).sellerActive
               : AppLocalizations.of(context).sellerInactive),
                       ),
-                      trailing: IconButton(
-        tooltip: AppLocalizations.of(context).sellerLinkDevice,
+                      trailing: OutlinedButton.icon(
                         onPressed: seller.isActive && !_isRegisteringDevice
                             ? () => _registerDevice(
                                 userId: seller.userId,
                                 userName: seller.fullName,
                               )
                             : null,
-                        icon: const Icon(Icons.phonelink_setup),
+                        icon: const Icon(Icons.phonelink_setup, size: 18),
+                        label: Text(AppLocalizations.of(context).sellerLinkDevice),
                       ),
                     ),
                   );

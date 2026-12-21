@@ -74,6 +74,14 @@ class AppLocalizationsFr extends AppLocalizations {
       'L\'appareil n\'est pas approuvé pour la synchronisation.';
 
   @override
+  String get sellerDeviceApproved =>
+      'Appareil approuvé pour la synchronisation.';
+
+  @override
+  String get sellerDeviceApprovalHint =>
+      'Demandez au propriétaire d\'approuver cet appareil, puis actualisez l\'état.';
+
+  @override
   String greetingName(String name) {
     return 'Bonjour, $name';
   }
@@ -263,7 +271,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String ownerDashboardName(String name) {
-    return 'Tableau de bord · $name';
+    return 'Tableau de bord du propriétaire · $name';
   }
 
   @override
@@ -818,6 +826,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get sellerAtLeastOneItem => 'Ajoutez au moins un article.';
+
+  @override
+  String get sellerCartEmptyHint =>
+      'Le produit sélectionné n\'est pas ajouté automatiquement. Utilisez + pour l\'ajouter au panier.';
+
+  @override
+  String get sellerCartTotalLabel => 'Total du panier';
 
   @override
   String get sellerSaveLocal => 'Enregistrer localement';
@@ -1981,7 +1996,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String sellerTotalAmount(Object amount) {
-    return 'Total : $amount DA';
+    return 'Total du panier : $amount DA';
   }
 
   @override

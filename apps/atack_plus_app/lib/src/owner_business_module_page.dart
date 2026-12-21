@@ -242,7 +242,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           final loaded = snapshot.data!;
           final records = loaded.records;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
               Text(AppLocalizations.of(context).businessLocalRecords),
               if (widget.module == OwnerBusinessModule.finance ||
@@ -802,10 +802,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     subtitle: Text(
                       AppLocalizations.of(context).businessUnitConversionDisplay(
                         _unitFactorAmount(unit['conversion_factor']),
-                        _amount(unit['sale_price'] ?? product['default_sale_price']),
+                        _money(unit['sale_price'] ?? product['default_sale_price']),
                         unit['purchase_price'] == null
                             ? '—'
-                            : _amount(unit['purchase_price']),
+                            : _money(unit['purchase_price']),
                       ),
                     ),
                     trailing: IconButton(
@@ -2554,7 +2554,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       ),
                       _productMeta(
                         l10n.businessPrice,
-                        _amount(product['default_sale_price']),
+                        _money(product['default_sale_price']),
                       ),
                       _productMeta(l10n.businessStock, quantity),
                     ],
@@ -2908,12 +2908,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(_amount(entry['amount'])),
+                                                     Text(_money(entry['amount'])),
                           Text(
                             balance == null
                                 ? AppLocalizations.of(context).businessBalanceEmpty
                                 : AppLocalizations.of(context).businessBalanceLabel(
-                                    _amount(balance),
+                                                                         _money(balance),
                                   ),
                           ),
                         ],
@@ -2955,8 +2955,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             subtitle: Text(
               AppLocalizations.of(context).businessCustomerSubtitle(
                 formatLtrIdentifier(_text(customer, 'phone')),
-                _amount(customer['current_debt']),
-                _amount(customer['credit_balance']),
+                _money(customer['current_debt']),
+                _money(customer['credit_balance']),
               ),
             ),
             trailing: Wrap(
@@ -3061,8 +3061,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             subtitle: Text(
               AppLocalizations.of(context).businessPurchaseSummary(
                 supplier == null ? '—' : _text(supplier, 'name'),
-                _amount(purchase['total_amount']),
-                _amount(purchase['remaining_amount']),
+                                 _money(purchase['total_amount']),
+                 _money(purchase['remaining_amount']),
                 _statusLabel(_text(purchase, 'status')),
               ),
             ),
@@ -3179,7 +3179,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             subtitle: Text(
               AppLocalizations.of(context).businessSupplierSubtitle(
                 formatLtrIdentifier(_text(supplier, 'phone')),
-                _amount(supplier['current_debt']),
+                                 _money(supplier['current_debt']),
               ),
             ),
             trailing: Wrap(
@@ -3227,7 +3227,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             subtitle: Text(
               '${_text(expense, 'description')} · '
               '${_text(expense, 'expense_date')} · '
-              '${_amount(expense['amount'])}',
+              '${_money(expense['amount'])}',
             ),
           ),
         ),
@@ -3240,7 +3240,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             subtitle: Text(
               '${_text(revenue, 'description')} · '
               '${_text(revenue, 'revenue_date')} · '
-              '${_amount(revenue['amount'])}',
+              '${_money(revenue['amount'])}',
             ),
           ),
         ),
@@ -3256,12 +3256,47 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final purchases = records['purchases']!;
     final expenses = records['expenses']!;
     final otherRevenues = records['revenues']!;
+    final salesTotal = _sum(sales.map((row) => row['total_amount']));
+    final returnsTotal = _sum(returns.map((row) => row['total_amount']));
+    final purchasesTotal = _sum(purchases.map((row) => row['total_amount']));
+    final expensesTotal = _sum(expenses.map((row) => row['amount']));
+    final otherRevenueTotal = _sum(otherRevenues.map((row) => row['amount']));
     return [
-      _summary(AppLocalizations.of(context).businessSummarySales, _sum(sales.map((row) => row['total_amount']))),
-      _summary(AppLocalizations.of(context).businessSummarySalesReturns, _sum(returns.map((row) => row['total_amount']))),
-      _summary(AppLocalizations.of(context).businessSummaryPurchases, _sum(purchases.map((row) => row['total_amount']))),
-      _summary(AppLocalizations.of(context).businessExpenses, _sum(expenses.map((row) => row['amount']))),
-      _summary(AppLocalizations.of(context).businessOtherRevenue, _sum(otherRevenues.map((row) => row['amount']))),
+      Card(
+        child: Column(
+          children: [
+            _reportRow(
+              AppLocalizations.of(context).businessSummarySales,
+              sales.length.toString(),
+              '${salesTotal} ${AppLocalizations.of(context).currencySymbol}',
+            ),
+            const Divider(height: 1),
+            _reportRow(
+              AppLocalizations.of(context).businessSummarySalesReturns,
+              returns.length.toString(),
+              '${returnsTotal} ${AppLocalizations.of(context).currencySymbol}',
+            ),
+            const Divider(height: 1),
+            _reportRow(
+              AppLocalizations.of(context).businessSummaryPurchases,
+              purchases.length.toString(),
+              '${purchasesTotal} ${AppLocalizations.of(context).currencySymbol}',
+            ),
+            const Divider(height: 1),
+            _reportRow(
+              AppLocalizations.of(context).businessExpenses,
+              expenses.length.toString(),
+              '${expensesTotal} ${AppLocalizations.of(context).currencySymbol}',
+            ),
+            const Divider(height: 1),
+            _reportRow(
+              AppLocalizations.of(context).businessOtherRevenue,
+              otherRevenues.length.toString(),
+              '${otherRevenueTotal} ${AppLocalizations.of(context).currencySymbol}',
+            ),
+          ],
+        ),
+      ),
       Padding(
         padding: EdgeInsets.only(top: 8),
         child: Text(
@@ -3276,6 +3311,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       title: Text(title, overflow: TextOverflow.ellipsis),
       trailing: Text(value, overflow: TextOverflow.ellipsis),
     ),
+  );
+
+  Widget _reportRow(String title, String count, String value) => ListTile(
+    title: Text(title, overflow: TextOverflow.ellipsis),
+    subtitle: Text(count),
+    trailing: Text(value, overflow: TextOverflow.ellipsis),
   );
 
   Widget _emptyState() => Card(
@@ -3331,6 +3372,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
 
   String _amount(Object? value) =>
       formatDisplayDecimal(_decimal(value));
+
+  String _money(Object? value) =>
+      '${_amount(value)} ${AppLocalizations.of(context).currencySymbol}';
 
   String _unitFactorAmount(Object? value) {
     final text = switch (value) {

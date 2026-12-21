@@ -73,6 +73,8 @@
     "description": "Error when device credentials cannot be read."
   },
   "sellerDeviceNotApproved": "L'appareil n'est pas approuvé pour la synchronisation.",
+  "sellerDeviceApproved": "Appareil approuvé pour la synchronisation.",
+  "sellerDeviceApprovalHint": "Demandez au propriétaire d'approuver cet appareil, puis actualisez l'état.",
   "@sellerDeviceNotApproved": {
     "description": "Message shown when the seller device is not approved."
   },
@@ -191,7 +193,7 @@
   "deviceApproved": "Appareil approuvé pour la synchronisation",
   "helloName": "Bonjour, {name}",
   "ownerDashboard": "Tableau de bord",
-  "ownerDashboardName": "Tableau de bord · {name}",
+  "ownerDashboardName": "Tableau de bord du propriétaire · {name}",
   "@ownerDashboardName": {
     "placeholders": {
       "name": {
@@ -364,6 +366,8 @@
   "sellerAmountRange": "Valeur du montant hors de la plage autorisée.",
   "sellerQuantityRange": "Valeur de la quantité hors de la plage autorisée.",
   "sellerAtLeastOneItem": "Ajoutez au moins un article.",
+  "sellerCartEmptyHint": "Le produit sélectionné n'est pas ajouté automatiquement. Utilisez + pour l'ajouter au panier.",
+  "sellerCartTotalLabel": "Total du panier",
   "sellerSaveLocal": "Enregistrer localement",
   "sellerSaveInvoiceSuccess": "La facture a été enregistrée localement et sera envoyée lors de la synchronisation.",
   "sellerSaveInvoiceError": "Impossible d'enregistrer la facture localement. Vérifiez les données et réessayez.",
@@ -990,7 +994,7 @@
   "sellerSelectProductAndUnit": "Sélectionnez un article et une unité.",
   "sellerScanBarcodeFirst": "Scannez ou saisissez d'abord le code-barres.",
   "sellerApprovedPrice": "Prix de vente approuvé : {price} DA",
-  "sellerTotalAmount": "Total : {amount} DA",
+  "sellerTotalAmount": "Total du panier : {amount} DA",
   "sellerCustomerCreditLabel": "Client (requis pour vente à crédit)",
   "sellerRegisterReturn": "Enregistrer un retour de vente",
   "sellerAvailableInvoicesCount": "Factures de vente disponibles localement : {count}",

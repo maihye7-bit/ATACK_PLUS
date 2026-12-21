@@ -2,7 +2,7 @@
 
 **Branch:** `work/phase-a-foundation` (local only, no commit, push or new branch).
 **Scope:** visual verification of the Arabic (RTL) and French (LTR) UI on phone, tablet and desktop.
-**Status:** final local correction pass applied. L3 visual capture refreshed for the affected screens (seller home, owner sales management, owner seller management). L3 remains open pending explicit approval; the seller home "device not approved" state is now reachable and captured.
+**Status:** final local correction pass applied. L3 visual capture refreshed for the affected screens (seller home, owner sales management, owner seller management). H6 return screens recaptured on phone, tablet and desktop in Arabic and French. L3 remains open pending explicit approval; the seller home "device not approved" state is now reachable and captured.
 
 ## Current capture status (after the pending-page capture pass)
 
@@ -37,7 +37,7 @@ Captured in this pass with real Flutter widgets and demo data:
 
 - Owner sales management: list, summary by seller, trimmed totals and remaining amounts, localized statuses, dates formatted as `YYYY-MM-DD HH:mm` and kept LTR, localized refund methods (cash, customer credit, owner settlement), expanded seller filter and a French search label that fits.
 - Owner seller management: trimmed pending return amount (`3500.5`), seller phones left-to-right in Arabic, localized active and inactive labels, form and seller list fit on phone, tablet and desktop.
-- Seller business: sale and return tabs, one-line French tab label, dropdowns expanded with ellipsis, trimmed quantities, prices and totals (`15000`, `0`, `9`), localized currency symbol in the paid field, localized fallback product name.
+- Seller business: sale and return tabs, one-line French tab label, dropdowns expanded with ellipsis, invoice-line dropdown now wraps to two lines (H7), trimmed quantities, prices and totals (`15000`, `0`, `9`), localized currency symbol in the paid field, localized fallback product name.
 - Seller home: approved-device layout (greeting, sync button, sales and returns button) in both languages.
 - Account statement timestamps in the owner business modules use the same formatted, LTR-safe date helper.
 
@@ -51,6 +51,16 @@ Captured in this pass with real Flutter widgets and demo data:
 - SyncEngine authentication failure: `_SellerHomePage` and the owner dashboard now map `AccountAuthFailure(code: 'syncNotAuthenticated')` to the localized session-expired message and log the original detail internally; technical `FormatException`/`StateError` details are no longer shown to the user.
 - Invoice details dialog: width and height now follow the screen size (phone uses a smaller, scrollable dialog), so all refund methods and actions stay accessible.
 - Raw fallback identifiers: unknown sellers and products now use localized labels (`salesUnknownSeller`, `salesUnknownProduct`, `sellerUnknownReturn`) instead of raw UUIDs.
+
+### Phase fixes applied after L3 review
+
+- Phase 1 (C1): seller sale dialog clarifies that selecting a product does not add it automatically; empty-cart hint added; total label renamed to cart total. ARB keys `sellerCartEmptyHint` and `sellerCartTotalLabel`; `sellerTotalAmount` updated. gen-l10n and analyze pass; `seller_business_page_test.dart` 2/2 pass. Financial calculations unchanged.
+- Phase 2 (H1–H4): product list on sale tab; unapproved seller home status + hint + retry; separate device-approved status line; visible link-device button. ARB keys `sellerDeviceApprovalHint`, `sellerDeviceApproved`. gen-l10n and analyze pass; `seller_business_page_test.dart` 2/2 pass.
+- Phase 3 (H5, H8): French owner menu role description translated; reports rendered as single card with per-category rows. gen-l10n and analyze pass; `owner_business_module_page_test.dart` 17/17 pass.
+- Phase 4 (O1–O5): spacing, currency via `_money`, product/customer money, bottom padding. analyze pass; `owner_business_module_page_test.dart` 17/17 pass.
+- Phase 5 recapture: harness web build succeeded; sample screenshots verified.
+- Phase H6 recapture: return tab and return dialog captured on phone, tablet and desktop in Arabic and French (12 images). Verified correct return section, titles/translations, buttons and layout; no return logic, database or sync change.
+- Phase H7: invoice-line dropdown in the return dialog set to non-dense with a two-line label so the product name and remaining quantity are fully visible on phone. Return dialogs recaptured on phone, tablet and desktop in Arabic and French (6 images updated). `flutter analyze` 0 errors/0 warnings; `seller_business_page_test.dart` 2/2 pass. No return logic, database or sync change.
 
 ### Review fixes from the earlier consolidated pass (unchanged)
 

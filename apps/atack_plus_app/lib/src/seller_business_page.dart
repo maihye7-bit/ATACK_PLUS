@@ -322,6 +322,49 @@ class _SaleTabState extends State<_SaleTab> {
                     AppLocalizations.of(context).sellerNoLocalCatalog,
                   ),
                 ),
+              )
+            else
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).sellerLocalProductsCount(
+                          data.products.where((row) => row['is_active'] != false).length,
+                        ),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: data.products
+                              .where((row) => row['is_active'] != false)
+                              .length,
+                          itemBuilder: (context, index) {
+                            final product = data.products
+                                .where((row) => row['is_active'] != false)
+                                .elementAt(index);
+                            final name = product['name']?.toString() ?? '';
+                            final price = product['default_sale_price']?.toString() ?? '';
+                            final barcode = product['barcode']?.toString() ?? '';
+                            return ListTile(
+                              dense: true,
+                              title: Text(name),
+                              subtitle: Text(
+                                barcode.isEmpty ? '' : barcode,
+                              ),
+                              trailing: Text(price),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
           ],
         );
@@ -666,7 +709,18 @@ class _SaleDialogState extends State<_SaleDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(AppLocalizations.of(context).sellerTotalAmount(formatDisplayNumber(_total))),
+              Text(
+                AppLocalizations.of(context).sellerTotalAmount(
+                  formatDisplayNumber(_total),
+                ),
+              ),
+              if (_cart.isEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  AppLocalizations.of(context).sellerCartEmptyHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _selectedCustomerId ?? '',
@@ -1103,6 +1157,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _invoiceItemId,
                 isExpanded: true,
+                isDense: false,
                 decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerInvoiceLine),
                 items: lines.map((line) {
                   final product = widget.products.firstWhere(
@@ -1113,7 +1168,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                     value: line['id']! as String,
                     child: Text(
                       AppLocalizations.of(context).sellerRemainingQty(product['name'] ?? AppLocalizations.of(context).sellerProduct, formatDisplayNumber(_remaining(line))),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   );

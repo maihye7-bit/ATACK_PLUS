@@ -209,6 +209,18 @@ abstract class AppLocalizations {
   /// **'L\'appareil n\'est pas approuvé pour la synchronisation.'**
   String get sellerDeviceNotApproved;
 
+  /// No description provided for @sellerDeviceApproved.
+  ///
+  /// In fr, this message translates to:
+  /// **'Appareil approuvé pour la synchronisation.'**
+  String get sellerDeviceApproved;
+
+  /// No description provided for @sellerDeviceApprovalHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Demandez au propriétaire d\'approuver cet appareil, puis actualisez l\'état.'**
+  String get sellerDeviceApprovalHint;
+
   /// Greeting with the user name.
   ///
   /// In fr, this message translates to:
@@ -554,7 +566,7 @@ abstract class AppLocalizations {
   /// No description provided for @ownerDashboardName.
   ///
   /// In fr, this message translates to:
-  /// **'Tableau de bord · {name}'**
+  /// **'Tableau de bord du propriétaire · {name}'**
   String ownerDashboardName(String name);
 
   /// No description provided for @menuSales.
@@ -1546,6 +1558,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Ajoutez au moins un article.'**
   String get sellerAtLeastOneItem;
+
+  /// No description provided for @sellerCartEmptyHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le produit sélectionné n\'est pas ajouté automatiquement. Utilisez + pour l\'ajouter au panier.'**
+  String get sellerCartEmptyHint;
+
+  /// No description provided for @sellerCartTotalLabel.
+  ///
+  /// In fr, this message translates to:
+  /// **'Total du panier'**
+  String get sellerCartTotalLabel;
 
   /// No description provided for @sellerSaveLocal.
   ///
@@ -3505,7 +3529,7 @@ abstract class AppLocalizations {
   /// No description provided for @sellerTotalAmount.
   ///
   /// In fr, this message translates to:
-  /// **'Total : {amount} DA'**
+  /// **'Total du panier : {amount} DA'**
   String sellerTotalAmount(Object amount);
 
   /// No description provided for @sellerCustomerCreditLabel.

@@ -276,7 +276,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 
-    expect(find.text('Dish soap'), findsOneWidget);
+    expect(find.text('Dish soap'), findsWidgets);
     expect(find.textContaining('1 × 12.5'), findsOneWidget);
     await tester.tap(find.text('حفظ محلي'));
     await finishRouteAnimation(tester);
