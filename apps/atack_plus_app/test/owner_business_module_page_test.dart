@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:flutter/foundation.dart' show Key;
@@ -147,6 +148,8 @@ void main() {
         (throw StateError('SQLite snapshot read failed'));
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: OwnerBusinessModulePage(
           module: module,
           storeId: _storeId,
@@ -213,7 +216,7 @@ void main() {
     expect(find.text('كشف حساب العميل — عميل الجملة'), findsOneWidget);
     expect(find.textContaining('فاتورة بيع C-001'), findsOneWidget);
     expect(find.textContaining('دفعة نقدية'), findsOneWidget);
-    expect(find.textContaining('الرصيد: 125.0000'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 125'), findsOneWidget);
   });
 
   testWidgets('supplier module searches suppliers and opens ledger statement', (
@@ -284,7 +287,7 @@ void main() {
     expect(find.text('كشف حساب المورد — مورد المنظفات'), findsOneWidget);
     expect(find.textContaining('شراء P-001'), findsOneWidget);
     expect(find.textContaining('دفعة للمورد'), findsOneWidget);
-    expect(find.textContaining('الرصيد: 80.0000'), findsOneWidget);
+    expect(find.textContaining('الرصيد: 80'), findsOneWidget);
   });
 
   testWidgets('products module reads product and stock data from SQLite', (
@@ -351,8 +354,8 @@ void main() {
     await pumpOwnerPage(tester);
 
     expect(find.text('Coffee'), findsOneWidget);
-    expect(find.textContaining('الفئة: Drinks'), findsOneWidget);
-    expect(find.textContaining('المخزون: 4.0000'), findsOneWidget);
+    expect(find.textContaining('التصنيف: Drinks'), findsOneWidget);
+    expect(find.textContaining('المخزون: 4'), findsOneWidget);
   });
 
   testWidgets('product creation is saved locally through the generic Outbox', (
@@ -513,8 +516,8 @@ void main() {
     await mountOwnerModule(tester, OwnerBusinessModule.inventory);
     await pumpOwnerPage(tester);
 
-    expect(find.textContaining('المتاح: 3.5000'), findsOneWidget);
-    expect(find.textContaining('المحجوز: 0.5000'), findsOneWidget);
+    expect(find.textContaining('المتاح: 3.5'), findsOneWidget);
+    expect(find.textContaining('المحجوز: 0.5'), findsOneWidget);
   });
 
   testWidgets('owner creates a customer through the offline Outbox', (
@@ -903,7 +906,7 @@ void main() {
     await mountOwnerModule(tester, OwnerBusinessModule.finance);
     await pumpOwnerPage(tester);
 
-    expect(find.text('0.3000'), findsOneWidget);
+    expect(find.text('0.3'), findsOneWidget);
   });
   testWidgets('partial inventory count allows selecting multiple products', (
     tester,
@@ -1137,12 +1140,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('منظف متعدد الاستعمالات'), findsOneWidget);
-      expect(find.textContaining('المقبول: 6.0000'), findsOneWidget);
-      expect(find.textContaining('المرفوض: 2.0000'), findsOneWidget);
-      expect(find.textContaining('المغلق: 2.0000'), findsOneWidget);
+      expect(find.textContaining('المقبول: 6'), findsOneWidget);
+      expect(find.textContaining('المرفوض: 2'), findsOneWidget);
+      expect(find.textContaining('المغلق: 2'), findsOneWidget);
       expect(find.textContaining('إغلاقات المتبقي: 1'), findsOneWidget);
       expect(find.textContaining('مرتجعات المشتريات: 1'), findsOneWidget);
-      expect(find.textContaining('10.0000'), findsWidgets);
+      expect(find.textContaining('10'), findsWidgets);
     },
   );
 }

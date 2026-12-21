@@ -6,7 +6,8 @@ import 'package:atack_plus/src/seller_business_page.dart';
 import 'package:atack_plus/src/sync_operation_type.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter/widgets.dart' show Locale, SizedBox;
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -120,6 +121,9 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('ar'),
           home: SellerBusinessPage(
             storeId: 'store-a',
             userId: 'seller-a',
@@ -139,18 +143,18 @@ void main() {
         'Dish soap',
       );
       await tester.pump();
-      expect(find.text('سعر البيع المعتمد: 12.50 دج'), findsOneWidget);
+      expect(find.text('سعر البيع المعتمد: 12.5 دج'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('seller-product-search')),
         '6130001234567',
       );
       await tester.pump();
-      expect(find.text('سعر البيع المعتمد: 12.50 دج'), findsOneWidget);
+      expect(find.text('سعر البيع المعتمد: 12.5 دج'), findsOneWidget);
 
       await tester.tap(find.byTooltip('إضافة الصنف'));
       await tester.pump();
-      expect(find.textContaining('1.0000 × 12.50'), findsOneWidget);
-      await tester.tap(find.text('حفظ محلياً'));
+      expect(find.textContaining('1 × 12.5'), findsOneWidget);
+      await tester.tap(find.text('حفظ محلي'));
       await finishRouteAnimation(tester);
       final savedState = await tester.runAsync(() async {
         final pending = await store.pendingOperations('store-a');
@@ -198,6 +202,9 @@ void main() {
       store = OfflineStore(database);
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('ar'),
           home: SellerBusinessPage(
             storeId: 'store-a',
             userId: 'seller-a',
@@ -237,6 +244,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('ar'),
         home: SellerBusinessPage(
           storeId: 'store-a',
           userId: 'seller-a',
@@ -267,8 +277,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Dish soap'), findsOneWidget);
-    expect(find.textContaining('1.0000 × 12.50'), findsOneWidget);
-    await tester.tap(find.text('حفظ محلياً'));
+    expect(find.textContaining('1 × 12.5'), findsOneWidget);
+    await tester.tap(find.text('حفظ محلي'));
     await finishRouteAnimation(tester);
 
     final pending = await tester.runAsync(

@@ -1,0 +1,1068 @@
+{
+  "@@locale": "fr",
+  "appTitle": "ATACK PLUS",
+  "@appTitle": {
+    "description": "Application title shown by the operating system."
+  },
+  "close": "Fermer",
+  "@close": {
+    "description": "Closes a dialog."
+  },
+  "languageMenuLabel": "Langue",
+  "@languageMenuLabel": {
+    "description": "Label for the language option in the owner menu."
+  },
+  "languagePickerTitle": "Langue de l'interface",
+  "@languagePickerTitle": {
+    "description": "Title of the language picker dialog."
+  },
+  "languageOptionSystem": "Suivre la langue de l'appareil",
+  "@languageOptionSystem": {
+    "description": "Language option that follows the device language."
+  },
+  "languageOptionFrench": "Français",
+  "@languageOptionFrench": {
+    "description": "Manual option for the French language."
+  },
+  "languageOptionArabic": "العربية",
+  "@languageOptionArabic": {
+    "description": "Manual option for the Arabic language."
+  },
+  "languageChangeConfirmed": "Langue de l'interface modifiée.",
+  "@languageChangeConfirmed": {
+    "description": "Confirmation shown after the language changed."
+  },
+  "languageSaveError": "Impossible d'enregistrer le choix de la langue. Réessayez.",
+  "@languageSaveError": {
+    "description": "Error shown when the language preference could not be saved."
+  },
+  "syncCompleted": "Synchronisation terminée",
+  "@syncCompleted": {
+    "description": "Message shown when synchronization completes."
+  },
+  "syncSessionExpired": "Session expirée ou appareil. Connectez-vous à nouveau et demandez au propriétaire de relier",
+  "@syncSessionExpired": {
+    "description": "Message shown when the sync session expired."
+  },
+  "syncServerFailed": "La synchronisation a échoué côté serveur. Les opérations locales sont conservées pour réessayer.",
+  "@syncServerFailed": {
+    "description": "Message shown when sync failed server-side."
+  },
+  "syncNoConnection": "Aucune connexion. Les opérations locales en attente.",
+  "@syncNoConnection": {
+    "description": "Message shown when there is no connection during sync."
+  },
+  "syncTimeout": "Délai dépassé. Les opérations locales en attente.",
+  "@syncTimeout": {
+    "description": "Message shown when sync timed out."
+  },
+  "syncUnexpectedError": "Erreur inattendue lors de la synchronisation. Vérifiez le journal de diagnostic.",
+  "@syncUnexpectedError": {
+    "description": "Message shown for an unexpected sync error."
+  },
+  "sellerAccountTitle": "Compte vendeur",
+  "@sellerAccountTitle": {
+    "description": "Title of the seller account page."
+  },
+  "logout": "Déconnexion",
+  "@logout": {
+    "description": "Logs the user out."
+  },
+  "deviceCredentialReadError": "Impossible de lire les identifiants sécurisés de l'appareil.",
+  "@deviceCredentialReadError": {
+    "description": "Error when device credentials cannot be read."
+  },
+  "sellerDeviceNotApproved": "L'appareil n'est pas approuvé pour la synchronisation.",
+  "@sellerDeviceNotApproved": {
+    "description": "Message shown when the seller device is not approved."
+  },
+  "greetingName": "Bonjour, {name}",
+  "@greetingName": {
+    "description": "Greeting with the user name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncing": "Synchronisation en cours...",
+  "@syncing": {
+    "description": "Label while syncing."
+  },
+  "syncNow": "Synchroniser maintenant",
+  "@syncNow": {
+    "description": "Button to sync now."
+  },
+  "salesReturnsTitle": "Ventes et retours",
+  "@salesReturnsTitle": {
+    "description": "Title for sales and returns section."
+  },
+  "sellerSyncSummary": "Envoyées : {synced} · Conflits : {conflicts} · En attente : {pending} · Événements reçus : {pulled}",
+  "@sellerSyncSummary": {
+    "description": "Summary of sync results.",
+    "placeholders": {
+      "synced": {
+        "type": "int"
+      },
+      "conflicts": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      }
+    }
+  },
+  "configErrorInvalidUrl": "L'URL Supabase n'est pas valide.",
+  "@configErrorInvalidUrl": {
+    "description": "Error when the Supabase URL is invalid."
+  },
+  "configErrorMissingKey": "La clé Supabase est manquante.",
+  "@configErrorMissingKey": {
+    "description": "Error when the Supabase key is missing."
+  },
+  "configErrorMissingAuth": "Le service d'authentification n'est pas configuré.",
+  "@configErrorMissingAuth": {
+    "description": "Error when the auth service is missing."
+  },
+  "configErrorMissingDatabase": "La base de données locale n'est pas configurée.",
+  "@configErrorMissingDatabase": {
+    "description": "Error when the local database is missing."
+  },
+  "configRequiredTitle": "Configuration requise",
+  "@configRequiredTitle": {
+    "description": "Title for the configuration error page."
+  },
+  "configRequiredHint": "Définissez les variables d'environnement SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY puis redémarrez.",
+  "@configRequiredHint": {
+    "description": "Hint for the configuration error page."
+  },
+  "sessionCheckError": "Impossible de vérifier la session.",
+  "@sessionCheckError": {
+    "description": "Error shown when session check fails."
+  },
+  "retry": "Réessayer",
+  "@retry": {
+    "description": "Retry button."
+  },
+  "loginTitleOwner": "Connexion propriétaire",
+  "loginTitleSeller": "Connexion vendeur",
+  "loginSegmentSeller": "Vendeur",
+  "loginSegmentOwner": "Propriétaire",
+  "loginEmailLabel": "E-mail",
+  "loginEmailHint": "name@example.com",
+  "loginEmailInvalid": "Saisissez une adresse e-mail valide",
+  "loginPhoneLabel": "Téléphone",
+  "loginPhoneHint": "Ex. : 0550123456",
+  "loginPhoneInvalid": "Vérifiez le format du numéro de téléphone",
+  "loginPasswordLabel": "Mot de passe",
+  "loginPasswordHint": "Saisissez le mot de passe",
+  "loginPasswordRequired": "Saisissez le mot de passe",
+  "loginPasswordShow": "Afficher le mot de passe",
+  "loginPasswordHide": "Masquer le mot de passe",
+  "loginSubmit": "Se connecter",
+  "loginFooter": "L'accès est réservé au propriétaire créé par administration et aux comptes vendeurs créés par le propriétaire.",
+  "loginConnectionError": "Impossible de contacter le service des comptes. Vérifiez la connexion puis réessayez.",
+  "brandSubtitle": "Gestion du commerce de gros et des produits ménagers",
+  "brandPanelText": "Une plateforme unique pour gérer la vente en gros, le stock et les ventes.",
+  "syncCompletedNoPendingNoConflict": "Terminée sans opérations en attente ni conflits.",
+  "syncError1Conflict": "Terminée avec 1 opération refusée à corriger.",
+  "syncError2Conflicts": "Terminée avec 2 conflits à examiner.",
+  "syncPending3": "Terminée, il reste 3 opérations en attente.",
+  "syncDiagnostics": "Diagnostic des phases de synchronisation",
+  "syncSyncedOperations": "Opérations envoyées:",
+  "syncConflicts": "Conflits",
+  "syncPending": "Bientôt",
+  "completed": "Terminées",
+  "completed_with_attention": "Terminées avec éléments à suivre",
+  "failed": "Échouées",
+  "skipped": "Ignorées",
+  "pending": "En attente",
+  "syncedOperations": "Opérations envoyées:",
+  "conflictedOperations": "Conflits",
+  "pendingOperations": "En attente",
+  "pulledEvents": "Événements reçus:",
+  "settingsNotAvailable": "Aucune configuration générale disponible pour linstant",
+  "backupNotAvailable": "Sauvegarde non disponible pour le moment.",
+  "noSettings": "Aucune configuration générale disponible.",
+  "deviceNotApproved": "Appareil non approuvé pour la synchronisation",
+  "deviceApproved": "Appareil approuvé pour la synchronisation",
+  "helloName": "Bonjour, {name}",
+  "ownerDashboard": "Tableau de bord",
+  "ownerDashboardName": "Tableau de bord · {name}",
+  "@ownerDashboardName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "menuSales": "Ventes",
+  "menuProducts": "Produits",
+  "menuInventory": "Stock",
+  "menuCustomers": "Clients",
+  "menuPurchases": "Achats",
+  "menuFinance": "Finance",
+  "menuReports": "Rapports",
+  "menuSellers": "Gestion des vendeurs",
+  "sectionLabel": "Sections",
+  "reportsTitle": "Rapports comptables",
+  "appVersion": "Version 1.0.0 (1)",
+  "appDescription": "Gestion des ventes, du stock et de la comptabilité.",
+  "ownerSectionSales": "Ventes et factures",
+  "ownerSectionProducts": "Produits",
+  "ownerSectionInventory": "Stock et entrepôts",
+  "ownerSectionCustomers": "Clients et dettes",
+  "ownerSectionPurchases": "Achats et fournisseurs",
+  "ownerSectionFinance": "Dépenses et revenus",
+  "ownerSectionReports": "Rapports comptables",
+  "ownerSectionSellers": "Gestion des vendeurs et appareils",
+  "menuLanguage": "Langue",
+  "menuAppInfo": "Infos de l'application",
+  "menuBackup": "Sauvegarde",
+  "menuSettings": "Paramètres",
+  "syncStatusCompleted": "Terminées",
+  "syncStatusFailed": "Échouées",
+  "syncStatusSkipped": "Ignorées",
+  "syncStatusPending": "En attente",
+  "syncStatusCompletedAttention": "Terminées avec éléments à suivre",
+  "syncErrorOperationsRefused": "Terminé avec {count} opérations refusées à corriger.",
+  "syncErrorConflicts": "Terminé avec {count} conflits à examiner.",
+  "syncPendingOperations": "Cycle terminé, {count} opérations en attente.",
+  "syncInProgress": "Synchronisation en cours",
+  "ownerDashboardTitle": "Tableau de bord du propriétaire",
+  "actionSync": "Synchroniser maintenant",
+  "actionLogout": "Déconnexion",
+  "actionClose": "Fermer",
+  "actionRetry": "Réessayer",
+  "actionConfirm": "Confirmer",
+  "actionCancel": "Annuler",
+  "dialogTitleConfirmSettlement": "Confirmation du règlement du retour",
+  "dialogContentSettlement": "Un montant de {amount} sera payé en espèces pour le retour {number}. Cet engagement ne peut être payé qu'une fois.",
+  "dialogTitleSyncError": "Échec de la synchronisation",
+  "dialogContentSyncError": "Impossible de communiquer avec le serveur. Les opérations locales sont conservées pour réessayer",
+  "menuDevicesSync": "Gestion des appareils et synchronisation",
+  "menuSellersPermissions": "Gestion des vendeurs et permissions",
+  "workingNow": "En fonctionnement",
+  "deferredNotAvailable": "Différé — pas encore disponible",
+  "sellerManagementTitle": "Gestion des vendeurs",
+  "sellerManagementSubtitle": "Création de comptes vendeurs et liaison d'appareils. Ne envoyez pas les mots de passe temporaires par SMS.",
+  "sellerNameLabel": "Nom du vendeur",
+  "sellerPhoneLabel": "Téléphone du vendeur",
+  "sellerPhoneFormatHint": "0550123456 ou +213...",
+  "sellerNameLength": "Entrez un nom de 2 à 160 caractères.",
+  "sellerSavePassword": "Enregistrez-la et remettez-la au vendeur en toute sécurité. Ne l'envoyez pas par SMS.",
+  "sellerPasswordRecovery": "Récupération du mot de passe",
+  "sellerCreateAccount": "Créer un compte",
+  "sellerCreateAccountBtn": "Créer un compte vendeur",
+  "sellerRetryRequest": "Réessayer la récupération de la demande",
+  "sellerCancel": "Annuler",
+  "sellerUnknownError": "Impossible de créer le compte depuis le serveur. Vérifiez la connexion et réessayez.",
+  "sellerPersistError": "Impossible de créer le compte. Conservez les données et réessayez.",
+  "sellerLoadRequestError": "Impossible de récupérer la demande de création précédente. Aucune nouvelle demande ne sera démarrée avant lecture sécurisée.",
+  "sellerPhoneVerifyError": "Impossible de vérifier l'identité du téléphone; le compte existant n'a pas été modifié.",
+  "sellerLoadReturnsError": "Impossible de charger les engagements de retour. Vérifiez la connexion et les autorisations.",
+  "sellerLoadSellersError": "Impossible de charger la liste des vendeurs. Vérifiez la connexion et les autorisations.",
+  "sellerDeleteRecordError": "Impossible de supprimer l'enregistrement sécurisé; il restera récupérable pour le même propriétaire.",
+  "sellerSaveLoadError": "Impossible d'enregistrer ou de récupérer la demande de création du vendeur de manière sécurisée. Aucune nouvelle demande ne sera démarrée sans sauvegarde.",
+  "sellerSyncError": "Impossible de relier l'appareil. Vérifiez l'autorisation sync.manage et la connexion.",
+  "sellerRefundError": "Impossible de payer le retour: {message}",
+  "sellerConfirmSettlement": "Confirmation du paiement",
+  "sellerRefundNoPending": "Aucun engagement de retour en attente.",
+  "sellerRefundNoSellers": "Aucun compte vendeur pour le moment.",
+  "sellerRefundCannotReimburse": "Cet engagement ne peut pas être remboursé à nouveau.",
+  "sellerServerDidNotConfirm": "Le serveur n'a pas confirmé le paiement; vérifiez l'état avant de réessayer.",
+  "sellerSyncPending": "Demande en cours non terminée. Une nouvelle tentative du même demande sera faite pour récupérer le résultat; les données ne peuvent pas être modifiées pour le moment.",
+  "sellerCreationInProgress": "Création en cours...",
+  "sellerRefundInProgress": "Paiement en cours...",
+  "sellerOwner": "Propriétaire",
+  "sellerActive": "Actif",
+  "sellerInactive": "Désactivé",
+  "sellerThisDeviceOwner": "Cet appareil est enregistré sur le compte du propriétaire.",
+  "sellerOnlyOwner": "Cette opération n'est disponible que pour le propriétaire du magasin.",
+  "sellerAccountHello": "Bonjour {name}",
+  "sellerDeviceOwner": "Appareil du propriétaire",
+  "sellerLinkDevice": "Lier cet appareil au vendeur",
+  "sellerSellerAccounts": "Comptes vendeurs",
+  "sellerSavedPassword": "Mot de passe enregistré en sécurité",
+  "sellerTemporaryPassword": "Mot de passe temporaire :",
+  "sellerNoPendingReturns": "Aucuns engagements de retour en attente.",
+  "sellerNoSellers": "Aucun compte vendeur pour le moment.",
+  "sellerReturnAmount": "Montant:",
+  "sellerReturnNumber": "${returnNumber}",
+  "sellerUnknownReturn": "Retour inconnu",
+  "sellerRefundCash": "Paiement en espèces",
+  "sellerConfirmRefund": "Confirmation du paiement",
+  "sellerCannotRefundTwice": "Cet engagement ne peut pas être remboursé deux fois",
+  "sellerRefundAmountText": "Le montant $amount sera versé en espèces pour le retour $returnNumber.",
+  "salesManagementTitle": "Gestion des ventes et factures",
+  "salesManagementSubtitle": "Vue d'ensemble des ventes enregistrées sur cet appareil.",
+  "salesRetry": "Réessayer",
+  "salesClose": "Fermer",
+  "salesItems": "Articles",
+  "salesTotal": "Total",
+  "salesSeller": "Vendeur",
+  "salesStatus": "Statut",
+  "salesCustomer": "Client",
+  "salesInvoice": "Facture",
+  "salesQuantity": "Quantité",
+  "salesUnitPrice": "Prix unitaire",
+  "salesRemaining": "Restant",
+  "salesPaid": "Payé",
+  "salesOwner": "Propriétaire",
+  "salesUnknownSeller": "Vendeur inconnu",
+  "salesUnknownProduct": "Produit inconnu",
+  "salesSearchPlaceholder": "Facture, client ou vendeur",
+  "salesFilterBySeller": "Filtrer par vendeur",
+  "salesAllSellers": "Tous les vendeurs",
+  "salesUpdateLocalData": "Mettre à jour les données locales",
+  "salesLoadSellersError": "Impossible de charger les noms des vendeurs; leurs identifiants seront affichés jusqu'à la connexion.",
+  "salesReadSalesError": "Impossible de lire les ventes locales.",
+  "salesNoMatchingInvoices": "Aucune facture correspondante dans les données locales.",
+  "salesNoItems": "Aucun détail d'article local.",
+  "salesNoReturns": "Aucun retour enregistré localement pour cette facture.",
+  "salesRelatedReturns": "Retours associés",
+  "salesSummaryByUser": "Résumé des ventes par utilisateur",
+  "salesInvoicesCount": "Nombre de factures affichées",
+  "salesTotalValue": "Valeur totale des factures affichées",
+  "salesInvoices": "Factures de vente",
+  "salesBeforeDiscount": "Avant déduction des retours",
+  "salesCount": "Nombre de factures",
+  "salesTotalLabel": "Total",
+  "salesRemainingLabel": "Restant",
+  "salesPaidLabel": "Payé",
+  "sellerBusinessTitle": "Ventes et retours",
+  "sellerNewSale": "Nouvelle vente",
+  "sellerNewInvoice": "Nouvelle facture de vente",
+  "sellerOfflineInvoice": "Créer une facture de vente hors ligne",
+  "sellerSearchProduct": "Produit ou code-barres",
+  "sellerAddByBarcode": "Ajouter par code-barres",
+  "sellerAddItem": "Ajouter l'article",
+  "sellerScanBarcode": "Scannez ou saisissez d'abord le code-barres du produit.",
+  "sellerBarcodeNotFound": "Le code-barres n'est pas présent dans les données locales du magasin.",
+  "sellerBarcodeDuplicate": "Le code-barres est dupliqué dans les données locales; mettez à jour la liste des produits.",
+  "sellerNoCatalog": "Aucun catalogue local. Connectez-vous à Internet et synchronisez d'abord.",
+  "sellerNoStock": "Aucun stock local pour cet article dans l'entrepôt sélectionné. Synchronisez d'abord.",
+  "sellerNoWarehouse": "Aucun entrepôt actif disponible localement. Synchronisez d'abord.",
+  "sellerCatalogUnavailable": "L'article n'est pas disponible dans le catalogue local. Synchronisez d'abord.",
+  "sellerUnitUnavailable": "L'unité ou le prix de base n'est pas disponible localement.",
+  "sellerUnitNotConfigured": "L'unité de vente n'est pas configurée localement pour cet article.",
+  "sellerItemUnavailable": "Les données du produit ne sont pas disponibles localement.",
+  "sellerStockInsufficient": "Le stock local disponible est insuffisant pour cet article. Synchronisez avant d'enregistrer la vente.",
+  "sellerCash": "Vente au comptant",
+  "sellerCredit": "Vente à crédit",
+  "sellerSelectCustomer": "Sélectionnez un client pour la vente à crédit.",
+  "sellerTotal": "Total",
+  "sellerPaidAmount": "Montant reçu",
+  "sellerPaidRange": "Le montant payé doit être compris entre zéro et le total.",
+  "sellerQuantity": "Quantité",
+  "sellerQuantityPositive": "La quantité doit être supérieure à zéro.",
+  "sellerQuantityDecimal": "Saisissez une quantité décimale valide (4 décimales max).",
+  "sellerAmountDecimal": "Saisissez un montant décimal valide jusqu'à quatre décimales.",
+  "sellerAmountRange": "Valeur du montant hors de la plage autorisée.",
+  "sellerQuantityRange": "Valeur de la quantité hors de la plage autorisée.",
+  "sellerAtLeastOneItem": "Ajoutez au moins un article.",
+  "sellerSaveLocal": "Enregistrer localement",
+  "sellerSaveInvoiceSuccess": "La facture a été enregistrée localement et sera envoyée lors de la synchronisation.",
+  "sellerSaveInvoiceError": "Impossible d'enregistrer la facture localement. Vérifiez les données et réessayez.",
+  "sellerUpdateLocalData": "Mettre à jour les données locales",
+  "sellerReadCatalogError": "Impossible de lire le catalogue local.",
+  "sellerReadInvoicesError": "Impossible de lire l'historique local des factures.",
+  "sellerMatchInvoiceLineError": "Impossible de faire correspondre la ligne de facture.",
+  "sellerReturnSelect": "Sélectionnez la facture et l'article, puis saisissez le motif du retour.",
+  "sellerReturnSelectItem": "Sélectionnez un article et une unité de vente.",
+  "sellerReturnQty": "Quantité retournée",
+  "sellerReturnQtyExceeds": "La quantité dépasse le reste non retourné.",
+  "sellerReturnReason": "Motif du retour",
+  "sellerReturnCondition": "État de la marchandise",
+  "sellerReturnGood": "Bon pour la vente",
+  "sellerReturnDefective": "Défectueuse",
+  "sellerReturnOwnerSettlement": "Engagement sur le magasin — réglé en espèces une fois par le propriétaire",
+  "sellerReturnStoreCredit": "Déduire la dette puis payer le reste en espèces",
+  "sellerReturnDeductDebt": "Le retour est d'abord déduit de la dette, le reste est enregistré comme crédit client.",
+  "sellerReturnDeductThenCash": "Le retour est d'abord déduit de la dette en cours, le reste est payé en espèces.",
+  "sellerReturnStoreCommitment": "Le montant est enregistré comme engagement sur le magasin, et n'est payé qu'une seule fois par le propriétaire.",
+  "sellerReturnSuccess": "Le retour a été enregistré localement et sera envoyé lors de la synchronisation.",
+  "sellerReturnProcess": "Retour de vente",
+  "sellerReturnSettle": "Régler le retour",
+  "sellerNoInvoices": "Aucune facture locale. Synchronisez d'abord.",
+  "sellerNoStockAvailable": "Aucun stock local pour cet article dans l'entrepôt sélectionné. Synchronisez d'abord.",
+  "sellerProduct": "Produit",
+  "sellerSalesReturns": "Ventes et retours",
+  "sellerCreditCustomer": "Crédit client",
+  "sellerUnitPrice": "Prix de vente approuvé",
+  "sellerReturnTitle": "Retour de vente",
+  "businessModulesTitle": "Gestion des unités de vente et d'achat",
+  "businessProducts": "Produits",
+  "businessCustomers": "Clients",
+  "businessSuppliers": "Fournisseurs",
+  "businessPurchases": "Achats",
+  "businessFinance": "Dépenses et revenus",
+  "businessReports": "Rapports comptables",
+  "businessInventory": "Stock et entrepôts",
+  "businessCustomersDebts": "Clients et dettes",
+  "businessSuppliersPurchases": "Achats et fournisseurs",
+  "businessExpensesRevenue": "Dépenses et revenus",
+  "businessAccountingReports": "Rapports comptables",
+  "businessRetry": "Réessayer",
+  "businessClose": "Fermer",
+  "businessCancel": "Annuler",
+  "businessSave": "Enregistrer localement",
+  "businessSaving": "Enregistrement...",
+  "businessAddUnit": "Ajouter une unité",
+  "businessAddProduct": "Ajouter un produit hors ligne",
+  "businessAddCustomer": "Ajouter un client hors ligne",
+  "businessAddSupplier": "Ajouter un fournisseur hors ligne",
+  "businessCreateTransfer": "Créer un transfert de stock",
+  "businessNewRevenue": "Nouveau revenu",
+  "businessOtherRevenue": "Autres revenus",
+  "businessNewExpense": "Nouvelle dépense",
+  "businessExpenses": "Dépenses",
+  "businessNewProduct": "Nouveau produit",
+  "businessNewCustomer": "Nouveau client",
+  "businessNewSupplier": "Nouveau fournisseur",
+  "businessNewPurchase": "Nouvel achat",
+  "businessStartInventory": "Démarrer l'inventaire",
+  "businessFullInventory": "Inventaire complet",
+  "businessPartialInventory": "Sélectionnez les produits inclus dans l'inventaire partiel",
+  "businessStockAdjustment": "Ajustement de stock",
+  "businessStockAdjustmentOffline": "Ajustement de stock hors ligne",
+  "businessRecordPayment": "Enregistrer un paiement client hors ligne",
+  "businessRecordSupplierPayment": "Enregistrer un paiement fournisseur",
+  "businessRecordExpense": "Enregistrer une dépense hors ligne",
+  "businessRecordRevenue": "Enregistrer un autre revenu hors ligne",
+  "businessRecordPurchase": "Enregistrer un achat hors ligne",
+  "businessReceive": "Réception",
+  "businessPartialReceive": "Réception partielle d'achat",
+  "businessReceiveTransfer": "Réception partielle de transfert",
+  "businessApprove": "Approbation",
+  "businessSend": "Envoyer",
+  "businessSendForReview": "Envoyer pour révision",
+  "businessCancelTransfer": "Annuler le reste",
+  "businessCancelInventory": "Annuler l'inventaire",
+  "businessName": "Nom",
+  "businessBarcode": "Code-barres",
+  "businessCategory": "Catégorie",
+  "businessPrice": "Prix",
+  "businessQuantity": "Quantité",
+  "businessUnit": "Unité",
+  "businessBaseUnit": "Unité de base",
+  "businessUnitPrice": "Prix unitaire",
+  "businessBasePrice": "Prix de vente de base",
+  "businessSupplier": "Fournisseur",
+  "businessCustomer": "Client",
+  "businessWarehouse": "Entrepôt",
+  "businessSourceWarehouse": "Entrepôt source",
+  "businessDestWarehouse": "Entrepôt de destination",
+  "businessReceivingWarehouse": "Entrepôt de réception",
+  "businessAddress": "Adresse",
+  "businessCity": "Ville",
+  "businessPhone": "Téléphone",
+  "businessTaxNumber": "Numéro fiscal",
+  "businessDescription": "Description",
+  "businessReason": "Motif",
+  "businessReasonForDiff": "Motif en cas de différence",
+  "businessPersonResponsible": "Personne responsable",
+  "businessPaymentMethod": "Méthode de paiement",
+  "businessPaymentTerms": "Conditions de paiement",
+  "businessReceiptNumber": "Numéro de reçu (optionnel)",
+  "businessRevenueAccount": "Compte de revenu",
+  "businessExpenseAccount": "Compte de dépense",
+  "businessCollectionAccount": "Compte de recouvrement",
+  "businessPaymentAccount": "Compte de paiement",
+  "businessCash": "Espèces",
+  "businessBankTransfer": "Virement bancaire",
+  "businessIncrease": "Augmentation",
+  "businessDecrease": "Diminution",
+  "businessUnitFactor": "Combien d'unités de base dans cette unité ?",
+  "businessSalePrice": "Prix de vente (laisser vide pour calculer à partir du prix de base)",
+  "businessOptionalPurchasePrice": "Prix d'achat optionnel",
+  "businessSelectAtLeastOne": "Sélectionnez au moins un produit pour l'inventaire partiel.",
+  "businessSelectValidUnit": "Sélectionnez une unité valide.",
+  "businessSelectProductWarehouse": "Synchronisez d'abord un produit et un entrepôt actifs.",
+  "businessSelectSupplierProductWarehouse": "Synchronisez d'abord un fournisseur, un produit et un entrepôt actifs.",
+  "businessSelectCustomer": "Synchronisez d'abord un client actif.",
+  "businessSelectWarehouse": "Synchronisez d'abord un entrepôt actif.",
+  "businessSelectProduct": "Synchronisez d'abord un produit actif et deux entrepôts actifs.",
+  "businessSelectActiveProduct": "Synchronisez au moins un produit actif pour démarrer l'inventaire.",
+  "businessSelectUnreceivedPurchase": "Synchronisez d'abord un achat non reçu et un entrepôt actif.",
+  "businessSelectSupplier": "Synchronisez d'abord un fournisseur actif.",
+  "businessSelectTransfer": "Sélectionnez l'achat, l'article et l'entrepôt.",
+  "businessNoData": "Impossible de lire les données locales.",
+  "businessNoChanges": "Aucune modification à enregistrer.",
+  "businessNoReceivableItems": "Aucun article à recevoir pour ce transfert.",
+  "businessNoPurchaseDetails": "Aucun détail d'article local pour cet achat.",
+  "businessNoLocalRecords": "Aucune donnée enregistrée. Synchronisez pour mettre à jour.",
+  "businessNoAccountMovements": "Aucun mouvement de compte local pour cette partie.",
+  "businessNoUnits": "Aucune unité supplémentaire pour ce produit.",
+  "businessNoWriteOperation": "Les rapports sont disponibles en lecture seule.",
+  "businessSyncFirst": "Synchronisez le plan comptable; un compte de revenu actif et un compte de caisse ou de banque actif sont requis.",
+  "businessSyncExpenseFirst": "Synchronisez le plan comptable; un compte de dépense actif et un compte de caisse ou de banque actif sont requis.",
+  "businessInvalidData": "Données invalides.",
+  "businessIncompleteTransfer": "Données de transfert incomplètes.",
+  "businessIncompleteProductWarehouse": "Données du produit ou de l'entrepôt incomplètes.",
+  "businessIncompleteSupplierProduct": "Données du fournisseur ou du produit incomplètes.",
+  "businessPriceOutOfRange": "Le prix et l'unité de base sont hors de la plage de modification actuellement disponible.",
+  "businessInvalidAmount": "Valeur invalide.",
+  "businessSavedLocally": "Enregistré localement; en attente de décision du serveur",
+  "businessPendingSync": "Opérations en attente de synchronisation ou à réviser",
+  "businessLocalSummary": "Ces données sont enregistrées sur cet appareil.",
+  "businessNotApproved": "Non approuvé et non résolu",
+  "businessLocalReport": "Ceci est un résumé local des enregistrements synchronisés, et non un substitut aux rapports comptables approuvés ou au calcul du bénéfice net.",
+  "businessServerApproval": "Ne s'applique pas automatiquement aux opérations de vente ou de stock.",
+  "businessConflictHandling": "La détection de conflit signifie que le RPC a rejeté l'opération ou a signalé un conflit; ",
+  "businessPriceChangePending": "Les modifications d'unités et de prix restent en attente localement jusqu'à ce que le serveur les accepte.",
+  "businessUnitPricePending": "Le prix de vente de base est enregistré comme opération indépendante après la création du produit; ",
+  "businessUnitPriceNote": "Et les prix des unités de vente personnalisées ne changent pas.",
+  "businessPriceChangeNote": "Traité par une nouvelle opération de correction de portée.",
+  "businessPriceNote": "Les prix des unités personnalisées ne changent pas. Le prix dépend de l'acceptation du serveur.",
+  "businessTransferSynced": "L'envoi du transfert a été ajouté à la file de synchronisation.",
+  "businessTransferCancelled": "L'annulation du transfert a été ajoutée à la file de synchronisation.",
+  "businessInventorySynced": "L'envoi de l'inventaire a été ajouté à la file de synchronisation.",
+  "businessInventoryCancelled": "L'annulation de la session d'inventaire a été ajoutée à la file de synchronisation.",
+  "businessInventoryApproved": "L'approbation de l'inventaire a été ajoutée; le serveur appliquera les différences de stock après vérification.",
+  "businessMetadataUpdated": "La modification des métadonnées a été ajoutée en attente de synchronisation.",
+  "businessSavedLocally2": "Données enregistrées localement; dépendent de l'acceptation du serveur.",
+  "businessTransferSaved": "Transfert enregistré localement; le stock ne changera pas avant l'envoi et l'acceptation du transfert.",
+  "businessReceiveSaved": "Réception enregistrée localement en attente de synchronisation.",
+  "businessReceiveNoStock": "Réception enregistrée localement; le stock ne changera pas avant l'acceptation du serveur.",
+  "businessPurchaseSaved": "Achat enregistré localement en attente de synchronisation.",
+  "businessInventorySaved": "Session d'inventaire enregistrée localement en attente de synchronisation.",
+  "businessCountSaved": "Résultat du comptage enregistré localement en attente de synchronisation.",
+  "businessAdjustmentSaved": "Ajustement enregistré localement en attente de synchronisation.",
+  "businessPaymentSaved": "Paiement enregistré localement en attente de synchronisation.",
+  "businessExpenseSaved": "Dépense enregistrée localement; sera reportée après vérification et équilibrage par le serveur.",
+  "businessRevenueSaved": "Revenu enregistré localement; le serveur le reportera vers les deux comptes sélectionnés avec une écriture équilibrée.",
+  "businessProductSaved": "Produit et prix enregistrés localement; en attente d'acceptation de synchronisation.",
+  "businessPriceSaved": "Modification de prix enregistrée localement; appliquée après vérification par le serveur.",
+  "businessUnitSaved": "Modification d'unité enregistrée localement en attente de confirmation du serveur.",
+  "businessMetadataSaved": "Données enregistrées localement; dépendent de l'acceptation du serveur.",
+  "businessCustomerSaved": "Modification des métadonnées enregistrée en attente de synchronisation.",
+  "businessGenericSaved": "Enregistré localement; en attente de décision du serveur · ",
+  "businessSuppliersBalances": "Soldes des fournisseurs",
+  "businessItemsWithBalance": "Articles avec solde",
+  "businessActiveCustomers": "Clients actifs",
+  "businessActiveProducts": "Produits actifs",
+  "businessActiveSuppliers": "Fournisseurs actifs",
+  "businessUnreceivedPurchases": "Achats non supprimés",
+  "businessPendingOperations": "Opérations en attente de synchronisation ou à réviser",
+  "businessStockAlerts": "Alertes de stock",
+  "businessAlertsRequireAttention": "Alertes nécessitant un suivi",
+  "businessInventorySessions": "Sessions d'inventaire",
+  "businessStockMovements": "Mouvements de stock",
+  "businessTransfers": "Transferts de stock",
+  "businessSupplierPayments": "Paiements fournisseurs",
+  "businessPaymentsRecorded": "Paiements enregistrés",
+  "businessCustomerStatement": "Relevé de compte client",
+  "businessSupplierStatement": "Relevé de compte fournisseur",
+  "businessAccounting": "Écritures du grand livre",
+  "businessActiveAccounting": "Comptabilité approuvée ou calcul du bénéfice net.",
+  "businessLocalRecords": "Ces données sont enregistrées sur cet appareil.",
+  "@helloName": {
+    "description": "Greeting with the user name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@syncErrorOperationsRefused": {
+    "description": "Sync error: operations refused.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@syncErrorConflicts": {
+    "description": "Sync error: conflicts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@syncPendingOperations": {
+    "description": "Sync pending operations.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@dialogContentSettlement": {
+    "description": "Settlement dialog content.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "sellerRefundRegistered": "Le remboursement du retour a été enregistré et équilibré comptablement.",
+  "sellerAccountCreated": "Compte vendeur créé",
+  "sellerNameColon": "Nom :",
+  "sellerPhoneColon": "Téléphone :",
+  "sellerContinueLater": "Continuer plus tard",
+  "sellerPasswordInstruction": "Conservez-la et remettez-la au vendeur en toute sécurité. Ne l'envoyez pas par SMS. Si vous choisissez de continuer plus tard, vous pourrez récupérer le résultat depuis cet appareil.",
+  "sellerNameLengthError": "Entrez un nom de 2 à 160 caractères.",
+  "sellerRefreshListError": "Le compte a été créé et le mot de passe temporaire remis, mais la liste des vendeurs n'a pas pu être mise à jour.",
+  "sellerNoServerResponse": "Aucune réponse du serveur. La demande a été enregistrée; réessayez avec les mêmes données pour récupérer le résultat.",
+  "sellerServerTimeout": "Délai d'attente du serveur dépassé. La demande a été enregistrée; réessayez avec les mêmes données pour récupérer le résultat.",
+  "sellerAccountCreateError": "Impossible de créer le compte depuis le serveur. Réessayez après vérification de la connexion.",
+  "sellerPersistRequestError": "Impossible d'enregistrer ou de récupérer la demande de création de vendeur en toute sécurité. Aucune nouvelle demande n'a été lancée sans enregistrement.",
+  "sellerClearRequestError": "Impossible de supprimer l'enregistrement de la demande sécurisée; il restera récupérable par le même propriétaire.",
+  "sellerPhoneInUse": "Le numéro de téléphone est déjà associé à un compte ATACK PLUS.",
+  "sellerRequestChanged": "Les données de la demande ont changé. Vérifiez les données et réessayez.",
+  "sellerOwnerOnly": "Cette opération est réservée au propriétaire du magasin.",
+  "sellerAccountCreateGenericError": "Impossible de créer le compte. Conservez les données et réessayez.",
+  "sellerDeviceOwnerMessage": "Cet appareil est enregistré pour le compte du propriétaire.",
+  "sellerDeviceLinked": "Cet appareil a été lié à {user}. Déconnectez le propriétaire puis connectez-vous avec le compte vendeur.",
+  "sellerDeviceLinkError": "Impossible de lier l'appareil. Vérifiez la permission sync.manage et la connexion.",
+  "sellerLoadRequestError2": "Impossible de récupérer une demande de création précédente. Aucune nouvelle demande ne sera lancée tant que la demande n'est pas lue en toute sécurité.",
+  "sellerRetryLoadRequest": "Réessayer la récupération de la demande",
+  "sellerPendingRequestNote": "Une demande précédente est incomplète. La même demande sera réessayée pour récupérer le résultat; ses données ne peuvent pas être modifiées maintenant.",
+  "sellerNameFullLabel": "Nom complet",
+  "sellerPhonePlaceholder": "0550123456 ou +213...",
+  "sellerCreating": "Création en cours...",
+  "sellerCreateAccountBtn2": "Créer un compte",
+  "sellerRecoverPassword": "Récupérer le mot de passe",
+  "sellerSettlementNotConfirmed": "Le serveur n'a pas confirmé le remboursement du retour; vérifiez le statut avant de réessayer.",
+  "@sellerDeviceLinked": {
+    "description": "Device linked message.",
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
+  "sellerCreateSellerAccount": "Créer un compte vendeur",
+  "sellerDeviceOwnerDesc": "Le propriétaire enregistre l'appareil depuis son compte et les autorisations de synchronisation.",
+  "sellerLogoutTooltip": "Déconnexion",
+  "sellerRefreshList": "Mettre à jour la liste",
+  "sellerRefreshReturns": "Mettre à jour les engagements",
+  "sellerRegisterDevice": "Enregistrer l'appareil du propriétaire",
+  "sellerSellerAccountsTitle": "Comptes vendeurs",
+  "sellerUnknownReturnsTitle": "Engagements de retour inconnus",
+  "sellerNoPhone": "Sans numéro",
+  "businessCorrectData": "Corrigez les données et créez une nouvelle opération",
+  "businessPiece": "pièce",
+  "businessGram": "gramme",
+  "businessKilogram": "kilogramme",
+  "businessLiter": "litre",
+  "businessBox": "boîte",
+  "businessCarton": "carton",
+  "businessPriceChange": "Modifier le prix de base",
+  "businessEditCustomer": "Modifier les données du client",
+  "businessEditSupplier": "Modifier les données du fournisseur",
+  "businessEnterPrice": "Entrez le prix utilisé par défaut lors de la vente",
+  "businessSaveError": "Impossible d'enregistrer le produit localement : {error}",
+  "businessUnits": "Unités {name}",
+  "businessEditUnit": "Modifier l'unité",
+  "businessEditUnitTooltip": "Modifier l'unité",
+  "@businessSaveError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@businessUnits": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardMenu": "Menu",
+  "syncPhaseInit": "Initialisation des données locales",
+  "syncPhasePush": "Envoi des opérations",
+  "syncPhasePull": "Réception des mises à jour serveur",
+  "syncButtonLabel": "Synchronisation",
+  "devicesManagementLabel": "Gestion des appareils",
+  "deviceAuthorized": "L'appareil est autorisé à synchroniser.",
+  "businessEditProduct": "Modifier les données du produit",
+  "businessProduct": "Produit",
+  "businessAmount": "Montant",
+  "businessReceivedQuantityNow": "Quantité reçue maintenant",
+  "businessReceivedQuantity": "Quantité reçue",
+  "businessTransferItem": "Article de transfert",
+  "businessInventoryScope": "Périmètre de l'inventaire",
+  "businessPartialInventoryLabel": "Inventaire partiel",
+  "businessInventoryReason": "Motif de l'inventaire",
+  "businessCountedQuantity": "Quantité comptée",
+  "businessAdjustmentType": "Type d'ajustement",
+  "businessEditMetadata": "Modifier les métadonnées",
+  "businessSearchByNamePhoneCode": "Rechercher par nom, téléphone ou code",
+  "businessLocalSummaryNote": "Résumé indicatif des données de l'appareil. Il ne remplace pas les rapports comptables officiels.",
+  "businessNewTransfer": "Nouveau transfert de stock",
+  "businessStartStockInventory": "Démarrer un inventaire de stock",
+  "businessPurchase": "Achat",
+  "businessPurchaseItem": "Article d'achat",
+  "businessCard": "Carte",
+  "businessPaymentTitle": "Paiement {entity}",
+  "@businessPaymentTitle": {
+    "placeholders": {
+      "entity": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPaymentAccountInvalid": "Le compte de paiement n'est plus un compte caisse ou banque valide.",
+  "businessCollectionAccountInvalid": "Le compte d'encaissement n'est plus un compte caisse ou banque valide.",
+  "businessRevenueSourceOptional": "Source de revenu (facultatif)",
+  "businessNotSpecified": "non spécifié",
+  "businessConflictDiscovered": "Conflit découvert ({code}) ; ",
+  "@businessConflictDiscovered": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "businessFinalRefusal": "Refus définitif ({code}) ; ",
+  "@businessFinalRefusal": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAttempts": "tentatives {count}",
+  "@businessAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessUnitConversionDisplay": "Conversion : {factor} · Prix de vente : {salePrice} · Prix d'achat : {purchasePrice}",
+  "@businessUnitConversionDisplay": {
+    "placeholders": {
+      "factor": {
+        "type": "String"
+      },
+      "salePrice": {
+        "type": "String"
+      },
+      "purchasePrice": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPriceChangeSentAsOperation": "La modification est envoyée comme opération indépendante avec vérification du prix précédent ; ",
+  "businessConflictHandlingNote": "Cela ne signifie pas les accepter ou les résoudre. L'acceptation d'une opération Outbox n'équivaut pas à un ACK des événements Pull. Aucune acceptation automatique des conflits monétaires ou de stock ; ",
+  "businessUnitsAndPricesPending": "Les modifications d'unités et de prix s'appliquent après la synchronisation.",
+  "businessBasePriceSavedAsOperation": "Le prix de vente de base est enregistré comme opération indépendante après la création du produit ; ",
+  "businessCode": "Code",
+  "businessAccountStatement": "Relevé de compte {type} — {name}",
+  "@businessAccountStatement": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncResultSummary": "Opérations envoyées : {synced} · échouées : {failed} · conflits enregistrés : {conflicted} · en attente : {pending} · événements reçus : {pulled}",
+  "@syncResultSummary": {
+    "placeholders": {
+      "synced": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "conflicted": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      }
+    }
+  },
+  "businessRemainingAmount": "Restant {amount}",
+  "@businessRemainingAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "businessCountTitle": "Comptage {name}",
+  "@businessCountTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "businessProductCardSubtitle": "Code-barres : {barcode} · Catégorie : {category}\nPrix : {price} · Stock : {quantity}",
+  "@businessProductCardSubtitle": {
+    "placeholders": {
+      "barcode": {
+        "type": "String"
+      },
+      "category": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "quantity": {
+        "type": "String"
+      }
+    }
+  },
+  "businessStockLocationSubtitle": "Emplacement : {location} · Disponible : {available} · Réservé : {reserved}",
+  "@businessStockLocationSubtitle": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      },
+      "available": {
+        "type": "String"
+      },
+      "reserved": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAlertSubtitle": "{type} · Quantité {quantity} · Seuil {threshold}",
+  "@businessAlertSubtitle": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      },
+      "quantity": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReferenceLabel": "Référence : {reference}",
+  "@businessReferenceLabel": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "businessBalanceLabel": "Solde : {balance}",
+  "@businessBalanceLabel": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "businessBalanceEmpty": "Solde : —",
+  "businessCustomerSubtitle": "Téléphone : {phone} · Dette : {debt} · Solde créditeur : {credit}",
+  "@businessCustomerSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      },
+      "debt": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseSummary": "Fournisseur : {supplier} · Total : {total} · Restant : {remaining} · Statut : {status}",
+  "@businessPurchaseSummary": {
+    "placeholders": {
+      "supplier": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "remaining": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseLineSummary": "Requis : {required} · Accepté : {accepted} · Rejeté : {rejected} · Clôturé : {closed}",
+  "@businessPurchaseLineSummary": {
+    "placeholders": {
+      "required": {
+        "type": "String"
+      },
+      "accepted": {
+        "type": "String"
+      },
+      "rejected": {
+        "type": "String"
+      },
+      "closed": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReceiptsTitle": "Enregistrements de réception : {count}",
+  "@businessReceiptsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReceiptSummary": "Quantité acceptée : {accepted} · Rejetée : {rejected}",
+  "@businessReceiptSummary": {
+    "placeholders": {
+      "accepted": {
+        "type": "String"
+      },
+      "rejected": {
+        "type": "String"
+      }
+    }
+  },
+  "businessClosuresTitle": "Clôtures du restant : {count}",
+  "@businessClosuresTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAmendmentsTitle": "Modifications documentées : {count}",
+  "@businessAmendmentsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseReturnsTitle": "Retours d'achats : {count}",
+  "@businessPurchaseReturnsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReturnsTotal": "Valeur totale des retours enregistrés : {total}",
+  "@businessReturnsTotal": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "businessSupplierSubtitle": "Téléphone : {phone} · Dette : {debt}",
+  "@businessSupplierSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      },
+      "debt": {
+        "type": "String"
+      }
+    }
+  },
+  "businessSummaryExpenses": "Dépenses",
+  "businessSummaryOtherRevenue": "Autres revenus",
+  "businessSummarySales": "Ventes",
+  "businessSummarySalesReturns": "Retours de vente",
+  "businessSummaryPurchases": "Achats",
+  "salesDate": "Date",
+  "sellerLocalProductsCount": "Produits locaux : {count}",
+  "sellerPendingInvoicesCount": "Factures en attente : {count}",
+  "sellerNoLocalCatalog": "Pas de catalogue local. Connectez-vous et synchronisez d'abord.",
+  "sellerSelectProductAndUnit": "Sélectionnez un article et une unité.",
+  "sellerScanBarcodeFirst": "Scannez ou saisissez d'abord le code-barres.",
+  "sellerApprovedPrice": "Prix de vente approuvé : {price} DA",
+  "sellerTotalAmount": "Total : {amount} DA",
+  "sellerCustomerCreditLabel": "Client (requis pour vente à crédit)",
+  "sellerRegisterReturn": "Enregistrer un retour de vente",
+  "sellerAvailableInvoicesCount": "Factures de vente disponibles localement : {count}",
+  "sellerOriginalInvoice": "Facture originale",
+  "sellerSettlementNote": "Engagement du magasin — réglé en espèces par le propriétaire une fois",
+  "sellerSettlementType": "Règlement du retour",
+  "sellerDiscountThenCash": "Déduire la dette puis rembourser le reste en espèces",
+  "sellerInvoiceLine": "Ligne de facture",
+  "sellerRemainingQty": "{name} · Restant {remaining}",
+  "sellerGoodCondition": "Bon état",
+  "sellerDefective": "Défectueuse",
+  "sellerUnusable": "Non vendable",
+  "businessSyncNotice": "Les modifications sont enregistrées sur l'appareil et seront envoyées lors de la synchronisation.",
+  "businessPriceDialogNote": "Le nouveau prix s'applique après la synchronisation. Les prix des unités personnalisées ne changent pas.",
+  "businessProductPriceNote": "Le prix de vente de base s'applique après la synchronisation. Les prix des unités personnalisées ne changent pas.",
+  "businessStock": "Stock",
+  "businessOperationConflict": "À vérifier avant l'envoi.",
+  "businessOperationFailed": "L'envoi a échoué. Corrigez les données puis réessayez.",
+  "businessOperationPending": "En attente d'envoi.",
+  "businessOperationOther": "Opération en attente",
+  "businessOperationProductCreate": "Création de produit",
+  "businessOperationProductUpdate": "Modification de produit",
+  "businessOperationProductPriceUpdate": "Modification du prix",
+  "businessOperationProductUnitUpsert": "Modification d'unité",
+  "businessOperationSupplierCreate": "Ajout d'un fournisseur",
+  "businessOperationSupplierUpdate": "Modification d'un fournisseur",
+  "businessOperationPurchaseCreate": "Nouvel achat",
+  "businessOperationPurchaseReceipt": "Réception d'achat",
+  "businessOperationPurchaseReturn": "Retour d'achat",
+  "businessOperationPurchaseAmendment": "Modification d'achat",
+  "businessOperationPurchaseCloseRemaining": "Clôture du reste d'achat",
+  "businessOperationSupplierPayment": "Paiement fournisseur",
+  "businessOperationCustomerCreate": "Ajout d'un client",
+  "businessOperationCustomerUpdate": "Modification d'un client",
+  "businessOperationCustomerPayment": "Paiement client",
+  "businessOperationCustomerReturnSettlement": "Règlement d'un retour",
+  "businessOperationExpenseCreate": "Nouvelle dépense",
+  "businessOperationRevenueCreate": "Nouveau revenu",
+  "businessOperationStockAdjustment": "Ajustement de stock",
+  "businessOperationStockTransferCreate": "Création de transfert",
+  "businessOperationStockTransferSend": "Envoi de transfert",
+  "businessOperationStockTransferReceive": "Réception de transfert",
+  "businessOperationStockTransferCancel": "Annulation de transfert",
+  "businessOperationInventoryCountCreate": "Démarrage d'inventaire",
+  "businessOperationInventoryCountRecord": "Saisie de comptage",
+  "businessOperationInventoryCountSubmit": "Envoi d'inventaire",
+  "businessOperationInventoryCountApprove": "Approbation d'inventaire",
+  "businessOperationInventoryCountCancel": "Annulation d'inventaire",
+  "businessStatusDraft": "Brouillon",
+  "businessStatusInTransit": "En transit",
+  "businessStatusPartiallyReceived": "Partiellement reçu",
+  "businessStatusReceived": "Reçu",
+  "businessStatusClosed": "Clôturé",
+  "businessStatusCancelled": "Annulé",
+  "businessStatusDeleted": "Supprimé",
+  "businessStatusCounting": "Comptage en cours",
+  "businessStatusSubmitted": "Soumis",
+  "businessStatusApproved": "Approuvé",
+  "businessStatusPaid": "Payé",
+  "businessStatusPartial": "Partiel",
+  "businessStatusCredit": "Crédit",
+  "businessStatusUnpaid": "Non payé",
+  "businessStatusRefunded": "Remboursé",
+  "businessAlertLowStock": "Stock bas",
+  "businessCountModeFull": "Complet",
+  "businessCountModePartial": "Partiel",
+  "businessEntryTypeSale": "Vente",
+  "businessEntryTypeInvoice": "Facture",
+  "businessEntryTypePayment": "Paiement",
+  "businessEntryTypePurchase": "Achat",
+  "businessEntryTypeReturn": "Retour",
+  "currencySymbol": "DA",
+  "salesRefundCredit": "Crédit client",
+  "salesRefundOwnerSettlement": "Règlement par le propriétaire"
+}

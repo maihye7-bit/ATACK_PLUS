@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/display_format.dart';
 import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:atack_plus/src/seller_provisioning_request_storage.dart';
@@ -113,24 +115,24 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
   Future<void> _settleAnonymousReturn(Map<String, dynamic> returnRecord) async {
     final returnId = returnRecord['id'];
     if (returnId is! String || _settlingReturnId != null) return;
-    final returnNumber = returnRecord['return_number']?.toString() ?? returnId;
-    final amount = returnRecord['total_amount']?.toString() ?? '—';
+    final returnNumber = returnRecord['return_number']?.toString() ??
+        AppLocalizations.of(context).sellerUnknownReturn;
+    final amount = formatDisplayNumber(returnRecord['total_amount']);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تأكيد صرف المرتجع'),
+        title: Text(AppLocalizations.of(context).sellerConfirmSettlement),
         content: Text(
-          'سيُصرف مبلغ $amount نقداً للمرتجع $returnNumber. '
-          'لا يمكن صرف هذا الالتزام مرة أخرى.',
+           AppLocalizations.of(context).dialogContentSettlement(amount, returnNumber),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('إلغاء'),
+            child: Text(AppLocalizations.of(context).sellerCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('تأكيد الصرف'),
+            child: Text(AppLocalizations.of(context).sellerConfirmRefund),
           ),
         ],
       ),
@@ -151,7 +153,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       if (!mounted) return;
       if (result is! Map<String, dynamic> || result['success'] != true) {
         _showMessage(
-          'لم يؤكد الخادم صرف المرتجع؛ راجع الحالة قبل المحاولة مجدداً.',
+          AppLocalizations.of(context).sellerServerDidNotConfirm,
         );
         return;
       }
@@ -159,9 +161,9 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       setState(() {
         _pendingReturnSettlements = _loadPendingReturnSettlements();
       });
-      if (mounted) _showMessage('تم تسجيل صرف المرتجع وتوازنه محاسبياً.');
+      if (mounted) _showMessage(AppLocalizations.of(context).sellerRefundRegistered);
     } on PostgrestException catch (error) {
-      _showMessage('تعذر صرف المرتجع: ${error.message}');
+      _showMessage('${AppLocalizations.of(context).sellerRefundError}: ${error.message}');
     } finally {
       if (mounted) setState(() => _settlingReturnId = null);
     }
@@ -178,7 +180,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       } else {
         final fullName = _nameController.text.trim();
         if (fullName.length < 2 || fullName.length > 160) {
-          _showMessage('أدخل اسماً من حرفين إلى 160 حرفاً.');
+          _showMessage(AppLocalizations.of(context).sellerNameLengthError);
           return;
         }
         request = PendingSellerProvisioningRequest(
@@ -212,24 +214,39 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
         builder: (context) => PopScope(
           canPop: false,
           child: AlertDialog(
-            title: const Text('تم إنشاء حساب البائع'),
-            content: SelectableText(
-              'الاسم: ${result.fullName}\n'
-              'الهاتف: ${result.phone}\n\n'
-              'كلمة المرور المؤقتة:\n'
-              '${result.temporaryPassword}\n\n'
-              'احفظها وسلّمها للبائع بأمان. لا تُرسل عبر SMS. '
-              'إذا اخترت المتابعة لاحقاً، يمكنك استعادة النتيجة من هذا الجهاز.',
-              textDirection: TextDirection.ltr,
+            title: Text(AppLocalizations.of(context).sellerCreateAccount),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(AppLocalizations.of(context).sellerNameLabel),
+                SelectableText(
+                  result.fullName,
+                  textDirection: TextDirection.ltr,
+                ),
+                const SizedBox(height: 8),
+                Text(AppLocalizations.of(context).sellerPhoneLabel),
+                SelectableText(result.phone, textDirection: TextDirection.ltr),
+                const SizedBox(height: 8),
+                Text(AppLocalizations.of(context).sellerTemporaryPassword),
+                SelectableText(
+                  result.temporaryPassword,
+                  textDirection: TextDirection.ltr,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                   AppLocalizations.of(context).sellerPersistError,
+                ),
+              ],
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('المتابعة لاحقاً'),
+                child: Text(AppLocalizations.of(context).sellerContinueLater),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('حفظت كلمة المرور بأمان'),
+                child: Text(AppLocalizations.of(context).sellerSavedPassword),
               ),
             ],
           ),
@@ -244,16 +261,16 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
         await _refreshSellers();
       } on PostgrestException {
         _showMessage(
-          'تم إنشاء الحساب وتسليم نتيجة كلمة المرور، لكن تعذر تحديث قائمة البائعين.',
+          AppLocalizations.of(context).sellerRefreshListError,
         );
       }
     } on SocketException {
       _showMessage(
-        'لم يصل رد الخادم. حُفظ الطلب؛ أعد المحاولة بالبيانات نفسها لاستعادة النتيجة.',
+        AppLocalizations.of(context).sellerNoServerResponse,
       );
     } on TimeoutException {
       _showMessage(
-        'انتهت مهلة الخادم. حُفظ الطلب؛ أعد المحاولة بالبيانات نفسها لاستعادة النتيجة.',
+        AppLocalizations.of(context).sellerServerTimeout,
       );
     } on AccountAuthFailure catch (error) {
       _showMessage(error.message);
@@ -266,11 +283,11 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       _showMessage(_functionErrorMessage(error));
     } on PostgrestException {
       _showMessage(
-        'تعذر إنشاء الحساب من الخادم. أعد المحاولة بعد التحقق من الاتصال.',
+        AppLocalizations.of(context).sellerAccountCreateError,
       );
     } on PlatformException {
       _showMessage(
-        'تعذر حفظ أو استرجاع طلب إنشاء البائع بأمان. لم يبدأ طلب جديد دون حفظه.',
+        AppLocalizations.of(context).sellerPersistRequestError,
       );
     } finally {
       if (mounted) setState(() => _isCreating = false);
@@ -286,7 +303,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
     } on PlatformException {
       if (mounted) {
         _showMessage(
-          'تعذر حذف سجل الطلب الآمن؛ سيبقى قابلاً للاستعادة للمالك نفسه.',
+        AppLocalizations.of(context).sellerClearRequestError,
         );
       }
       return;
@@ -312,15 +329,15 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
   String _functionErrorMessage(FunctionException error) {
     switch (_functionErrorCode(error)) {
       case 'seller_phone_in_use':
-        return 'رقم الهاتف مرتبط مسبقاً بحساب في ATACK PLUS.';
+        return AppLocalizations.of(context).sellerPhoneInUse;
       case 'idempotency_key_reused':
-        return 'تغيرت بيانات الطلب. راجع البيانات وأعد المحاولة.';
+        return AppLocalizations.of(context).sellerRequestChanged;
       case 'owner_permission_required':
-        return 'هذه العملية متاحة لمالك المتجر فقط.';
+        return AppLocalizations.of(context).sellerOwnerOnly;
       case 'auth_identity_conflict':
-        return 'تعذر التحقق من هوية الهاتف؛ لم يتم تغيير الحساب الموجود.';
+        return AppLocalizations.of(context).sellerPhoneVerifyError;
     }
-    return 'تعذر إنشاء الحساب. احتفظ بالبيانات وأعد المحاولة.';
+    return AppLocalizations.of(context).sellerAccountCreateGenericError;
   }
 
   Future<void> _registerDevice({
@@ -336,7 +353,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
     try {
       final existing = await widget.service.deviceCredential(widget.account);
       if (userId == widget.account.userId && existing != null) {
-        setState(() => _deviceMessage = 'هذا الجهاز مسجل لحساب المالك.');
+        setState(() => _deviceMessage = AppLocalizations.of(context).sellerDeviceOwnerMessage);
         return;
       }
       final type = switch (defaultTargetPlatform) {
@@ -356,7 +373,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       if (mounted) {
         setState(
           () => _deviceMessage =
-              'تم ربط هذا الجهاز بـ$userName. سجّل خروج المالك ثم ادخل بحساب البائع.',
+              AppLocalizations.of(context).sellerDeviceLinked(userName),
         );
       }
     } on AccountAuthFailure catch (error) {
@@ -365,7 +382,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
       if (mounted) {
         setState(
           () => _deviceError =
-              'تعذر ربط الجهاز. تحقق من صلاحية sync.manage والاتصال.',
+              AppLocalizations.of(context).sellerDeviceLinkError,
         );
       }
     } on FormatException catch (error) {
@@ -390,13 +407,13 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _MessageCard(
-                message: 'تعذر استرجاع طلب إنشاء سابق. لن يبدأ طلب جديد حتى يُقرأ الطلب بأمان.',
+              _MessageCard(
+                message: AppLocalizations.of(context).sellerLoadRequestError2,
                 isError: true,
               ),
               OutlinedButton(
                 onPressed: _retryLoadingPendingSellerRequest,
-                child: const Text('إعادة محاولة استرجاع الطلب'),
+                child: Text(AppLocalizations.of(context).sellerRetryLoadRequest),
               ),
             ],
           );
@@ -410,8 +427,8 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (pendingRequest != null) ...[
-              const _MessageCard(
-                message: 'يوجد طلب سابق غير مكتمل. ستُعاد محاولة الطلب نفسه لاسترجاع النتيجة؛ لا يمكن تغيير بياناته الآن.',
+              _MessageCard(
+        message: AppLocalizations.of(context).sellerPendingRequestNote,
                 isError: false,
               ),
               const SizedBox(height: 12),
@@ -419,7 +436,7 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
             TextField(
               controller: _nameController,
               readOnly: pendingRequest != null,
-              decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+              decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerNameFullLabel),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -427,9 +444,9 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
               readOnly: pendingRequest != null,
               keyboardType: TextInputType.phone,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
-                labelText: 'رقم الهاتف',
-                hintText: '0550123456 أو +213...',
+              decoration: InputDecoration(
+                labelText: AppLocalizations.of(context).sellerPhoneLabel,
+                hintText: AppLocalizations.of(context).sellerPhonePlaceholder,
               ),
             ),
             const SizedBox(height: 12),
@@ -438,10 +455,10 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
               icon: const Icon(Icons.person_add_alt_1),
               label: Text(
                 _isCreating
-                    ? 'جارٍ الإنشاء...'
+                    ? AppLocalizations.of(context).sellerCreating
                     : pendingRequest == null
-                    ? 'إنشاء حساب'
-                    : 'استعادة كلمة المرور',
+                    ? AppLocalizations.of(context).sellerCreateAccountBtn2
+                    : AppLocalizations.of(context).sellerRecoverPassword,
               ),
             ),
           ],
@@ -457,200 +474,204 @@ class _OwnerSellerManagementPageState extends State<OwnerSellerManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('إدارة البائعين'),
-          actions: [
-            IconButton(
-              tooltip: 'تسجيل الخروج',
-              onPressed: _signOut,
-              icon: const Icon(Icons.logout),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'مرحباً ${widget.account.fullName}',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'إنشاء حسابات البائعين وربط أجهزة العمل. لا تُرسل كلمات المرور المؤقتة عبر SMS.',
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'التزامات المرتجعات المجهولة',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'تحديث الالتزامات',
-                  onPressed: _refreshPendingReturnSettlements,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ],
-            ),
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: _pendingReturnSettlements,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const _MessageCard(
-                    message: 'تعذر تحميل التزامات المرتجعات. تحقق من الاتصال والصلاحيات.',
-                    isError: true,
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final returns = snapshot.data!;
-                if (returns.isEmpty) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(18),
-                      child: Text('لا توجد التزامات مرتجعات معلقة.'),
-                    ),
-                  );
-                }
-                return Column(
-                  children: returns.map((returnRecord) {
-                    final returnId = returnRecord['id']! as String;
-                    final isSettling = _settlingReturnId == returnId;
-                    return Card(
-                      child: ListTile(
-                        title: Text(
-                          returnRecord['return_number']?.toString() ??
-                              'مرتجع $returnId',
-                        ),
-                        subtitle: Text(
-                          'المبلغ: ${returnRecord['total_amount']}',
-                        ),
-                        trailing: FilledButton(
-                          onPressed: _settlingReturnId == null
-                              ? () => _settleAnonymousReturn(returnRecord)
-                              : null,
-                          child: Text(
-                            isSettling ? 'جارٍ الصرف...' : 'صرف نقداً',
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'جهاز المالك',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('يسجل المالك الجهاز من حسابه وصلاحية المزامنة.'),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _isRegisteringDevice
-                          ? null
-                          : () => _registerDevice(
-                              userId: widget.account.userId,
-                              userName: 'المالك',
-                            ),
-                      icon: const Icon(Icons.phonelink_lock_outlined),
-                      label: const Text('تسجيل جهاز المالك'),
-                    ),
-                  ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).sellerManagementTitle),
+        actions: [
+          IconButton(
+            tooltip: AppLocalizations.of(context).sellerLogoutTooltip,
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            AppLocalizations.of(context).sellerAccountHello(widget.account.fullName),
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            AppLocalizations.of(context).sellerManagementSubtitle,
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).sellerUnknownReturnsTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-            ),
-            if (_deviceMessage != null)
-              _MessageCard(message: _deviceMessage!, isError: false),
-            if (_deviceError != null)
-              _MessageCard(message: _deviceError!, isError: true),
-            const SizedBox(height: 20),
-            Text(
-              'إنشاء حساب بائع',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            _buildSellerProvisioningForm(),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'حسابات البائعين',
-                    style: Theme.of(context).textTheme.titleLarge,
+              IconButton(
+                tooltip: AppLocalizations.of(context).sellerRefreshReturns,
+                onPressed: _refreshPendingReturnSettlements,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _pendingReturnSettlements,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _MessageCard(
+                  message: AppLocalizations.of(context).sellerLoadReturnsError,
+                  isError: true,
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final returns = snapshot.data!;
+              if (returns.isEmpty) {
+                return Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text(AppLocalizations.of(context).sellerRefundNoPending),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'تحديث القائمة',
-                  onPressed: _refreshSellers,
-                  icon: const Icon(Icons.refresh),
-                ),
-              ],
-            ),
-            FutureBuilder<List<SellerProfile>>(
-              future: _sellers,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return _MessageCard(
-                    message: 'تعذر تحميل قائمة البائعين. تحقق من الاتصال والصلاحيات.',
-                    isError: true,
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final sellers = snapshot.data!;
-                if (sellers.isEmpty) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(18),
-                      child: Text('لا توجد حسابات بائعين حتى الآن.'),
-                    ),
-                  );
-                }
-                return Column(
-                  children: sellers.map((seller) {
-                    return Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_outline),
-                        ),
-                        title: Text(seller.fullName),
-                        subtitle: Text(
-                          '${seller.phone ?? 'بدون رقم'} · '
-                          '${seller.isActive ? 'نشط' : 'معطل'}',
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'ربط هذا الجهاز بالبائع',
-                          onPressed: seller.isActive && !_isRegisteringDevice
-                              ? () => _registerDevice(
-                                  userId: seller.userId,
-                                  userName: seller.fullName,
-                                )
-                              : null,
-                          icon: const Icon(Icons.phonelink_setup),
+                );
+              }
+              return Column(
+                children: returns.map((returnRecord) {
+                  final returnId = returnRecord['id']! as String;
+                  final isSettling = _settlingReturnId == returnId;
+                  return Card(
+                    child: ListTile(
+                      title: Text(
+                        returnRecord['return_number']?.toString() ??
+                            AppLocalizations.of(context).sellerUnknownReturn,
+                      ),
+                      subtitle: Text(
+                        AppLocalizations.of(context).sellerReturnAmount + ' ' + formatDisplayNumber(returnRecord['total_amount']),
+                      ),
+                      trailing: FilledButton(
+                        onPressed: _settlingReturnId == null
+                            ? () => _settleAnonymousReturn(returnRecord)
+                            : null,
+                        child: Text(
+                          isSettling ? AppLocalizations.of(context).sellerRefundInProgress : AppLocalizations.of(context).sellerRefundCash,
                         ),
                       ),
-                    );
-                  }).toList(),
-                );
-              },
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    AppLocalizations.of(context).sellerDeviceOwner,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(AppLocalizations.of(context).sellerDeviceOwnerDesc),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _isRegisteringDevice
+                        ? null
+                        : () => _registerDevice(
+                            userId: widget.account.userId,
+                            userName: AppLocalizations.of(context).sellerOwner,
+                          ),
+                    icon: const Icon(Icons.phonelink_lock_outlined),
+                    label: Text(AppLocalizations.of(context).sellerRegisterDevice),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+          if (_deviceMessage != null)
+            _MessageCard(message: _deviceMessage!, isError: false),
+          if (_deviceError != null)
+            _MessageCard(message: _deviceError!, isError: true),
+          const SizedBox(height: 20),
+          Text(
+            AppLocalizations.of(context).sellerCreateSellerAccount,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          _buildSellerProvisioningForm(),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).sellerSellerAccountsTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              IconButton(
+                tooltip: AppLocalizations.of(context).sellerRefreshList,
+                onPressed: _refreshSellers,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          FutureBuilder<List<SellerProfile>>(
+            future: _sellers,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _MessageCard(
+                  message: AppLocalizations.of(context).sellerLoadSellersError,
+                  isError: true,
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final sellers = snapshot.data!;
+              if (sellers.isEmpty) {
+                return Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text(AppLocalizations.of(context).sellerNoSellers),
+                  ),
+                );
+              }
+              return Column(
+                children: sellers.map((seller) {
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        child: Icon(Icons.person_outline),
+                      ),
+                      title: Text(seller.fullName),
+                      subtitle: Text(
+      AppLocalizations.of(context).sellerPhoneLabel +
+          ': ' +
+          (seller.phone == null
+              ? AppLocalizations.of(context).sellerNoPhone
+              : formatLtrIdentifier(seller.phone!)) +
+          ' · ' +
+          (seller.isActive
+              ? AppLocalizations.of(context).sellerActive
+              : AppLocalizations.of(context).sellerInactive),
+                      ),
+                      trailing: IconButton(
+        tooltip: AppLocalizations.of(context).sellerLinkDevice,
+                        onPressed: seller.isActive && !_isRegisteringDevice
+                            ? () => _registerDevice(
+                                userId: seller.userId,
+                                userName: seller.fullName,
+                              )
+                            : null,
+                        icon: const Icon(Icons.phonelink_setup),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
       ),
     );
   }

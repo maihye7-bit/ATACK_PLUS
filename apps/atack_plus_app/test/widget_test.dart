@@ -1,8 +1,9 @@
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/account_login_page.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp;
+import 'package:material_ui/material_ui.dart' show Locale, MaterialApp;
 
 class _FakeAuthGateway implements AccountAuthGateway {
   String? signedInPhone;
@@ -53,6 +54,9 @@ void main() {
     final gateway = _FakeAuthGateway();
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
       ),
     );
@@ -75,6 +79,9 @@ void main() {
     AuthenticatedAccount? authenticated;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: AccountLoginPage(
           authGateway: gateway,
           onAuthenticated: (account) => authenticated = account,
@@ -101,6 +108,9 @@ void main() {
     AuthenticatedAccount? authenticated;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: AccountLoginPage(
           authGateway: gateway,
           onAuthenticated: (account) => authenticated = account,
@@ -132,6 +142,9 @@ void main() {
     final gateway = _FakeAuthGateway();
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
       ),
     );
@@ -157,6 +170,9 @@ void main() {
     final gateway = _FakeAuthGateway();
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: AccountLoginPage(authGateway: gateway, onAuthenticated: (_) {}),
       ),
     );

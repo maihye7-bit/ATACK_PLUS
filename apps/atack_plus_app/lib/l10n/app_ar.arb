@@ -1,0 +1,1068 @@
+{
+  "@@locale": "ar",
+  "appTitle": "ATACK PLUS",
+  "@appTitle": {
+    "description": "Application title shown by the operating system."
+  },
+  "close": "إغلاق",
+  "@close": {
+    "description": "Closes a dialog."
+  },
+  "languageMenuLabel": "اللغة",
+  "@languageMenuLabel": {
+    "description": "Label for the language option in the owner menu."
+  },
+  "languagePickerTitle": "لغة الواجهة",
+  "@languagePickerTitle": {
+    "description": "Title of the language picker dialog."
+  },
+  "languageOptionSystem": "اتباع لغة الجهاز",
+  "@languageOptionSystem": {
+    "description": "Language option that follows the device language."
+  },
+  "languageOptionFrench": "Français",
+  "@languageOptionFrench": {
+    "description": "Manual option for the French language."
+  },
+  "languageOptionArabic": "العربية",
+  "@languageOptionArabic": {
+    "description": "Manual option for the Arabic language."
+  },
+  "languageChangeConfirmed": "تم تغيير لغة الواجهة.",
+  "@languageChangeConfirmed": {
+    "description": "Confirmation shown after the language changed."
+  },
+  "languageSaveError": "تعذر حفظ اختيار اللغة. حاول مرة أخرى.",
+  "@languageSaveError": {
+    "description": "Error shown when the language preference could not be saved."
+  },
+  "syncCompleted": "اكتملت المزامنة",
+  "@syncCompleted": {
+    "description": "Message shown when synchronization completes."
+  },
+  "syncSessionExpired": "انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط",
+  "@syncSessionExpired": {
+    "description": "Message shown when the sync session expired."
+  },
+  "syncServerFailed": "تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.",
+  "@syncServerFailed": {
+    "description": "Message shown when sync failed server-side."
+  },
+  "syncNoConnection": "لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.",
+  "@syncNoConnection": {
+    "description": "Message shown when there is no connection during sync."
+  },
+  "syncTimeout": "انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.",
+  "@syncTimeout": {
+    "description": "Message shown when sync timed out."
+  },
+  "syncUnexpectedError": "حدث خطأ غير متوقع أثناء المزامنة. راجع سجل التشخيص.",
+  "@syncUnexpectedError": {
+    "description": "Message shown for an unexpected sync error."
+  },
+  "sellerAccountTitle": "حساب البائع",
+  "@sellerAccountTitle": {
+    "description": "Title of the seller account page."
+  },
+  "logout": "تسجيل الخروج",
+  "@logout": {
+    "description": "Logs the user out."
+  },
+  "deviceCredentialReadError": "تعذر قراءة بيانات اعتماد الجهاز الآمنة.",
+  "@deviceCredentialReadError": {
+    "description": "Error when device credentials cannot be read."
+  },
+  "sellerDeviceNotApproved": "الجهاز غير معتمد للمزامنة.",
+  "@sellerDeviceNotApproved": {
+    "description": "Message shown when the seller device is not approved."
+  },
+  "greetingName": "مرحباً، {name}",
+  "@greetingName": {
+    "description": "Greeting with the user name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncing": "جارٍ المزامنة...",
+  "@syncing": {
+    "description": "Label while syncing."
+  },
+  "syncNow": "مزامنة الآن",
+  "@syncNow": {
+    "description": "Button to sync now."
+  },
+  "salesReturnsTitle": "المبيعات والمرتجعات",
+  "@salesReturnsTitle": {
+    "description": "Title for sales and returns section."
+  },
+  "sellerSyncSummary": "عمليات أُرسلت: {synced} · تعارضات: {conflicts} · قيد الانتظار: {pending} · أحداث مستلمة: {pulled}",
+  "@sellerSyncSummary": {
+    "description": "Summary of sync results.",
+    "placeholders": {
+      "synced": {
+        "type": "int"
+      },
+      "conflicts": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      }
+    }
+  },
+  "configErrorInvalidUrl": "عنوان Supabase غير صالح.",
+  "@configErrorInvalidUrl": {
+    "description": "Error when the Supabase URL is invalid."
+  },
+  "configErrorMissingKey": "مفتاح Supabase مفقود.",
+  "@configErrorMissingKey": {
+    "description": "Error when the Supabase key is missing."
+  },
+  "configErrorMissingAuth": "خدمة المصادقة غير مهيأة.",
+  "@configErrorMissingAuth": {
+    "description": "Error when the auth service is missing."
+  },
+  "configErrorMissingDatabase": "قاعدة البيانات المحلية غير مهيأة.",
+  "@configErrorMissingDatabase": {
+    "description": "Error when the local database is missing."
+  },
+  "configRequiredTitle": "التكوين مطلوب",
+  "@configRequiredTitle": {
+    "description": "Title for the configuration error page."
+  },
+  "configRequiredHint": "اضبط متغيرات البيئة SUPABASE_URL و SUPABASE_PUBLISHABLE_KEY ثم أعد التشغيل.",
+  "@configRequiredHint": {
+    "description": "Hint for the configuration error page."
+  },
+  "sessionCheckError": "تعذر التحقق من الجلسة.",
+  "@sessionCheckError": {
+    "description": "Error shown when session check fails."
+  },
+  "retry": "إعادة المحاولة",
+  "@retry": {
+    "description": "Retry button."
+  },
+  "loginTitleOwner": "دخول مالك المتجر",
+  "loginTitleSeller": "دخول البائع",
+  "loginSegmentSeller": "بائع",
+  "loginSegmentOwner": "مالك",
+  "loginEmailLabel": "البريد الإلكتروني",
+  "loginEmailHint": "name@example.com",
+  "loginEmailInvalid": "أدخل بريداً إلكترونياً صالحاً",
+  "loginPhoneLabel": "رقم الهاتف",
+  "loginPhoneHint": "مثال: 0550123456",
+  "loginPhoneInvalid": "تحقق من صيغة رقم الهاتف",
+  "loginPasswordLabel": "كلمة المرور",
+  "loginPasswordHint": "أدخل كلمة المرور",
+  "loginPasswordRequired": "أدخل كلمة المرور",
+  "loginPasswordShow": "إظهار كلمة المرور",
+  "loginPasswordHide": "إخفاء كلمة المرور",
+  "loginSubmit": "تسجيل الدخول",
+  "loginFooter": "الدخول متاح للمالك الذي أُنشئ إدارياً ولحسابات البائعين التي ينشئها المالك.",
+  "loginConnectionError": "تعذر الاتصال بخدمة الحسابات. تحقق من الاتصال ثم أعد المحاولة.",
+  "brandSubtitle": "إدارة تجارة الجملة والمواد المنزلية",
+  "brandPanelText": "منصة واحدة لإدارة البيع بالجملة والمخزون والمبيعات.",
+  "syncCompletedNoPendingNoConflict": "اكتملت المزامنة دون عمليات معلقة أو تعارضات.",
+  "syncError1Conflict": "انتهت المزامنة مع 1 عمليات مرفوضة تحتاج إلى تصحيح.",
+  "syncError2Conflicts": "انتهت المزامنة مع 2 تعارضات تحتاج إلى مراجعة.",
+  "syncPending3": "انتهت دورة المزامنة وبقيت 3 عمليات قيد الانتظار.",
+  "syncDiagnostics": "تشخيص مراحل المزامنة",
+  "syncSyncedOperations": "عمليات أُرسلت:",
+  "syncConflicts": "تعارضات",
+  "syncPending": "قريباً",
+  "completed": "مكتملة",
+  "completed_with_attention": "مكتملة مع عناصر تحتاج متابعة",
+  "failed": "فاشلة",
+  "skipped": "تم تجاوزها",
+  "pending": "قيد الانتظار",
+  "syncedOperations": "عمليات أُرسلت:",
+  "conflictedOperations": "تعارضات",
+  "pendingOperations": "قيد الانتظار",
+  "pulledEvents": "أحداث مستلمة:",
+  "settingsNotAvailable": "لا توجد إعدادات عامة متاحة بعد",
+  "backupNotAvailable": "النسخ الاحتياطي غير متاح بعد.",
+  "noSettings": "لا توجد إعدادات عامة متاحة بعد.",
+  "deviceNotApproved": "الجهاز غير معتمد للمزامنة",
+  "deviceApproved": "الجهاز معتمد للمزامنة",
+  "helloName": "مرحباً، {name}",
+  "ownerDashboard": "لوحة المالك",
+  "ownerDashboardName": "لوحة المالك · {name}",
+  "@ownerDashboardName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "menuSales": "المبيعات",
+  "menuProducts": "المنتجات",
+  "menuInventory": "المخزون",
+  "menuCustomers": "العملاء",
+  "menuPurchases": "المشتريات",
+  "menuFinance": "المالية",
+  "menuReports": "التقارير",
+  "menuSellers": "إدارة البائعين",
+  "sectionLabel": "الأقسام",
+  "reportsTitle": "التقارير المحاسبية",
+  "appVersion": "الإصدار 1.0.0 (1)",
+  "appDescription": "إدارة المبيعات والمخزون والمحاسبة.",
+  "ownerSectionSales": "المبيعات والفواتير",
+  "ownerSectionProducts": "المنتجات",
+  "ownerSectionInventory": "المخزون والمستودعات",
+  "ownerSectionCustomers": "العملاء والديون",
+  "ownerSectionPurchases": "المشتريات والموردون",
+  "ownerSectionFinance": "المصروفات والإيرادات",
+  "ownerSectionReports": "التقارير المحاسبية",
+  "ownerSectionSellers": "إدارة البائعين والأجهزة",
+  "menuLanguage": "اللغة",
+  "menuAppInfo": "معلومات التطبيق",
+  "menuBackup": "النسخ الاحتياطي",
+  "menuSettings": "الإعدادات",
+  "syncStatusCompleted": "مكتملة",
+  "syncStatusFailed": "فاشلة",
+  "syncStatusSkipped": "تم تجاوزها",
+  "syncStatusPending": "قيد الانتظار",
+  "syncStatusCompletedAttention": "مكتملة مع عناصر تحتاج متابعة",
+  "syncErrorOperationsRefused": "انتهت المزامنة مع {count} عمليات مرفوضة تحتاج إلى تصحيح.",
+  "syncErrorConflicts": "انتهت المزامنة مع {count} تعارضات تحتاج إلى مراجعة.",
+  "syncPendingOperations": "انتهت دورة المزامنة وبقيت {count} عمليات قيد الانتظار.",
+  "syncInProgress": "جارٍ المزامنة...",
+  "ownerDashboardTitle": "لوحة المالك",
+  "actionSync": "مزامنة الآن",
+  "actionLogout": "تسجيل الخروج",
+  "actionClose": "إغلاق",
+  "actionRetry": "إعادة المحاولة",
+  "actionConfirm": "تأكيد",
+  "actionCancel": "إلغاء",
+  "dialogTitleConfirmSettlement": "تأكيد صرف المرتجع",
+  "dialogContentSettlement": "سيُصرف مبلغ {amount} نقداً للمرتجع {number}. لا يمكن صرف هذا الالتزام مرة أخرى",
+  "dialogTitleSyncError": "تعذر المزامنة",
+  "dialogContentSyncError": "تعذر التواصل مع الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة",
+  "menuDevicesSync": "إدارة الأجهزة والمزامنة",
+  "menuSellersPermissions": "إدارة البائعين والصلاحيات",
+  "workingNow": "يعمل الآن",
+  "deferredNotAvailable": "مؤجل — غير متاح بعد",
+  "sellerManagementTitle": "إدارة البائعين",
+  "sellerManagementSubtitle": "إنشاء حسابات البائعين وربط أجهزة العمل. لا تُرسل كلمات المرور المؤقتة عبر SMS.",
+  "sellerNameLabel": "اسم البائع",
+  "sellerPhoneLabel": "رقم الهاتف",
+  "sellerPhoneFormatHint": "0550123456 أو +213...",
+  "sellerNameLength": "أدخل اسماً من حرفين إلى 160 حرفاً.",
+  "sellerSavePassword": "احفظها وسلّمها للبائع بأمان. لا تُرسل عبر SMS.",
+  "sellerPasswordRecovery": "استعادة كلمة المرور",
+  "sellerCreateAccount": "إنشاء حساب",
+  "sellerCreateAccountBtn": "إنشاء حساب بائع",
+  "sellerRetryRequest": "إعادة محاولة استرجاع الطلب",
+  "sellerCancel": "إلغاء",
+  "sellerUnknownError": "تعذر إنشاء الحساب من الخادم. أعد المحاولة بعد التحقق من الاتصال.",
+  "sellerPersistError": "تعذر إنشاء الحساب. احتفظ بالبيانات وأعد المحاولة.",
+  "sellerLoadRequestError": "تعذر استرجاع طلب إنشاء سابق. لن يبدأ طلب جديد حتى يُقرأ الطلب بأمان.",
+  "sellerPhoneVerifyError": "تعذر التحقق من هوية الهاتف؛ لم يتم تغيير الحساب الموجود.",
+  "sellerLoadReturnsError": "تعذر تحميل التزامات المرتجعات. تحقق من الاتصال والصلاحيات.",
+  "sellerLoadSellersError": "تعذر تحميل قائمة البائعين. تحقق من الاتصال والصلاحيات.",
+  "sellerDeleteRecordError": "تعذر حذف سجل الطلب الآمن؛ سيبقى قابلاً للاستعادة للمالك نفسه.",
+  "sellerSaveLoadError": "تعذر حفظ أو استرجاع طلب إنشاء البائع بأمان. لم يبدأ طلب جديد دون حفظه.",
+  "sellerSyncError": "تعذر ربط الجهاز. تحقق من صلاحية sync.manage والاتصال.",
+  "sellerRefundError": "تعذر صرف المرتجع: {message}",
+  "sellerConfirmSettlement": "تأكيد الصرف",
+  "sellerRefundNoPending": "لا توجد التزامات مرتجعات معلقة.",
+  "sellerRefundNoSellers": "لا توجد حسابات بائعين حتى الآن.",
+  "sellerRefundCannotReimburse": "لا يمكن صرف هذا الالتزام مرة أخرى.",
+  "sellerServerDidNotConfirm": "لم يؤكد الخادم صرف المرتجع؛ راجع الحالة قبل المحاولة مجدداً.",
+  "sellerSyncPending": "exist request non complet. ستعاد محاولة الطلب نفسه لاسترجاع النتيجة؛ لا يمكن تغيير بياناته الآن.",
+  "sellerCreationInProgress": "جارٍ الإنشاء...",
+  "sellerRefundInProgress": "جارٍ الصرف...",
+  "sellerOwner": "مالك",
+  "sellerActive": "نشط",
+  "sellerInactive": "معطل",
+  "sellerThisDeviceOwner": "هذا الجهاز مسجل لحساب المالك.",
+  "sellerOnlyOwner": "هذه العملية متاحة لمالك المتجر فقط.",
+  "sellerAccountHello": "مرحباً {name}",
+  "sellerDeviceOwner": "جهاز المالك",
+  "sellerLinkDevice": "ربط هذا الجهاز بالبائع",
+  "sellerSellerAccounts": "حسابات البائعين",
+  "sellerSavedPassword": "حفظة كلمة المرور بأمان",
+  "sellerTemporaryPassword": "كلمة المرور المؤقتة:",
+  "sellerNoPendingReturns": "لا توجد التزامات مرتجعات معلقة.",
+  "sellerNoSellers": "لا توجد حسابات بائعين حتى الآن.",
+  "sellerReturnAmount": "المبلغ:",
+  "sellerReturnNumber": "$returnNumber",
+  "sellerUnknownReturn": "مرتجع غير معروف",
+  "sellerRefundCash": "صرف نقداً",
+  "sellerConfirmRefund": "تأكيد الصرف",
+  "sellerCannotRefundTwice": "لا يمكن صرف هذا الالتزام مرة أخرى",
+  "sellerRefundAmountText": "سيُصرف مبلغ $amount نقداً للمرتجع $returnNumber.",
+  "salesManagementTitle": "إدارة المبيعات والفواتير",
+  "salesManagementSubtitle": "عرض عام للمبيعات المسجلة على هذا الجهاز.",
+  "salesRetry": "إعادة المحاولة",
+  "salesClose": "إغلاق",
+  "salesItems": "الأصناف",
+  "salesTotal": "الإجمالي",
+  "salesSeller": "البائع",
+  "salesStatus": "الحالة",
+  "salesCustomer": "العميل",
+  "salesInvoice": "الفاتورة",
+  "salesQuantity": "الكمية",
+  "salesUnitPrice": "سعر الوحدة",
+  "salesRemaining": "المتبقي",
+  "salesPaid": "المدفوع",
+  "salesOwner": "المالك",
+  "salesUnknownSeller": "بائع غير معروف",
+  "salesUnknownProduct": "منتج غير معروف",
+  "salesSearchPlaceholder": "بحث برقم الفاتورة أو العميل أو البائع",
+  "salesFilterBySeller": "تصفية حسب البائع",
+  "salesAllSellers": "جميع البائعين",
+  "salesUpdateLocalData": "تحديث البيانات المحلية",
+  "salesLoadSellersError": "تعذر تحميل أسماء البائعين؛ تظهر معرفاتهم حتى يتوفر الاتصال.",
+  "salesReadSalesError": "تعذر قراءة المبيعات المحلية.",
+  "salesNoMatchingInvoices": "لا توجد فواتير مطابقة في البيانات المحلية.",
+  "salesNoItems": "لا توجد تفاصيل أصناف محلية.",
+  "salesNoReturns": "لا توجد مرتجعات مسجلة محلياً لهذه الفاتورة.",
+  "salesRelatedReturns": "المرتجعات المرتبطة",
+  "salesSummaryByUser": "ملخص المبيعات حسب المستخدم",
+  "salesInvoicesCount": "عدد الفواتير المعروضة",
+  "salesTotalValue": "إجمالي قيمة الفواتير المعروضة",
+  "salesInvoices": "فواتير البيع",
+  "salesBeforeDiscount": "قبل خصم المرتجعات",
+  "salesCount": "عدد الفواتير",
+  "salesTotalLabel": "الإجمالي",
+  "salesRemainingLabel": "المتبقي",
+  "salesPaidLabel": "المدفوع",
+  "sellerBusinessTitle": "المبيعات والمرتجعات",
+  "sellerNewSale": "بيع جديد",
+  "sellerNewInvoice": "فاتورة بيع جديدة",
+  "sellerOfflineInvoice": "إنشاء فاتورة بيع دون اتصال",
+  "sellerSearchProduct": "ابحث عن المنتج أو امسح الباركود",
+  "sellerAddByBarcode": "إضافة بالباركود",
+  "sellerAddItem": "إضافة الصنف",
+  "sellerScanBarcode": "امسح باركود المنتج أو أدخله أولاً.",
+  "sellerBarcodeNotFound": "الباركود غير موجود في بيانات المتجر المحلية.",
+  "sellerBarcodeDuplicate": "الباركود مكرر في البيانات المحلية؛ حدّث قائمة المنتجات.",
+  "sellerNoCatalog": "لا يوجد كتالوج محلي. اتصل بالإنترنت ونفّذ المزامنة أولاً.",
+  "sellerNoStock": "لا يوجد رصيد محلي لهذا الصنف في المستودع المحدد. نفّذ المزامنة أولاً.",
+  "sellerNoWarehouse": "لا يوجد مستودع نشط متاح محلياً. نفّذ المزامنة أولاً.",
+  "sellerCatalogUnavailable": "الصنف غير متاح في الكتالوج المحلي. حدّث المزامنة أولاً.",
+  "sellerUnitUnavailable": "الوحدة أو السعر الأساسي غير متاح محلياً.",
+  "sellerUnitNotConfigured": "وحدة البيع غير مهيأة محلياً لهذا الصنف.",
+  "sellerItemUnavailable": "بيانات المنتج غير متاحة محلياً.",
+  "sellerStockInsufficient": "المخزون المحلي المتاح غير كافٍ لهذا الصنف. حدّث المزامنة قبل تسجيل البيع.",
+  "sellerCash": "بيع نقدي",
+  "sellerCredit": "بيع آجل",
+  "sellerSelectCustomer": "اختر عميلاً للبيع الآجل.",
+  "sellerTotal": "الإجمالي",
+  "sellerPaidAmount": "المبلغ المقبوض",
+  "sellerPaidRange": "المبلغ المدفوع يجب أن يكون بين صفر والإجمالي.",
+  "sellerQuantity": "الكمية",
+  "sellerQuantityPositive": "يجب أن تكون الكمية أكبر من صفر.",
+  "sellerQuantityDecimal": "أدخل كمية عشرية صحيحة حتى أربع منازل.",
+  "sellerAmountDecimal": "أدخل مبلغاً عشرياً صحيحاً حتى أربع منازل.",
+  "sellerAmountRange": "قيمة المبلغ خارج النطاق المسموح.",
+  "sellerQuantityRange": "قيمة الكمية خارج النطاق المسموح.",
+  "sellerAtLeastOneItem": "أضف صنفاً واحداً على الأقل.",
+  "sellerSaveLocal": "حفظ محلياً",
+  "sellerSaveInvoiceSuccess": "حُفظت الفاتورة محلياً وستُرسل عند المزامنة.",
+  "sellerSaveInvoiceError": "تعذر حفظ الفاتورة محلياً. تحقق من البيانات وأعد المحاولة.",
+  "sellerUpdateLocalData": "تحديث البيانات المحلية",
+  "sellerReadCatalogError": "تعذر قراءة الكتالوج المحلي.",
+  "sellerReadInvoicesError": "تعذر قراءة سجل الفواتير المحلي.",
+  "sellerMatchInvoiceLineError": "تعذر مطابقة سطر الفاتورة.",
+  "sellerReturnSelect": "اختر الفاتورة والصنف وأدخل سبب المرتجع.",
+  "sellerReturnSelectItem": "اختر صنفاً ووحدة بيع.",
+  "sellerReturnQty": "كمية المرتجع",
+  "sellerReturnQtyExceeds": "الكمية تتجاوز المتبقي غير المرتجع.",
+  "sellerReturnReason": "سبب المرتجع",
+  "sellerReturnCondition": "حالة البضاعة",
+  "sellerReturnGood": "صالحة للبيع",
+  "sellerReturnDefective": "معيبة",
+  "sellerReturnOwnerSettlement": "التزام على المتجر — يسوّيه المالك نقداً مرة واحدة",
+  "sellerReturnStoreCredit": "خصم الدين ثم صرف المتبقي نقداً",
+  "sellerReturnDeductDebt": "يُخصم المرتجع من الدين أولاً، ويُسجل المتبقي رصيداً دائناً للعميل.",
+  "sellerReturnDeductThenCash": "يُخصم المرتجع من الدين القائم أولاً، ويُصرف المتبقي نقداً.",
+  "sellerReturnStoreCommitment": "يُسجل المبلغ التزاماً على المتجر، ولا يُصرف إلا مرة واحدة من المالك.",
+  "sellerReturnSuccess": "حُفظ المرتجع محلياً وسيُرسل عند المزامنة.",
+  "sellerReturnProcess": "تسجيل مرتجع مبيعات",
+  "sellerReturnSettle": "تسوية المرتجع",
+  "sellerNoInvoices": "لا توجد فواتير محلية. نفّذ المزامنة أولاً.",
+  "sellerNoStockAvailable": "لا يوجد رصيد محلي لهذا الصنف في المستودع المحدد. نفّذ المزامنة أولاً.",
+  "sellerProduct": "منتج",
+  "sellerSalesReturns": "المبيعات والمرتجعات",
+  "sellerCreditCustomer": "رصيد دائن للعميل",
+  "sellerUnitPrice": "سعر البيع المعتمد",
+  "sellerReturnTitle": "مرتجع مبيعات",
+  "businessModulesTitle": "إدارة وحدات البيع والشراء",
+  "businessProducts": "المنتجات",
+  "businessCustomers": "العملاء",
+  "businessSuppliers": "الموردون",
+  "businessPurchases": "المشتريات",
+  "businessFinance": "المصروفات والإيرادات",
+  "businessReports": "التقارير المحاسبية",
+  "businessInventory": "المخزون والمستودعات",
+  "businessCustomersDebts": "العملاء والديون",
+  "businessSuppliersPurchases": "المشتريات والموردون",
+  "businessExpensesRevenue": "المصروفات والإيرادات",
+  "businessAccountingReports": "التقارير المحاسبية",
+  "businessRetry": "إعادة المحاولة",
+  "businessClose": "إغلاق",
+  "businessCancel": "إلغاء",
+  "businessSave": "حفظ محلي",
+  "businessSaving": "جارٍ الحفظ...",
+  "businessAddUnit": "إضافة وحدة",
+  "businessAddProduct": "إضافة منتج دون اتصال",
+  "businessAddCustomer": "إضافة عميل دون اتصال",
+  "businessAddSupplier": "إضافة مورد دون اتصال",
+  "businessCreateTransfer": "إنشاء تحويل مخزون",
+  "businessNewRevenue": "إيراد آخر جديد",
+  "businessOtherRevenue": "إيرادات أخرى",
+  "businessNewExpense": "مصروف جديد",
+  "businessExpenses": "مصروفات",
+  "businessNewProduct": "منتج جديد",
+  "businessNewCustomer": "عميل جديد",
+  "businessNewSupplier": "مورد جديد",
+  "businessNewPurchase": "شراء جديد",
+  "businessStartInventory": "بدء جرد",
+  "businessFullInventory": "جرد كامل",
+  "businessPartialInventory": "اختر المنتجات المشمولة في الجرد الجزئي",
+  "businessStockAdjustment": "تسوية مخزون",
+  "businessStockAdjustmentOffline": "تسوية مخزون دون اتصال",
+  "businessRecordPayment": "تسجيل دفعة عميل دون اتصال",
+  "businessRecordSupplierPayment": "تسجيل دفعة لمورد",
+  "businessRecordExpense": "تسجيل مصروف دون اتصال",
+  "businessRecordRevenue": "تسجيل إيراد آخر دون اتصال",
+  "businessRecordPurchase": "تسجيل شراء دون اتصال",
+  "businessReceive": "استلام",
+  "businessPartialReceive": "استلام شراء جزئي",
+  "businessReceiveTransfer": "استلام التحويل جزئياً",
+  "businessApprove": "اعتماد",
+  "businessSend": "إرسال",
+  "businessSendForReview": "إرسال للمراجعة",
+  "businessCancelTransfer": "إلغاء المتبقي",
+  "businessCancelInventory": "إلغاء الجرد",
+  "businessName": "الاسم",
+  "businessBarcode": "الباركود",
+  "businessCategory": "التصنيف",
+  "businessPrice": "السعر",
+  "businessQuantity": "الكمية",
+  "businessUnit": "الوحدة",
+  "businessBaseUnit": "الوحدة الأساسية",
+  "businessUnitPrice": "سعر الوحدة",
+  "businessBasePrice": "سعر البيع الأساسي",
+  "businessSupplier": "المورد",
+  "businessCustomer": "العميل",
+  "businessWarehouse": "المستودع",
+  "businessSourceWarehouse": "المستودع المصدر",
+  "businessDestWarehouse": "المستودع الوجهة",
+  "businessReceivingWarehouse": "مستودع الاستلام",
+  "businessAddress": "العنوان",
+  "businessCity": "المدينة",
+  "businessPhone": "الهاتف",
+  "businessTaxNumber": "الرقم الجبائي",
+  "businessDescription": "الوصف",
+  "businessReason": "السبب",
+  "businessReasonForDiff": "السبب عند وجود فرق",
+  "businessPersonResponsible": "الشخص المسؤول",
+  "businessPaymentMethod": "طريقة الدفع",
+  "businessPaymentTerms": "شروط الدفع",
+  "businessReceiptNumber": "رقم الإيصال (اختياري)",
+  "businessRevenueAccount": "حساب الإيراد",
+  "businessExpenseAccount": "حساب المصروف",
+  "businessCollectionAccount": "حساب التحصيل",
+  "businessPaymentAccount": "حساب الدفع",
+  "businessCash": "نقداً",
+  "businessBankTransfer": "تحويل بنكي",
+  "businessIncrease": "زيادة",
+  "businessDecrease": "نقصان",
+  "businessUnitFactor": "كم وحدة أساسية في هذه الوحدة؟",
+  "businessSalePrice": "سعر البيع (اتركه فارغاً للحساب من السعر الأساسي)",
+  "businessOptionalPurchasePrice": "سعر الشراء الاختياري",
+  "businessSelectAtLeastOne": "اختر منتجاً واحداً على الأقل للجرد الجزئي.",
+  "businessSelectValidUnit": "اختر وحدة صالحة.",
+  "businessSelectProductWarehouse": "زامن منتجاً ومستودعاً نشطاً أولاً.",
+  "businessSelectSupplierProductWarehouse": "زامن مورداً ومنتجاً ومستودعاً نشطاً أولاً.",
+  "businessSelectCustomer": "زامن عميلاً نشطاً أولاً.",
+  "businessSelectWarehouse": "زامن مستودعاً نشطاً أولاً.",
+  "businessSelectProduct": "زامن منتجاً نشطاً ومستودعين نشطين أولاً.",
+  "businessSelectActiveProduct": "زامن منتجاً نشطاً واحداً على الأقل لبدء الجرد.",
+  "businessSelectUnreceivedPurchase": "زامن شراءً غير مستلم ومستودعاً نشطاً أولاً.",
+  "businessSelectSupplier": "زامن مورداً نشطاً أولاً.",
+  "businessSelectTransfer": "اختر الشراء والصنف والمستودع.",
+  "businessNoData": "تعذر قراءة البيانات المحلية.",
+  "businessNoChanges": "لا توجد تغييرات لحفظها.",
+  "businessNoReceivableItems": "لا توجد أصناف يمكن استلامها لهذا التحويل.",
+  "businessNoPurchaseDetails": "لا توجد تفاصيل أصناف محلية لهذا الشراء.",
+  "businessNoLocalRecords": "لا توجد بيانات مسجلة. نفّذ المزامنة للتحديث.",
+  "businessNoAccountMovements": "لا توجد حركات حساب محلية لهذا الطرف.",
+  "businessNoUnits": "لا توجد وحدات إضافية لهذا المنتج.",
+  "businessNoWriteOperation": "التقارير متاحة للعرض فقط.",
+  "businessSyncFirst": "زامن دليل الحسابات؛ يلزم حساب إيراد نشط وحساب صندوق أو بنك نشط.",
+  "businessSyncExpenseFirst": "زامن دليل الحسابات؛ يلزم حساب مصروف نشط وحساب صندوق أو بنك نشط.",
+  "businessInvalidData": "بيانات غير صالحة.",
+  "businessIncompleteTransfer": "بيانات التحويل غير مكتملة.",
+  "businessIncompleteProductWarehouse": "بيانات المنتج أو المستودع غير مكتملة.",
+  "businessIncompleteSupplierProduct": "بيانات المورد أو المنتج غير مكتملة.",
+  "businessPriceOutOfRange": "السعر والوحدة الأساسية خارج التعديل المتاح حالياً.",
+  "businessInvalidAmount": "قيمة غير صالحة.",
+  "businessSavedLocally": "حُفظ محلياً؛ بانتظار قرار الخادم",
+  "businessPendingSync": "عمليات بانتظار المزامنة أو تحتاج إلى مراجعة",
+  "businessLocalSummary": "هذه البيانات محفوظة على هذا الجهاز.",
+  "businessNotApproved": "لم يُقبل ولم يُحل",
+  "businessLocalReport": "هذا ملخص محلي للسجلات المتزامنة، وليس بديلاً عن التقارير المحاسبية المعتمدة أو حساب صافي الربح.",
+  "businessServerApproval": "لا تطبق تلقائياً على عمليات البيع أو المخزون.",
+  "businessConflictHandling": "اكتشاف التعارض يعني أن RPC رفض العملية أو أبلغ عن تعارض؛ ",
+  "businessPriceChangePending": "تغييرات الوحدات والأسعار تبقى معلّقة محلياً حتى يقبلها الخادم.",
+  "businessUnitPricePending": "تُحفظ سعر البيع الأساسي كعملية مستقلة بعد إنشاء المنتج؛ ",
+  "businessUnitPriceNote": "ولا تتغير أسعار وحدات البيع المخصصة.",
+  "businessPriceChangeNote": "تعالج بعملية تصحيح نطاقية جديدة.",
+  "businessPriceNote": "أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.",
+  "businessTransferSynced": "أُدرج إرسال التحويل في قائمة المزامنة.",
+  "businessTransferCancelled": "أُدرج إلغاء التحويل في قائمة المزامنة.",
+  "businessInventorySynced": "أُدرج إرسال الجرد للمراجعة.",
+  "businessInventoryCancelled": "أُدرج إلغاء جلسة الجرد.",
+  "businessInventoryApproved": "أُدرج اعتماد الجرد؛ سيطبّق الخادم فروقات المخزون بعد التحقق.",
+  "businessMetadataUpdated": "أُدرج تعديل البيانات الوصفية بانتظار المزامنة.",
+  "businessSavedLocally2": "حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.",
+  "businessTransferSaved": "حُفظ التحويل محلياً؛ لن يتغير المخزون قبل إرسال وقبول التحويل.",
+  "businessReceiveSaved": "حُفظ الاستلام محلياً بانتظار المزامنة.",
+  "businessReceiveNoStock": "حُفظ الاستلام محلياً؛ لن يتغير المخزون قبل قبول الخادم.",
+  "businessPurchaseSaved": "حُفظ الشراء محلياً بانتظار المزامنة.",
+  "businessInventorySaved": "حُفظت جلسة الجرد محلياً بانتظار المزامنة.",
+  "businessCountSaved": "حُفظت نتيجة العد محلياً بانتظار المزامنة.",
+  "businessAdjustmentSaved": "حُفظت التسوية محلياً بانتظار المزامنة.",
+  "businessPaymentSaved": "حُفظت الدفعة محلياً بانتظار المزامنة.",
+  "businessExpenseSaved": "حُفظ المصروف محلياً؛ سيُرحّل بعد تحقق الخادم وتوازن القيد.",
+  "businessRevenueSaved": "حُفظ الإيراد محلياً؛ يرحّله الخادم إلى الحسابين المختارين بقيد متوازن.",
+  "businessProductSaved": "حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.",
+  "businessPriceSaved": "حُفظ تغيير السعر محلياً؛ يطبّق بعد تحقق الخادم.",
+  "businessUnitSaved": "حُفظ تغيير الوحدة محلياً وبانتظار تأكيد الخادم.",
+  "businessMetadataSaved": "حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.",
+  "businessCustomerSaved": "حُفظ تغيير البيانات الوصفية بانتظار المزامنة.",
+  "businessGenericSaved": "حُفظ محلياً؛ بانتظار قرار الخادم · ",
+  "businessSuppliersBalances": "أرصدة الموردين",
+  "businessItemsWithBalance": "أصناف لها رصيد",
+  "businessActiveCustomers": "العملاء النشطون",
+  "businessActiveProducts": "المنتجات النشطة",
+  "businessActiveSuppliers": "الموردون النشطون",
+  "businessUnreceivedPurchases": "المشتريات غير المحذوفة",
+  "businessPendingOperations": "عمليات بانتظار المزامنة أو تحتاج إلى مراجعة",
+  "businessStockAlerts": "تنبيهات المخزون",
+  "businessAlertsRequireAttention": "تنبيهات تتطلب المتابعة",
+  "businessInventorySessions": "جلسات الجرد",
+  "businessStockMovements": "حركات المخزون",
+  "businessTransfers": "تحويلات المخزون",
+  "businessSupplierPayments": "دفعات الموردين",
+  "businessPaymentsRecorded": "دفعات مسجلة",
+  "businessCustomerStatement": "كشف حساب العميل",
+  "businessSupplierStatement": "كشف حساب المورد",
+  "businessAccounting": "قيود دفتر الأستاذ",
+  "businessActiveAccounting": "المحاسبية المعتمدة أو حساب ص-net الربح.",
+  "businessLocalRecords": "هذه البيانات محفوظة على هذا الجهاز.",
+  "@helloName": {
+    "description": "Greeting with the user name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@syncErrorOperationsRefused": {
+    "description": "Sync error: operations refused.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@syncErrorConflicts": {
+    "description": "Sync error: conflicts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@syncPendingOperations": {
+    "description": "Sync pending operations.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@dialogContentSettlement": {
+    "description": "Settlement dialog content.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "sellerRefundRegistered": "تم تسجيل صرف المرتجع وتوازنه محاسبياً.",
+  "sellerAccountCreated": "تم إنشاء حساب البائع",
+  "sellerNameColon": "الاسم:",
+  "sellerPhoneColon": "الهاتف:",
+  "sellerContinueLater": "المتابعة لاحقاً",
+  "sellerPasswordInstruction": "احفظها وسلّمها للبائع بأمان. لا تُرسل عبر SMS. إذا اخترت المتابعة لاحقاً، يمكنك استعادة النتيجة من هذا الجهاز.",
+  "sellerNameLengthError": "أدخل اسماً من حرفين إلى 160 حرفاً.",
+  "sellerRefreshListError": "تم إنشاء الحساب وتسليم نتيجة كلمة المرور، لكن تعذر تحديث قائمة البائعين.",
+  "sellerNoServerResponse": "لم يصل رد الخادم. حُفظ الطلب؛ أعد المحاولة بالبيانات نفسها لاستعادة النتيجة.",
+  "sellerServerTimeout": "انتهت مهلة الخادم. حُفظ الطلب؛ أعد المحاولة بالبيانات نفسها لاستعادة النتيجة.",
+  "sellerAccountCreateError": "تعذر إنشاء الحساب من الخادم. أعد المحاولة بعد التحقق من الاتصال.",
+  "sellerPersistRequestError": "تعذر حفظ أو استرجاع طلب إنشاء البائع بأمان. لم يبدأ طلب جديد دون حفظه.",
+  "sellerClearRequestError": "تعذر حذف سجل الطلب الآمن؛ سيبقى قابلاً للاستعادة للمالك نفسه.",
+  "sellerPhoneInUse": "رقم الهاتف مرتبط مسبقاً بحساب في ATACK PLUS.",
+  "sellerRequestChanged": "تغيرت بيانات الطلب. راجع البيانات وأعد المحاولة.",
+  "sellerOwnerOnly": "هذه العملية متاحة لمالك المتجر فقط.",
+  "sellerAccountCreateGenericError": "تعذر إنشاء الحساب. احتفظ بالبيانات وأعد المحاولة.",
+  "sellerDeviceOwnerMessage": "هذا الجهاز مسجل لحساب المالك.",
+  "sellerDeviceLinked": "تم ربط هذا الجهاز بـ{user}. سجّل خروج المالك ثم ادخل بحساب البائع.",
+  "sellerDeviceLinkError": "تعذر ربط الجهاز. تحقق من صلاحية sync.manage والاتصال.",
+  "sellerLoadRequestError2": "تعذر استرجاع طلب إنشاء سابق. لن يبدأ طلب جديد حتى يُقرأ الطلب بأمان.",
+  "sellerRetryLoadRequest": "إعادة محاولة استرجاع الطلب",
+  "sellerPendingRequestNote": "يوجد طلب سابق غير مكتمل. ستُعاد محاولة الطلب نفسه لاسترجاع النتيجة؛ لا يمكن تغيير بياناته الآن.",
+  "sellerNameFullLabel": "الاسم الكامل",
+  "sellerPhonePlaceholder": "0550123456 أو +213...",
+  "sellerCreating": "جارٍ الإنشاء...",
+  "sellerCreateAccountBtn2": "إنشاء حساب",
+  "sellerRecoverPassword": "استعادة كلمة المرور",
+  "sellerSettlementNotConfirmed": "لم يؤكد الخادم صرف المرتجع؛ راجع الحالة قبل المحاولة مجدداً.",
+  "@sellerDeviceLinked": {
+    "description": "Device linked message.",
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
+  "sellerCreateSellerAccount": "إنشاء حساب بائع",
+  "sellerDeviceOwnerDesc": "يسجل المالك الجهاز من حسابه وصلاحية المزامنة.",
+  "sellerLogoutTooltip": "تسجيل الخروج",
+  "sellerRefreshList": "تحديث القائمة",
+  "sellerRefreshReturns": "تحديث الالتزامات",
+  "sellerRegisterDevice": "تسجيل جهاز المالك",
+  "sellerSellerAccountsTitle": "حسابات البائعين",
+  "sellerUnknownReturnsTitle": "التزامات المرتجعات المجهولة",
+  "sellerNoPhone": "بدون رقم",
+  "businessCorrectData": "صحح البيانات وأنشئ عملية جديدة",
+  "businessPiece": "قطعة",
+  "businessGram": "جرام",
+  "businessKilogram": "كيلو",
+  "businessLiter": "لتر",
+  "businessBox": "صندوق",
+  "businessCarton": "كرتونة",
+  "businessPriceChange": "تعديل السعر الأساسي",
+  "businessEditCustomer": "تعديل بيانات العميل",
+  "businessEditSupplier": "تعديل بيانات المورد",
+  "businessEnterPrice": "أدخل السعر الذي سيُستخدم افتراضياً عند البيع",
+  "businessSaveError": "تعذر حفظ المنتج محلياً: {error}",
+  "businessUnits": "وحدات {name}",
+  "businessEditUnit": "تعديل الوحدة",
+  "businessEditUnitTooltip": "تعديل الوحدة",
+  "@businessSaveError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@businessUnits": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardMenu": "القائمة",
+  "syncPhaseInit": "تهيئة البيانات المحلية",
+  "syncPhasePush": "إرسال العمليات",
+  "syncPhasePull": "استقبال تحديثات الخادم",
+  "syncButtonLabel": "المزامنة",
+  "devicesManagementLabel": "إدارة الأجهزة",
+  "deviceAuthorized": "الجهاز معتمد للمزامنة.",
+  "businessEditProduct": "تعديل بيانات المنتج",
+  "businessProduct": "المنتج",
+  "businessAmount": "المبلغ",
+  "businessReceivedQuantityNow": "الكمية المستلمة الآن",
+  "businessReceivedQuantity": "الكمية المستلمة",
+  "businessTransferItem": "صنف التحويل",
+  "businessInventoryScope": "نطاق الجرد",
+  "businessPartialInventoryLabel": "جرد جزئي",
+  "businessInventoryReason": "سبب الجرد",
+  "businessCountedQuantity": "الكمية المعدودة",
+  "businessAdjustmentType": "نوع التسوية",
+  "businessEditMetadata": "تعديل البيانات الوصفية",
+  "businessSearchByNamePhoneCode": "بحث بالاسم أو الهاتف أو الرمز",
+  "businessLocalSummaryNote": "ملخص إرشادي لبيانات الجهاز. لا يُغني عن التقارير المحاسبية الرسمية.",
+  "businessNewTransfer": "تحويل مخزون جديد",
+  "businessStartStockInventory": "بدء جرد مخزون",
+  "businessPurchase": "الشراء",
+  "businessPurchaseItem": "صنف الشراء",
+  "businessCard": "بطاقة",
+  "businessPaymentTitle": "دفعة {entity}",
+  "@businessPaymentTitle": {
+    "placeholders": {
+      "entity": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPaymentAccountInvalid": "حساب الدفع لم يعد حساب صندوق أو بنك صالحاً.",
+  "businessCollectionAccountInvalid": "حساب التحصيل لم يعد حساب صندوق أو بنك صالحاً.",
+  "businessRevenueSourceOptional": "مصدر الإيراد (اختياري)",
+  "businessNotSpecified": "غير محدد",
+  "businessConflictDiscovered": "تعارض مُ discovered ({code})؛ ",
+  "@businessConflictDiscovered": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "businessFinalRefusal": "رفض نهائي ({code})؛ ",
+  "@businessFinalRefusal": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAttempts": "محاولات {count}",
+  "@businessAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessUnitConversionDisplay": "التحويل: {factor} · سعر البيع: {salePrice} · سعر الشراء: {purchasePrice}",
+  "@businessUnitConversionDisplay": {
+    "placeholders": {
+      "factor": {
+        "type": "String"
+      },
+      "salePrice": {
+        "type": "String"
+      },
+      "purchasePrice": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPriceChangeSentAsOperation": "التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ ",
+  "businessConflictHandlingNote": "لا يعني قبولها أو حلها. قبول عملية Outbox لا يساوي ACK لأحداث Pull. لا يوجد قبول تلقائي لتعارضات المال أو المخزون؛ ",
+  "businessUnitsAndPricesPending": "تُطبّق تعديلات الوحدات والأسعار بعد المزامنة.",
+  "businessBasePriceSavedAsOperation": "يُحفظ سعر البيع الأساسي كعملية مستقلة بعد إنشاء المنتج؛ ",
+  "businessCode": "الرمز",
+  "businessAccountStatement": "كشف حساب {type} — {name}",
+  "@businessAccountStatement": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncResultSummary": "عمليات أُرسلت: {synced} · فاشلة: {failed} · تعارضات محفوظة: {conflicted} · قيد الانتظار: {pending} · أحداث مستلمة: {pulled}",
+  "@syncResultSummary": {
+    "placeholders": {
+      "synced": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "conflicted": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      }
+    }
+  },
+  "businessRemainingAmount": "متبقٍ {amount}",
+  "@businessRemainingAmount": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "businessCountTitle": "عدّ {name}",
+  "@businessCountTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "businessProductCardSubtitle": "الباركود: {barcode} · الفئة: {category}\nالسعر: {price} · المخزون: {quantity}",
+  "@businessProductCardSubtitle": {
+    "placeholders": {
+      "barcode": {
+        "type": "String"
+      },
+      "category": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "quantity": {
+        "type": "String"
+      }
+    }
+  },
+  "businessStockLocationSubtitle": "الموقع: {location} · المتاح: {available} · المحجوز: {reserved}",
+  "@businessStockLocationSubtitle": {
+    "placeholders": {
+      "location": {
+        "type": "String"
+      },
+      "available": {
+        "type": "String"
+      },
+      "reserved": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAlertSubtitle": "{type} · الكمية {quantity} · الحد {threshold}",
+  "@businessAlertSubtitle": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      },
+      "quantity": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReferenceLabel": "مرجع: {reference}",
+  "@businessReferenceLabel": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
+  "businessBalanceLabel": "الرصيد: {balance}",
+  "@businessBalanceLabel": {
+    "placeholders": {
+      "balance": {
+        "type": "String"
+      }
+    }
+  },
+  "businessBalanceEmpty": "الرصيد: —",
+  "businessCustomerSubtitle": "الهاتف: {phone} · الدين: {debt} · الرصيد الدائن: {credit}",
+  "@businessCustomerSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      },
+      "debt": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseSummary": "المورد: {supplier} · الإجمالي: {total} · المتبقي: {remaining} · الحالة: {status}",
+  "@businessPurchaseSummary": {
+    "placeholders": {
+      "supplier": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "remaining": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseLineSummary": "المطلوب: {required} · المقبول: {accepted} · المرفوض: {rejected} · المغلق: {closed}",
+  "@businessPurchaseLineSummary": {
+    "placeholders": {
+      "required": {
+        "type": "String"
+      },
+      "accepted": {
+        "type": "String"
+      },
+      "rejected": {
+        "type": "String"
+      },
+      "closed": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReceiptsTitle": "سجلات الاستلام: {count}",
+  "@businessReceiptsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReceiptSummary": "الكمية المقبولة: {accepted} · المرفوضة: {rejected}",
+  "@businessReceiptSummary": {
+    "placeholders": {
+      "accepted": {
+        "type": "String"
+      },
+      "rejected": {
+        "type": "String"
+      }
+    }
+  },
+  "businessClosuresTitle": "إغلاقات المتبقي: {count}",
+  "@businessClosuresTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessAmendmentsTitle": "تعديلات موثقة: {count}",
+  "@businessAmendmentsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessPurchaseReturnsTitle": "مرتجعات المشتريات: {count}",
+  "@businessPurchaseReturnsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "businessReturnsTotal": "إجمالي قيمة المرتجعات المسجلة: {total}",
+  "@businessReturnsTotal": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "businessSupplierSubtitle": "الهاتف: {phone} · الدين: {debt}",
+  "@businessSupplierSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      },
+      "debt": {
+        "type": "String"
+      }
+    }
+  },
+  "businessSummaryExpenses": "المصروفات",
+  "businessSummaryOtherRevenue": "الإيرادات الأخرى",
+  "businessSummarySales": "مبيعات",
+  "businessSummarySalesReturns": "مرتجعات بيع",
+  "businessSummaryPurchases": "مشتريات",
+  "salesDate": "التاريخ",
+  "sellerLocalProductsCount": "المنتجات المحلية: {count}",
+  "sellerPendingInvoicesCount": "فواتير بانتظار المزامنة: {count}",
+  "sellerNoLocalCatalog": "لا يوجد كتالوج محلي. اتصل بالإنترنت ونفّذ المزامنة أولاً.",
+  "sellerSelectProductAndUnit": "اختر صنفاً ووحدة بيع.",
+  "sellerScanBarcodeFirst": "امسح باركود المنتج أو أدخله أولاً.",
+  "sellerApprovedPrice": "سعر البيع المعتمد: {price} دج",
+  "sellerTotalAmount": "الإجمالي: {amount} دج",
+  "sellerCustomerCreditLabel": "العميل (مطلوب للبيع الآجل)",
+  "sellerRegisterReturn": "تسجيل مرتجع مبيعات",
+  "sellerAvailableInvoicesCount": "فواتير البيع المتاحة محلياً: {count}",
+  "sellerOriginalInvoice": "الفاتورة الأصلية",
+  "sellerSettlementNote": "التزام على المتجر — يسوّيه المالك نقداً مرة واحدة",
+  "sellerSettlementType": "تسوية المرتجع",
+  "sellerDiscountThenCash": "خصم الدين ثم صرف المتبقي نقداً",
+  "sellerInvoiceLine": "سطر الفاتورة",
+  "sellerRemainingQty": "{name} · متبقٍ {remaining}",
+  "sellerGoodCondition": "صالحة للبيع",
+  "sellerDefective": "معيبة",
+  "sellerUnusable": "غير قابلة للبيع",
+  "businessSyncNotice": "تُحفظ التغييرات على هذا الجهاز وتُرسل عند المزامنة.",
+  "businessPriceDialogNote": "يُطبّق السعر الجديد بعد المزامنة. لا تتغير أسعار الوحدات المخصصة.",
+  "businessProductPriceNote": "يُطبّق سعر البيع الأساسي بعد المزامنة. لا تتغير أسعار الوحدات المخصصة.",
+  "businessStock": "المخزون",
+  "businessOperationConflict": "يجب مراجعتها قبل الإرسال.",
+  "businessOperationFailed": "تعذر الإرسال. صحّح البيانات ثم أعد المحاولة.",
+  "businessOperationPending": "بانتظار الإرسال.",
+  "businessOperationOther": "عملية معلقة",
+  "businessOperationProductCreate": "إنشاء منتج",
+  "businessOperationProductUpdate": "تعديل منتج",
+  "businessOperationProductPriceUpdate": "تعديل السعر",
+  "businessOperationProductUnitUpsert": "تعديل وحدة",
+  "businessOperationSupplierCreate": "إضافة مورد",
+  "businessOperationSupplierUpdate": "تعديل مورد",
+  "businessOperationPurchaseCreate": "شراء جديد",
+  "businessOperationPurchaseReceipt": "استلام شراء",
+  "businessOperationPurchaseReturn": "مرتجع شراء",
+  "businessOperationPurchaseAmendment": "تعديل شراء",
+  "businessOperationPurchaseCloseRemaining": "إغلاق متبقي الشراء",
+  "businessOperationSupplierPayment": "دفعة مورد",
+  "businessOperationCustomerCreate": "إضافة عميل",
+  "businessOperationCustomerUpdate": "تعديل عميل",
+  "businessOperationCustomerPayment": "دفعة عميل",
+  "businessOperationCustomerReturnSettlement": "تسوية مرتجع",
+  "businessOperationExpenseCreate": "مصروف جديد",
+  "businessOperationRevenueCreate": "إيراد جديد",
+  "businessOperationStockAdjustment": "تسوية مخزون",
+  "businessOperationStockTransferCreate": "إنشاء تحويل",
+  "businessOperationStockTransferSend": "إرسال تحويل",
+  "businessOperationStockTransferReceive": "استلام تحويل",
+  "businessOperationStockTransferCancel": "إلغاء تحويل",
+  "businessOperationInventoryCountCreate": "بدء جرد",
+  "businessOperationInventoryCountRecord": "تسجيل جرد",
+  "businessOperationInventoryCountSubmit": "إرسال جرد",
+  "businessOperationInventoryCountApprove": "اعتماد جرد",
+  "businessOperationInventoryCountCancel": "إلغاء جرد",
+  "businessStatusDraft": "مسودة",
+  "businessStatusInTransit": "قيد النقل",
+  "businessStatusPartiallyReceived": "مستلم جزئياً",
+  "businessStatusReceived": "مستلم",
+  "businessStatusClosed": "مغلق",
+  "businessStatusCancelled": "ملغى",
+  "businessStatusDeleted": "محذوف",
+  "businessStatusCounting": "جرد جارٍ",
+  "businessStatusSubmitted": "مُرسل",
+  "businessStatusApproved": "معتمد",
+  "businessStatusPaid": "مدفوع",
+  "businessStatusPartial": "جزئي",
+  "businessStatusCredit": "آجل",
+  "businessStatusUnpaid": "غير مدفوع",
+  "businessStatusRefunded": "مسترد",
+  "businessAlertLowStock": "مخزون منخفض",
+  "businessCountModeFull": "كامل",
+  "businessCountModePartial": "جزئي",
+  "businessEntryTypeSale": "بيع",
+  "businessEntryTypeInvoice": "فاتورة",
+  "businessEntryTypePayment": "دفعة",
+  "businessEntryTypePurchase": "شراء",
+  "businessEntryTypeReturn": "مرتجع",
+  "currencySymbol": "دج",
+  "salesRefundCredit": "رصيد العميل",
+  "salesRefundOwnerSettlement": "تسوية من المالك"
+}

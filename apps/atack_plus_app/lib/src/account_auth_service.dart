@@ -122,9 +122,14 @@ class AuthenticatedAccountLocalStorage {
 }
 
 class AccountAuthFailure implements Exception {
-  const AccountAuthFailure(this.message);
+  const AccountAuthFailure(this.message, {this.code});
 
   final String message;
+
+  /// Stable, language-neutral identifier for the failure. User-facing text
+  /// should be resolved from this code by the presentation layer instead of
+  /// from [message], which may be a localized or diagnostic detail.
+  final String? code;
 
   @override
   String toString() => message;

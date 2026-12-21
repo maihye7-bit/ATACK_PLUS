@@ -1,4 +1,7 @@
+import 'package:atack_plus/l10n/app_localizations.dart';
+import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/display_format.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
 import 'package:atack_plus/src/owner_operation_queue.dart';
@@ -14,17 +17,18 @@ enum OwnerBusinessModule {
   reports,
 }
 
-const _productUnitLabels = <String, String>{
-  'pcs': 'قطعة',
-  'g': 'جرام',
-  'kg': 'كيلو',
-  'liter': 'لتر',
-  'box': 'صندوق',
-  'carton': 'كرتونة',
-};
-
-String _productUnitLabel(String unitId) =>
-    '${_productUnitLabels[unitId] ?? unitId} ($unitId)';
+String _productUnitLabel(BuildContext context, String unitId) {
+  final label = switch (unitId) {
+    'pcs' => AppLocalizations.of(context).businessPiece,
+    'g' => AppLocalizations.of(context).businessGram,
+    'kg' => AppLocalizations.of(context).businessKilogram,
+    'liter' => AppLocalizations.of(context).businessLiter,
+    'box' => AppLocalizations.of(context).businessBox,
+    'carton' => AppLocalizations.of(context).businessCarton,
+    _ => unitId,
+  };
+  return '$label ($unitId)';
+}
 
 class OwnerBusinessModulePage extends StatefulWidget {
   const OwnerBusinessModulePage({
@@ -58,7 +62,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('تعديل السعر الأساسي'),
+          title: Text(AppLocalizations.of(context).businessPriceChange),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -72,12 +76,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       decimal: true,
                     ),
                     onChanged: (value) => price = value,
-                    decoration: const InputDecoration(labelText: 'السعر'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessPrice),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'التغيير يُرسل كعملية مستقلة مع فحص السعر السابق؛ '
-                    'أسعار الوحدات المخصصة لا تتغير. يعتمد السعر بعد قبول الخادم.',
+                  Text(
+                    AppLocalizations.of(context).businessPriceDialogNote,
                   ),
                 ],
               ),
@@ -86,7 +89,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
+              child: Text(AppLocalizations.of(context).businessCancel),
             ),
             FilledButton(
               onPressed: saving
@@ -103,19 +106,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         }
                         _reload();
                         _showMessage(
-                          'حُفظ تغيير السعر محلياً؛ يطبّق بعد تحقق الخادم.',
+                          AppLocalizations.of(context).businessPriceSaved,
                         );
                       } on FormatException catch (error) {
                         _showMessage(error.message);
                         setDialogState(() => saving = false);
                       } on ArgumentError catch (error) {
                         _showMessage(
-                          error.message?.toString() ?? 'قيمة غير صالحة.',
+                          error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                         );
                         setDialogState(() => saving = false);
                       }
                     },
-              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
             ),
           ],
         ),
@@ -201,75 +204,64 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   }
 
   String get _title => switch (widget.module) {
-    OwnerBusinessModule.products => 'المنتجات',
-    OwnerBusinessModule.inventory => 'المخزون والمستودعات',
-    OwnerBusinessModule.customers => 'العملاء والديون',
-    OwnerBusinessModule.purchases => 'المشتريات والموردون',
-    OwnerBusinessModule.finance => 'المصروفات والإيرادات',
-    OwnerBusinessModule.reports => 'التقارير المحاسبية',
+    OwnerBusinessModule.products => AppLocalizations.of(context).businessProducts,
+    OwnerBusinessModule.inventory => AppLocalizations.of(context).businessInventory,
+    OwnerBusinessModule.customers => AppLocalizations.of(context).businessCustomersDebts,
+    OwnerBusinessModule.purchases => AppLocalizations.of(context).businessSuppliersPurchases,
+    OwnerBusinessModule.finance => AppLocalizations.of(context).businessExpensesRevenue,
+    OwnerBusinessModule.reports => AppLocalizations.of(context).businessAccountingReports,
   };
 
   @override
   Widget build(BuildContext context) {
-    final page = Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: Text(_title)),
-        body: FutureBuilder<OwnerModuleSnapshot>(
-          future: _snapshot,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('تعذر قراءة البيانات المحلية.'),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: () => setState(() {
-                        _snapshot = _loadSnapshot();
-                      }),
-                      child: const Text('إعادة المحاولة'),
-                    ),
-                  ],
-                ),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final loaded = snapshot.data!;
-            final records = loaded.records;
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const Text(
-                  'هذه البيانات من نسخة SQLite المحلية وآخر مزامنة ناجحة.',
-                ),
-                if (widget.module == OwnerBusinessModule.finance ||
-                    widget.module == OwnerBusinessModule.inventory)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'اكتشاف التعارض يعني أن RPC رفض العملية أو أبلغ عن تعارض؛ '
-                      'لا يعني قبولها أو حلها. قبول عملية Outbox لا يساوي ACK '
-                      'لأحداث Pull. لا يوجد قبول تلقائي لتعارضات المال أو المخزون؛ '
-                      'تعالج بعملية تصحيح نطاقية جديدة.',
-                    ),
+    return Scaffold(
+      appBar: AppBar(title: Text(_title)),
+      body: FutureBuilder<OwnerModuleSnapshot>(
+        future: _snapshot,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLocalizations.of(context).businessNoData),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _snapshot = _loadSnapshot();
+                    }),
+                    child: Text(AppLocalizations.of(context).businessRetry),
                   ),
-                const SizedBox(height: 12),
-                ..._buildContent(records),
-                const SizedBox(height: 16),
-                ..._buildActions(records),
-                const SizedBox(height: 16),
-                ..._buildOutbox(loaded.operations),
-              ],
+                ],
+              ),
             );
-          },
-        ),
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final loaded = snapshot.data!;
+          final records = loaded.records;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(AppLocalizations.of(context).businessLocalRecords),
+              if (widget.module == OwnerBusinessModule.finance ||
+                  widget.module == OwnerBusinessModule.inventory)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(AppLocalizations.of(context).businessSyncNotice),
+                ),
+              const SizedBox(height: 12),
+              ..._buildContent(records),
+              const SizedBox(height: 16),
+              ..._buildActions(records),
+              const SizedBox(height: 16),
+              ..._buildOutbox(loaded.operations),
+            ],
+          );
+        },
       ),
     );
-    return page;
   }
 
   List<Widget> _buildOutbox(List<PendingOperation> operations) {
@@ -319,11 +311,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((operation) => supportedTypes.contains(operation.operationType))
         .toList();
     if (visibleOperations.isEmpty) return const [];
+    final l10n = AppLocalizations.of(context);
     return [
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('عمليات بانتظار المزامنة أو تحتاج إلى مراجعة'),
+          Text(l10n.businessPendingOperations),
           ...visibleOperations.map(
             (operation) => Card(
               child: ListTile(
@@ -331,17 +324,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   'CONFLICT' || 'FAILED' => Icons.warning_amber_outlined,
                   _ => Icons.cloud_upload_outlined,
                 }),
-                title: Text(operation.operationType.storageValue),
+                title: Text(_operationLabel(operation.operationType)),
                 subtitle: Text(switch (operation.status) {
-                  'CONFLICT' =>
-                    'تعارض مُكتشف (${operation.lastErrorCode ?? 'غير محدد'})؛ '
-                        'لم يُقبل ولم يُحل',
-                  'FAILED' =>
-                    'رفض نهائي (${operation.lastErrorCode ?? 'غير محدد'})؛ '
-                        'صحح البيانات وأنشئ عملية جديدة',
-                  _ =>
-                    'محفوظ محلياً؛ بانتظار قرار الخادم · '
-                        'محاولات ${operation.attemptCount}',
+                  'CONFLICT' => l10n.businessOperationConflict,
+                  'FAILED' => l10n.businessOperationFailed,
+                  _ => l10n.businessOperationPending,
                 }),
               ),
             ),
@@ -368,86 +355,83 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         FilledButton.icon(
           onPressed: _createSupplier,
           icon: const Icon(Icons.person_add_alt_1_outlined),
-          label: const Text('إضافة مورد دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessAddSupplier),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _createPurchase(records),
           icon: const Icon(Icons.add_shopping_cart),
-          label: const Text('تسجيل شراء دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessRecordPurchase),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _receivePurchase(records),
           icon: const Icon(Icons.inventory_2_outlined),
-          label: const Text('استلام شراء جزئي'),
+          label: Text(AppLocalizations.of(context).businessPartialReceive),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _recordSupplierPayment(records),
           icon: const Icon(Icons.payments_outlined),
-          label: const Text('تسجيل دفعة لمورد'),
+          label: Text(AppLocalizations.of(context).businessRecordSupplierPayment),
         ),
       ],
       OwnerBusinessModule.customers => [
         FilledButton.icon(
           onPressed: _createCustomer,
           icon: const Icon(Icons.person_add_alt_1_outlined),
-          label: const Text('إضافة عميل دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessAddCustomer),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _recordCustomerPayment(records),
           icon: const Icon(Icons.payments_outlined),
-          label: const Text('تسجيل دفعة عميل دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessRecordPayment),
         ),
       ],
       OwnerBusinessModule.finance => [
         FilledButton.icon(
           onPressed: () => _recordExpense(records),
           icon: const Icon(Icons.money_off_csred_outlined),
-          label: const Text('تسجيل مصروف دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessRecordExpense),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _recordRevenue(records),
           icon: const Icon(Icons.add_circle_outline),
-          label: const Text('تسجيل إيراد آخر دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessRecordRevenue),
         ),
       ],
       OwnerBusinessModule.inventory => [
         FilledButton.icon(
           onPressed: () => _adjustStock(records),
           icon: const Icon(Icons.tune),
-          label: const Text('تسوية مخزون دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessStockAdjustmentOffline),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _createStockTransfer(records),
           icon: const Icon(Icons.swap_horiz),
-          label: const Text('إنشاء تحويل مخزون'),
+          label: Text(AppLocalizations.of(context).businessCreateTransfer),
         ),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => _createInventoryCount(records),
           icon: const Icon(Icons.fact_check_outlined),
-          label: const Text('بدء جرد'),
+          label: Text(AppLocalizations.of(context).businessStartInventory),
         ),
       ],
       OwnerBusinessModule.products => [
         FilledButton.icon(
           onPressed: _createProduct,
           icon: const Icon(Icons.add_box_outlined),
-          label: const Text('إضافة منتج دون اتصال'),
+          label: Text(AppLocalizations.of(context).businessAddProduct),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'يُحفظ سعر البيع الأساسي كعملية مستقلة بعد إنشاء المنتج؛ '
-          'ولا تتغير أسعار وحدات البيع المخصصة.',
-        ),
+        Text(AppLocalizations.of(context).businessProductPriceNote),
       ],
-      OwnerBusinessModule.reports => const [
-        Text('لا تتوفر لهذه الوحدة حالياً عملية كتابة معتمدة في عقد الخادم.'),
+      OwnerBusinessModule.reports => [
+        Text(AppLocalizations.of(context).businessNoWriteOperation),
       ],
     };
   }
@@ -459,14 +443,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   String _partyFieldLabel(String field) => switch (field) {
-    'code' => 'الرمز',
-    'name' => 'الاسم',
-    'phone' => 'الهاتف',
-    'address' => 'العنوان',
-    'city' => 'المدينة',
-    'tax_number' => 'الرقم الجبائي',
-    'contact_person' => 'الشخص المسؤول',
-    'payment_terms' => 'شروط الدفع',
+    'code' => AppLocalizations.of(context).businessCode,
+    'name' => AppLocalizations.of(context).businessName,
+    'phone' => AppLocalizations.of(context).businessPhone,
+    'address' => AppLocalizations.of(context).businessAddress,
+    'city' => AppLocalizations.of(context).businessCity,
+    'tax_number' => AppLocalizations.of(context).businessTaxNumber,
+    'contact_person' => AppLocalizations.of(context).businessPersonResponsible,
+    'payment_terms' => AppLocalizations.of(context).businessPaymentTerms,
     _ => field,
   };
 
@@ -494,7 +478,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   ) {
     final changes = _partyChanges(values, existing);
     if (changes.isEmpty) {
-      throw const FormatException('لا توجد تغييرات لحفظها.');
+      throw FormatException(AppLocalizations.of(context).businessNoChanges);
     }
     return changes;
   }
@@ -544,7 +528,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
+              child: Text(AppLocalizations.of(context).businessCancel),
             ),
             FilledButton(
               onPressed: saving
@@ -558,11 +542,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         }
                         _reload();
                         _showMessage(
-                          'حُفظت البيانات محلياً؛ تعتمد بعد قبول الخادم.',
+                          AppLocalizations.of(context).businessMetadataSaved,
                         );
                       } on ArgumentError catch (error) {
                         _showMessage(
-                          error.message?.toString() ?? 'بيانات غير صالحة.',
+                          error.message?.toString() ?? AppLocalizations.of(context).businessInvalidData,
                         );
                         setDialogState(() => saving = false);
                       } on FormatException catch (error) {
@@ -570,7 +554,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         setDialogState(() => saving = false);
                       }
                     },
-              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
             ),
           ],
         ),
@@ -579,7 +563,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   }
 
   Future<void> _createCustomer() => _showPartyEditor(
-    title: 'عميل جديد',
+    title: AppLocalizations.of(context).businessNewCustomer,
     fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
     save: (values) => _operationQueue().createCustomer(
       code: values['code']!,
@@ -592,7 +576,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   Future<void> _editCustomer(Map<String, dynamic> customer) => _showPartyEditor(
-    title: 'تعديل بيانات العميل',
+    title: AppLocalizations.of(context).businessEditCustomer,
     existing: customer,
     fields: const ['code', 'name', 'phone', 'address', 'city', 'tax_number'],
     save: (values) => _operationQueue().updateCustomer(
@@ -602,7 +586,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   Future<void> _createSupplier() => _showPartyEditor(
-    title: 'مورد جديد',
+    title: AppLocalizations.of(context).businessNewSupplier,
     fields: const [
       'code',
       'name',
@@ -626,7 +610,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
   );
 
   Future<void> _editSupplier(Map<String, dynamic> supplier) => _showPartyEditor(
-    title: 'تعديل بيانات المورد',
+    title: AppLocalizations.of(context).businessEditSupplier,
     existing: supplier,
     fields: const [
       'code',
@@ -655,7 +639,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('منتج جديد'),
+          title: Text(AppLocalizations.of(context).businessNewProduct),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
@@ -666,19 +650,20 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     key: const Key('product-name-field'),
                     initialValue: name,
                     onChanged: (value) => name = value,
-                    decoration: const InputDecoration(labelText: 'الاسم'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessName),
                   ),
                   TextFormField(
                     key: const Key('product-barcode-field'),
                     initialValue: barcode,
+                    textDirection: TextDirection.ltr,
                     onChanged: (value) => barcode = value,
-                    decoration: const InputDecoration(labelText: 'الباركود'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessBarcode),
                   ),
                   TextFormField(
                     key: const Key('product-description-field'),
                     initialValue: description,
                     onChanged: (value) => description = value,
-                    decoration: const InputDecoration(labelText: 'الوصف'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessDescription),
                   ),
                   TextFormField(
                     key: const Key('product-sale-price-field'),
@@ -687,32 +672,32 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       decimal: true,
                     ),
                     onChanged: (value) => salePrice = value,
-                    decoration: const InputDecoration(
-                      labelText: 'سعر البيع الأساسي',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessBasePrice,
                       helperText:
-                          'أدخل السعر الذي سيُستخدم افتراضياً عند البيع',
+                          AppLocalizations.of(context).businessEnterPrice,
                     ),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: primaryUnitId,
-                    decoration: const InputDecoration(
-                      labelText: 'الوحدة الأساسية',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessBaseUnit,
                     ),
-                    items: const [
-                      DropdownMenuItem(value: 'pcs', child: Text('قطعة (pcs)')),
-                      DropdownMenuItem(value: 'g', child: Text('جرام (g)')),
-                      DropdownMenuItem(value: 'kg', child: Text('كيلو (kg)')),
+                    items: [
+                      DropdownMenuItem(value: 'pcs', child: Text(_productUnitLabel(context, 'pcs'))),
+                      DropdownMenuItem(value: 'g', child: Text(_productUnitLabel(context, 'g'))),
+                      DropdownMenuItem(value: 'kg', child: Text(_productUnitLabel(context, 'kg'))),
                       DropdownMenuItem(
                         value: 'liter',
-                        child: Text('لتر (liter)'),
+                        child: Text(_productUnitLabel(context, 'liter')),
                       ),
                       DropdownMenuItem(
                         value: 'box',
-                        child: Text('صندوق (box)'),
+                        child: Text(_productUnitLabel(context, 'box')),
                       ),
                       DropdownMenuItem(
                         value: 'carton',
-                        child: Text('كرتونة (carton)'),
+                        child: Text(_productUnitLabel(context, 'carton')),
                       ),
                     ],
                     onChanged: (value) {
@@ -728,7 +713,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           actions: [
             TextButton(
               onPressed: saving ? null : () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
+              child: Text(AppLocalizations.of(context).businessCancel),
             ),
             FilledButton(
               onPressed: saving
@@ -748,26 +733,26 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         }
                         _reload();
                         _showMessage(
-                          'حُفظ المنتج وسعره محلياً؛ بانتظار قبول المزامنة.',
+                          AppLocalizations.of(context).businessProductSaved,
                         );
                       } on FormatException catch (error) {
                         _showMessage(error.message);
                         setDialogState(() => saving = false);
                       } on ArgumentError catch (error) {
                         _showMessage(
-                          error.message?.toString() ?? 'قيمة غير صالحة.',
+                          error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                         );
                         if (dialogContext.mounted) {
                           setDialogState(() => saving = false);
                         }
                       } catch (error) {
-                        _showMessage('تعذر حفظ المنتج محلياً: $error');
+                        _showMessage(AppLocalizations.of(context).businessSaveError(error.toString()));
                         if (dialogContext.mounted) {
                           setDialogState(() => saving = false);
                         }
                       }
                     },
-              child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+              child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
             ),
           ],
         ),
@@ -782,7 +767,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final productId = product['id'];
     if (productId is! String) return;
     final primaryUnitId = product['primary_unit_id']?.toString();
-    final availableUnits = _productUnitLabels.keys
+    const availableUnitIds = <String>[
+      'pcs',
+      'g',
+      'kg',
+      'liter',
+      'box',
+      'carton',
+    ];
+    final availableUnits = availableUnitIds
         .where(
           (unitId) =>
               unitId != primaryUnitId &&
@@ -792,7 +785,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     await showDialog<void>(
       context: context,
       builder: (managerContext) => AlertDialog(
-        title: Text('وحدات ${_text(product, 'name')}'),
+        title: Text(AppLocalizations.of(context).businessUnits(_text(product, 'name'))),
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
@@ -800,19 +793,23 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (configuredUnits.isEmpty)
-                  const Text('لا توجد وحدات إضافية لهذا المنتج.'),
+                  Text(AppLocalizations.of(context).businessNoUnits),
                 ...configuredUnits.map(
                   (unit) => ListTile(
                     title: Text(
-                      _productUnitLabel(unit['unit_id']?.toString() ?? ''),
+                      _productUnitLabel(context, unit['unit_id']?.toString() ?? ''),
                     ),
                     subtitle: Text(
-                      'التحويل: ${_unitFactorAmount(unit['conversion_factor'])} · '
-                      'سعر البيع: ${_amount(unit['sale_price'] ?? product['default_sale_price'])} · '
-                      'سعر الشراء: ${unit['purchase_price'] == null ? '—' : _amount(unit['purchase_price'])}',
+                      AppLocalizations.of(context).businessUnitConversionDisplay(
+                        _unitFactorAmount(unit['conversion_factor']),
+                        _amount(unit['sale_price'] ?? product['default_sale_price']),
+                        unit['purchase_price'] == null
+                            ? '—'
+                            : _amount(unit['purchase_price']),
+                      ),
                     ),
                     trailing: IconButton(
-                      tooltip: 'تعديل الوحدة',
+                      tooltip: AppLocalizations.of(context).businessEditUnitTooltip,
                       onPressed: () =>
                           _editProductUnit(product, unit, managerContext),
                       icon: const Icon(Icons.edit_outlined),
@@ -828,11 +825,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       availableUnitIds: availableUnits,
                     ),
                     icon: const Icon(Icons.add),
-                    label: const Text('إضافة وحدة'),
+                    label: Text(AppLocalizations.of(context).businessAddUnit),
                   ),
-                const Text(
-                  'تغييرات الوحدات والأسعار تبقى معلّقة محلياً حتى يقبلها '
-                  'الخادم؛ لا تطبق تلقائياً على عمليات البيع أو المخزون.',
+                Text(
+                  AppLocalizations.of(context).businessUnitsAndPricesPending,
                 ),
               ],
             ),
@@ -841,7 +837,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(managerContext),
-            child: const Text('إغلاق'),
+            child: Text(AppLocalizations.of(context).businessClose),
           ),
         ],
       ),
@@ -872,7 +868,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: managerContext,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: Text(existing == null ? 'إضافة وحدة' : 'تعديل الوحدة'),
+            title: Text(existing == null ? AppLocalizations.of(context).businessAddUnit : 'تعديل الوحدة'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -880,12 +876,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   if (existing == null)
                     DropdownButtonFormField<String>(
                       initialValue: selectedUnitId,
-                      decoration: const InputDecoration(labelText: 'الوحدة'),
+                      decoration: InputDecoration(labelText: AppLocalizations.of(context).businessUnit),
                       items: availableUnitIds
                           .map(
                             (unitId) => DropdownMenuItem(
                               value: unitId,
-                              child: Text(_productUnitLabel(unitId)),
+                              child: Text(_productUnitLabel(context, unitId)),
                             ),
                           )
                           .toList(),
@@ -900,8 +896,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'كم وحدة أساسية في هذه الوحدة؟',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessUnitFactor,
                     ),
                   ),
                   TextField(
@@ -909,9 +905,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText:
-                          'سعر البيع (اتركه فارغاً للحساب من السعر الأساسي)',
+                          AppLocalizations.of(context).businessSalePrice,
                     ),
                   ),
                   TextField(
@@ -919,8 +915,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'سعر الشراء الاختياري',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessOptionalPurchasePrice,
                     ),
                   ),
                 ],
@@ -929,7 +925,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -937,7 +933,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     : () async {
                         final unitId = selectedUnitId;
                         if (unitId == null) {
-                          _showMessage('اختر وحدة صالحة.');
+                          _showMessage(AppLocalizations.of(context).businessSelectValidUnit);
                           return;
                         }
                         setDialogState(() => saving = true);
@@ -958,19 +954,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ تغيير الوحدة محلياً وبانتظار تأكيد الخادم.',
+                            AppLocalizations.of(context).businessUnitSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -995,31 +991,32 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('تعديل بيانات المنتج'),
+            title: Text(AppLocalizations.of(context).businessEditProduct),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: name,
-                  decoration: const InputDecoration(labelText: 'الاسم'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessName),
                 ),
                 TextField(
-                  controller: barcode,
-                  decoration: const InputDecoration(labelText: 'الباركود'),
+                                     controller: barcode,
+                   textDirection: TextDirection.ltr,
+                   decoration: InputDecoration(labelText: AppLocalizations.of(context).businessBarcode),
                 ),
                 TextField(
                   controller: description,
-                  decoration: const InputDecoration(labelText: 'الوصف'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessDescription),
                 ),
-                const Text(
-                  'السعر والوحدة الأساسية خارج التعديل المتاح حالياً.',
+                Text(
+                  AppLocalizations.of(context).businessPriceOutOfRange,
                 ),
               ],
             ),
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1044,19 +1041,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'أُدرج تعديل البيانات الوصفية بانتظار المزامنة.',
+                            AppLocalizations.of(context).businessMetadataUpdated,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -1082,7 +1079,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (suppliers.isEmpty || products.isEmpty || locations.isEmpty) {
-      _showMessage('زامن مورداً ومنتجاً ومستودعاً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectSupplierProductWarehouse);
       return;
     }
 
@@ -1097,14 +1094,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('شراء جديد'),
+            title: Text(AppLocalizations.of(context).businessNewPurchase),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: supplierId,
-                    decoration: const InputDecoration(labelText: 'المورد'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessSupplier),
                     items: suppliers
                         .map(
                           (row) => DropdownMenuItem(
@@ -1118,7 +1115,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: productId,
-                    decoration: const InputDecoration(labelText: 'المنتج'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessProduct),
                     items: products
                         .map(
                           (row) => DropdownMenuItem(
@@ -1132,7 +1129,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: locationId,
-                    decoration: const InputDecoration(labelText: 'المستودع'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessWarehouse),
                     items: locations
                         .map(
                           (row) => DropdownMenuItem(
@@ -1149,14 +1146,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'الكمية'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessQuantity),
                   ),
                   TextField(
                     controller: unitPrice,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'سعر الوحدة'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessUnitPrice),
                   ),
                 ],
               ),
@@ -1164,7 +1161,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1176,7 +1173,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                             productId == null ||
                             unitId == null ||
                             locationId == null) {
-                          _showMessage('بيانات المورد أو المنتج غير مكتملة.');
+                          _showMessage(AppLocalizations.of(context).businessIncompleteSupplierProduct);
                           return;
                         }
                         setDialogState(() => saving = true);
@@ -1195,18 +1192,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                             Navigator.pop(dialogContext);
                           }
                           _reload();
-                          _showMessage('حُفظ الشراء محلياً بانتظار المزامنة.');
+                          _showMessage(AppLocalizations.of(context).businessPurchaseSaved);
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -1225,12 +1222,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (customers.isEmpty) {
-      _showMessage('زامن عميلاً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectCustomer);
       return;
     }
     await _recordPaymentDialog(
       customers,
-      'عميل',
+      AppLocalizations.of(context).businessCustomer,
       (id, amount, method) => _operationQueue().recordCustomerPayment(
         customerId: id,
         amount: amount,
@@ -1246,12 +1243,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (suppliers.isEmpty) {
-      _showMessage('زامن مورداً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectSupplier);
       return;
     }
     await _recordPaymentDialog(
       suppliers,
-      'مورد',
+      AppLocalizations.of(context).businessSupplier,
       (id, amount, method) => _operationQueue().recordSupplierPayment(
         supplierId: id,
         amount: amount,
@@ -1275,7 +1272,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .toList();
     if (expenseAccount.isEmpty || paymentAccounts.isEmpty) {
       _showMessage(
-        'زامن دليل الحسابات؛ يلزم حساب مصروف نشط وحساب صندوق أو بنك نشط.',
+        AppLocalizations.of(context).businessSyncExpenseFirst,
       );
       return;
     }
@@ -1292,15 +1289,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('مصروف جديد'),
+            title: Text(AppLocalizations.of(context).businessNewExpense),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: expenseAccountId,
-                    decoration: const InputDecoration(
-                      labelText: 'حساب المصروف',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessExpenseAccount,
                     ),
                     items: expenseAccount
                         .map(
@@ -1321,22 +1318,22 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   TextField(
                     controller: category,
-                    decoration: const InputDecoration(labelText: 'التصنيف'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessCategory),
                   ),
                   TextField(
                     controller: description,
-                    decoration: const InputDecoration(labelText: 'الوصف'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessDescription),
                   ),
                   TextField(
                     controller: amount,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'المبلغ'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessAmount),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: paymentAccountId,
-                    decoration: const InputDecoration(labelText: 'حساب الدفع'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessPaymentAccount),
                     items: paymentAccounts
                         .map(
                           (account) => DropdownMenuItem(
@@ -1356,8 +1353,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   TextField(
                     controller: receipt,
-                    decoration: const InputDecoration(
-                      labelText: 'رقم الإيصال (اختياري)',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessReceiptNumber,
                     ),
                   ),
                 ],
@@ -1366,7 +1363,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1384,8 +1381,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                                 selectedPaymentAccount,
                               ) ==
                               null) {
-                            throw const FormatException(
-                              'حساب الدفع لم يعد حساب صندوق أو بنك صالحاً.',
+                            throw FormatException(
+                              AppLocalizations.of(context).businessPaymentAccountInvalid,
                             );
                           }
                           await _operationQueue().recordExpense(
@@ -1401,19 +1398,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ المصروف محلياً؛ سيُرحّل بعد تحقق الخادم وتوازن القيد.',
+                            AppLocalizations.of(context).businessExpenseSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -1443,7 +1440,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .toList();
     if (revenueAccounts.isEmpty || paymentAccounts.isEmpty) {
       _showMessage(
-        'زامن دليل الحسابات؛ يلزم حساب إيراد نشط وحساب صندوق أو بنك نشط.',
+        AppLocalizations.of(context).businessSyncFirst,
       );
       return;
     }
@@ -1460,15 +1457,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('إيراد آخر جديد'),
+            title: Text(AppLocalizations.of(context).businessNewRevenue),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: revenueAccountId,
-                    decoration: const InputDecoration(
-                      labelText: 'حساب الإيراد',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessRevenueAccount,
                     ),
                     items: revenueAccounts
                         .map(
@@ -1489,23 +1486,23 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   TextField(
                     controller: category,
-                    decoration: const InputDecoration(labelText: 'التصنيف'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessCategory),
                   ),
                   TextField(
                     controller: description,
-                    decoration: const InputDecoration(labelText: 'الوصف'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessDescription),
                   ),
                   TextField(
                     controller: amount,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'المبلغ'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessAmount),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: paymentAccountId,
-                    decoration: const InputDecoration(
-                      labelText: 'حساب التحصيل',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessCollectionAccount,
                     ),
                     items: paymentAccounts
                         .map(
@@ -1526,8 +1523,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   TextField(
                     controller: source,
-                    decoration: const InputDecoration(
-                      labelText: 'مصدر الإيراد (اختياري)',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessRevenueSourceOptional,
                     ),
                   ),
                 ],
@@ -1536,7 +1533,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1554,8 +1551,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                                 selectedPaymentAccount,
                               ) ==
                               null) {
-                            throw const FormatException(
-                              'حساب التحصيل لم يعد حساب صندوق أو بنك صالحاً.',
+                            throw FormatException(
+                              AppLocalizations.of(context).businessCollectionAccountInvalid,
                             );
                           }
                           await _operationQueue().recordRevenue(
@@ -1571,19 +1568,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ الإيراد محلياً؛ يرحّله الخادم إلى الحسابين المختارين بقيد متوازن.',
+                            AppLocalizations.of(context).businessRevenueSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -1611,7 +1608,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: Text('دفعة $entityLabel'),
+            title: Text(AppLocalizations.of(context).businessPaymentTitle(entityLabel)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1633,17 +1630,17 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'المبلغ'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessAmount),
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: method,
-                  decoration: const InputDecoration(labelText: 'طريقة الدفع'),
-                  items: const [
-                    DropdownMenuItem(value: 'CASH', child: Text('نقداً')),
-                    DropdownMenuItem(value: 'CARD', child: Text('بطاقة')),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessPaymentMethod),
+                  items: [
+                    DropdownMenuItem(value: 'CASH', child: Text(AppLocalizations.of(context).businessCash)),
+                                          DropdownMenuItem(value: 'CARD', child: Text(AppLocalizations.of(context).businessCard)),
                     DropdownMenuItem(
                       value: 'BANK_TRANSFER',
-                      child: Text('تحويل بنكي'),
+                      child: Text(AppLocalizations.of(context).businessBankTransfer),
                     ),
                   ],
                   onChanged: (value) {
@@ -1655,7 +1652,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1669,18 +1666,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                             Navigator.pop(dialogContext);
                           }
                           _reload();
-                          _showMessage('حُفظت الدفعة محلياً بانتظار المزامنة.');
+                          _showMessage(AppLocalizations.of(context).businessPaymentSaved);
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -1702,7 +1699,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (purchases.isEmpty || items.isEmpty || locations.isEmpty) {
-      _showMessage('زامن شراءً غير مستلم ومستودعاً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectUnreceivedPurchase);
       return;
     }
 
@@ -1726,14 +1723,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           builder: (context, setDialogState) {
             final purchasableItems = availableItems();
             return AlertDialog(
-              title: const Text('استلام شراء جزئي'),
+              title: Text(AppLocalizations.of(context).businessPartialReceive),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
                       initialValue: purchaseId,
-                      decoration: const InputDecoration(labelText: 'الشراء'),
+                      decoration: InputDecoration(labelText: AppLocalizations.of(context).businessPurchase),
                       items: purchases
                           .map(
                             (row) => DropdownMenuItem(
@@ -1755,16 +1752,22 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           )
                           ? purchaseItemId
                           : null,
-                      decoration: const InputDecoration(
-                        labelText: 'صنف الشراء',
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context).businessPurchaseItem,
                       ),
                       items: purchasableItems
                           .map(
                             (row) => DropdownMenuItem(
                               value: row['id']?.toString(),
                               child: Text(
-                                '${_text(row, 'product_id')} · '
-                                'متبقٍ ${_amount(_decimal(row['quantity']) - _decimal(row['received_quantity']) - _decimal(row['closed_quantity']))}',
+                                '${_text(row, 'product_id')} · ' +
+                                    AppLocalizations.of(context).businessRemainingAmount(
+                                      _amount(
+                                        _decimal(row['quantity']) -
+                                            _decimal(row['received_quantity']) -
+                                            _decimal(row['closed_quantity']),
+                                      ),
+                                    ),
                               ),
                             ),
                           )
@@ -1774,8 +1777,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     ),
                     DropdownButtonFormField<String>(
                       initialValue: locationId,
-                      decoration: const InputDecoration(
-                        labelText: 'مستودع الاستلام',
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context).businessReceivingWarehouse,
                       ),
                       items: locations
                           .map(
@@ -1793,8 +1796,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'الكمية المستلمة الآن',
+                      decoration: InputDecoration(
+                        labelText: AppLocalizations.of(context).businessReceivedQuantityNow,
                       ),
                     ),
                   ],
@@ -1803,7 +1806,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
               actions: [
                 TextButton(
                   onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                  child: const Text('إلغاء'),
+                  child: Text(AppLocalizations.of(context).businessCancel),
                 ),
                 FilledButton(
                   onPressed: saving
@@ -1812,7 +1815,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           if (purchaseId == null ||
                               purchaseItemId == null ||
                               locationId == null) {
-                            _showMessage('اختر الشراء والصنف والمستودع.');
+                            _showMessage(AppLocalizations.of(context).businessSelectTransfer);
                             return;
                           }
                           setDialogState(() => saving = true);
@@ -1828,19 +1831,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                             }
                             _reload();
                             _showMessage(
-                              'حُفظ الاستلام محلياً؛ لن يتغير المخزون قبل قبول الخادم.',
+                              AppLocalizations.of(context).businessReceiveNoStock,
                             );
                           } on FormatException catch (error) {
                             _showMessage(error.message);
                             setDialogState(() => saving = false);
                           } on ArgumentError catch (error) {
                             _showMessage(
-                              error.message?.toString() ?? 'قيمة غير صالحة.',
+                              error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                             );
                             setDialogState(() => saving = false);
                           }
                         },
-                  child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                  child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
                 ),
               ],
             );
@@ -1862,7 +1865,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (products.isEmpty || locations.length < 2) {
-      _showMessage('زامن منتجاً نشطاً ومستودعين نشطين أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectProduct);
       return;
     }
     final quantity = TextEditingController();
@@ -1878,14 +1881,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('تحويل مخزون جديد'),
+            title: Text(AppLocalizations.of(context).businessNewTransfer),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: productId,
-                    decoration: const InputDecoration(labelText: 'المنتج'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessProduct),
                     items: products
                         .map(
                           (row) => DropdownMenuItem(
@@ -1899,8 +1902,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: sourceId,
-                    decoration: const InputDecoration(
-                      labelText: 'المستودع المصدر',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessSourceWarehouse,
                     ),
                     items: locations
                         .map(
@@ -1923,8 +1926,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: destinationId,
-                    decoration: const InputDecoration(
-                      labelText: 'المستودع الوجهة',
+                    decoration: InputDecoration(
+                      labelText: AppLocalizations.of(context).businessDestWarehouse,
                     ),
                     items: locations
                         .where((row) => row['id']?.toString() != sourceId)
@@ -1943,11 +1946,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'الكمية'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessQuantity),
                   ),
                   TextField(
                     controller: reason,
-                    decoration: const InputDecoration(labelText: 'السبب'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessReason),
                   ),
                 ],
               ),
@@ -1955,7 +1958,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -1967,7 +1970,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                             unitId == null ||
                             sourceId == null ||
                             destinationId == null) {
-                          _showMessage('بيانات التحويل غير مكتملة.');
+                          _showMessage(AppLocalizations.of(context).businessIncompleteTransfer);
                           return;
                         }
                         setDialogState(() => saving = true);
@@ -1991,19 +1994,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ التحويل محلياً؛ لن يتغير المخزون قبل إرسال وقبول التحويل.',
+                            AppLocalizations.of(context).businessTransferSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -2021,7 +2024,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     List<Map<String, dynamic>> products,
   ) async {
     if (items.isEmpty) {
-      _showMessage('لا توجد أصناف يمكن استلامها لهذا التحويل.');
+      _showMessage(AppLocalizations.of(context).businessNoReceivableItems);
       return;
     }
     final quantity = TextEditingController();
@@ -2032,13 +2035,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('استلام التحويل جزئياً'),
+            title: Text(AppLocalizations.of(context).businessReceiveTransfer),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: itemId,
-                  decoration: const InputDecoration(labelText: 'صنف التحويل'),
+                                      decoration: InputDecoration(labelText: AppLocalizations.of(context).businessTransferItem),
                   items: items.map((row) {
                     final product = _findById(products, row['product_id']);
                     return DropdownMenuItem(
@@ -2057,8 +2060,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'الكمية المستلمة',
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context).businessReceivedQuantity,
                   ),
                 ),
               ],
@@ -2066,7 +2069,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -2089,19 +2092,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظ الاستلام محلياً بانتظار المزامنة.',
+                            AppLocalizations.of(context).businessReceiveSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -2123,11 +2126,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['id'] is String && (row['id'] as String).isNotEmpty)
         .toList();
     if (locations.isEmpty) {
-      _showMessage('زامن مستودعاً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectWarehouse);
       return;
     }
     if (products.isEmpty) {
-      _showMessage('زامن منتجاً نشطاً واحداً على الأقل لبدء الجرد.');
+      _showMessage(AppLocalizations.of(context).businessSelectActiveProduct);
       return;
     }
     final reason = TextEditingController();
@@ -2140,14 +2143,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('بدء جرد مخزون'),
+            title: Text(AppLocalizations.of(context).businessStartStockInventory),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: locationId,
-                    decoration: const InputDecoration(labelText: 'المستودع'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessWarehouse),
                     items: locations
                         .map(
                           (row) => DropdownMenuItem(
@@ -2161,12 +2164,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: countMode,
-                    decoration: const InputDecoration(labelText: 'نطاق الجرد'),
-                    items: const [
-                      DropdownMenuItem(value: 'FULL', child: Text('جرد كامل')),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessInventoryScope),
+                    items: [
+                      DropdownMenuItem(value: 'FULL', child: Text(AppLocalizations.of(context).businessFullInventory)),
                       DropdownMenuItem(
                         value: 'PARTIAL',
-                        child: Text('جرد جزئي'),
+                        child: Text(AppLocalizations.of(context).businessPartialInventoryLabel),
                       ),
                     ],
                     onChanged: (value) {
@@ -2177,9 +2180,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ),
                   if (countMode == 'PARTIAL') ...[
                     const SizedBox(height: 8),
-                    const Align(
-                      alignment: Alignment.centerRight,
-                      child: Text('اختر المنتجات المشمولة في الجرد الجزئي'),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(AppLocalizations.of(context).businessPartialInventory),
                     ),
                     ...products.map((product) {
                       final productId = product['id'] as String;
@@ -2203,7 +2206,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   ],
                   TextField(
                     controller: reason,
-                    decoration: const InputDecoration(labelText: 'سبب الجرد'),
+                    decoration: InputDecoration(labelText: AppLocalizations.of(context).businessInventoryReason),
                   ),
                 ],
               ),
@@ -2211,7 +2214,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -2221,7 +2224,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         if (countMode == 'PARTIAL' &&
                             selectedProductIds.isEmpty) {
                           _showMessage(
-                            'اختر منتجاً واحداً على الأقل للجرد الجزئي.',
+                            AppLocalizations.of(context).businessSelectAtLeastOne,
                           );
                           return;
                         }
@@ -2240,19 +2243,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظت جلسة الجرد محلياً بانتظار المزامنة.',
+                            AppLocalizations.of(context).businessInventorySaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -2276,7 +2279,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: Text(
-              'عدّ ${product == null ? _text(item, 'product_id') : _text(product, 'name')}',
+              AppLocalizations.of(context).businessCountTitle(
+                product == null ? _text(item, 'product_id') : _text(product, 'name'),
+              ),
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2286,14 +2291,14 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'الكمية المعدودة',
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context).businessCountedQuantity,
                   ),
                 ),
                 TextField(
                   controller: reason,
-                  decoration: const InputDecoration(
-                    labelText: 'السبب عند وجود فرق',
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.of(context).businessReasonForDiff,
                   ),
                 ),
               ],
@@ -2301,7 +2306,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -2320,19 +2325,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظت نتيجة العد محلياً بانتظار المزامنة.',
+                            AppLocalizations.of(context).businessCountSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -2354,7 +2359,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((row) => row['is_active'] != false)
         .toList();
     if (products.isEmpty || locations.isEmpty) {
-      _showMessage('زامن منتجاً ومستودعاً نشطاً أولاً.');
+      _showMessage(AppLocalizations.of(context).businessSelectProductWarehouse);
       return;
     }
     final quantity = TextEditingController();
@@ -2368,13 +2373,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
-            title: const Text('تسوية مخزون'),
+            title: Text(AppLocalizations.of(context).businessStockAdjustment),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: productId,
-                  decoration: const InputDecoration(labelText: 'المنتج'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessProduct),
                   items: products
                       .map(
                         (row) => DropdownMenuItem(
@@ -2387,7 +2392,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: locationId,
-                  decoration: const InputDecoration(labelText: 'المستودع'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessWarehouse),
                   items: locations
                       .map(
                         (row) => DropdownMenuItem(
@@ -2401,10 +2406,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: type,
-                  decoration: const InputDecoration(labelText: 'نوع التسوية'),
-                  items: const [
-                    DropdownMenuItem(value: 'INCREASE', child: Text('زيادة')),
-                    DropdownMenuItem(value: 'DECREASE', child: Text('نقصان')),
+                                      decoration: InputDecoration(labelText: AppLocalizations.of(context).businessAdjustmentType),
+                  items: [
+                    DropdownMenuItem(value: 'INCREASE', child: Text(AppLocalizations.of(context).businessIncrease)),
+                    DropdownMenuItem(value: 'DECREASE', child: Text(AppLocalizations.of(context).businessDecrease)),
                   ],
                   onChanged: (value) {
                     if (value != null) setDialogState(() => type = value);
@@ -2415,18 +2420,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'الكمية'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessQuantity),
                 ),
                 TextField(
                   controller: reason,
-                  decoration: const InputDecoration(labelText: 'السبب'),
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).businessReason),
                 ),
               ],
             ),
             actions: [
               TextButton(
                 onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
+                child: Text(AppLocalizations.of(context).businessCancel),
               ),
               FilledButton(
                 onPressed: saving
@@ -2437,7 +2442,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                         if (productId == null ||
                             unitId == null ||
                             locationId == null) {
-                          _showMessage('بيانات المنتج أو المستودع غير مكتملة.');
+                          _showMessage(AppLocalizations.of(context).businessIncompleteProductWarehouse);
                           return;
                         }
                         setDialogState(() => saving = true);
@@ -2455,19 +2460,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           }
                           _reload();
                           _showMessage(
-                            'حُفظت التسوية محلياً بانتظار المزامنة.',
+                            AppLocalizations.of(context).businessAdjustmentSaved,
                           );
                         } on FormatException catch (error) {
                           _showMessage(error.message);
                           setDialogState(() => saving = false);
                         } on ArgumentError catch (error) {
                           _showMessage(
-                            error.message?.toString() ?? 'قيمة غير صالحة.',
+                            error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount,
                           );
                           setDialogState(() => saving = false);
                         }
                       },
-                child: Text(saving ? 'جارٍ الحفظ...' : 'حفظ محلي'),
+                child: Text(saving ? AppLocalizations.of(context).businessSaving : AppLocalizations.of(context).businessSave),
               ),
             ],
           ),
@@ -2500,7 +2505,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final categories = records['categories']!;
     final stock = records['stock']!;
     return [
-      _summary('المنتجات النشطة', _activeCount(products).toString()),
+      _summary(AppLocalizations.of(context).businessActiveProducts, _activeCount(products).toString()),
       if (products.isEmpty) _emptyState(),
       ...products.map((product) {
         final productId = product['id'];
@@ -2513,33 +2518,70 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         final configuredUnits = productUnits
             .where((unit) => unit['product_id'] == productId)
             .toList();
+        final l10n = AppLocalizations.of(context);
         return Card(
-          child: ListTile(
-            title: Text(_text(product, 'name')),
-            subtitle: Text(
-              'الباركود: ${_text(product, 'barcode')} · '
-              'الفئة: ${category == null ? '—' : _text(category, 'name')}\n'
-              'السعر: ${_amount(product['default_sale_price'])} · '
-              'المخزون: $quantity',
-            ),
-            isThreeLine: true,
-            trailing: Wrap(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  tooltip: 'تعديل السعر الأساسي',
-                  onPressed: () => _updateProductBasePrice(product),
-                  icon: const Icon(Icons.sell_outlined),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: Text(
+                    _text(product, 'name'),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'إدارة وحدات البيع والشراء',
-                  onPressed: () =>
-                      _manageProductUnits(product, configuredUnits),
-                  icon: const Icon(Icons.straighten),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 6,
+                    children: [
+                      _productMeta(
+                        l10n.businessBarcode,
+                        _text(product, 'barcode'),
+                      ),
+                      _productMeta(
+                        l10n.businessCategory,
+                        category == null ? '—' : _text(category, 'name'),
+                      ),
+                      _productMeta(
+                        l10n.businessPrice,
+                        _amount(product['default_sale_price']),
+                      ),
+                      _productMeta(l10n.businessStock, quantity),
+                    ],
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'تعديل البيانات الوصفية',
-                  onPressed: () => _editProduct(product),
-                  icon: const Icon(Icons.edit_outlined),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    children: [
+                      IconButton(
+                        tooltip: l10n.businessPriceChange,
+                        onPressed: () => _updateProductBasePrice(product),
+                        icon: const Icon(Icons.sell_outlined),
+                      ),
+                      IconButton(
+                        tooltip: l10n.businessModulesTitle,
+                        onPressed: () =>
+                            _manageProductUnits(product, configuredUnits),
+                        icon: const Icon(Icons.straighten),
+                      ),
+                      IconButton(
+                        tooltip: l10n.businessEditMetadata,
+                        onPressed: () => _editProduct(product),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -2553,6 +2595,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     Map<String, List<Map<String, dynamic>>> records,
   ) {
     final products = records['products']!;
+    final locations = records['locations']!;
     final transfers = records['stock_transfers']!;
     final transferItems = records['stock_transfer_items']!;
     final countSessions = records['stock_count_sessions']!;
@@ -2581,9 +2624,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         .where((alert) => alert['is_acknowledged'] != true)
         .length;
     return [
-      _summary('أصناف لها رصيد', productsWithBalance.length.toString()),
-      _summary('تنبيهات المخزون', unacknowledgedAlerts.toString()),
-      _summary('حركات المخزون', movements.length.toString()),
+      _summary(AppLocalizations.of(context).businessItemsWithBalance, productsWithBalance.length.toString()),
+      _summary(AppLocalizations.of(context).businessStockAlerts, unacknowledgedAlerts.toString()),
+      _summary(AppLocalizations.of(context).businessStockMovements, movements.length.toString()),
       if (stock.isEmpty) _emptyState(),
       ...stock.map((row) {
         final product = _findById(products, row['product_id']);
@@ -2597,17 +2640,19 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   : _text(product, 'name'),
             ),
             subtitle: Text(
-              'الموقع: ${_text(row, 'location_id')} · '
-              'المتاح: $available · '
-              'المحجوز: $reserved',
+              AppLocalizations.of(context).businessStockLocationSubtitle(
+                _locationName(locations, row['location_id']),
+                formatDisplayDecimal(available),
+                formatDisplayDecimal(reserved),
+              ),
             ),
           ),
         );
       }),
       if (alerts.isNotEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 12),
-          child: Text('تنبيهات تتطلب المتابعة'),
+          child: Text(AppLocalizations.of(context).businessAlertsRequireAttention),
         ),
       ...alerts.map(
         (alert) => Card(
@@ -2615,22 +2660,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             leading: const Icon(Icons.warning_amber_outlined),
             title: Text(_text(alert, 'message')),
             subtitle: Text(
-              '${_text(alert, 'alert_type')} · '
-              'الكمية ${_amount(alert['current_quantity'])} · '
-              'الحد ${_amount(alert['threshold'])}',
+              AppLocalizations.of(context).businessAlertSubtitle(
+                _alertTypeLabel(_text(alert, 'alert_type')),
+                _amount(alert['current_quantity']),
+                _amount(alert['threshold']),
+              ),
             ),
           ),
         ),
       ),
       if (transfers.isNotEmpty) const SizedBox(height: 12),
-      if (transfers.isNotEmpty) const Text('تحويلات المخزون'),
+      if (transfers.isNotEmpty) Text(AppLocalizations.of(context).businessTransfers),
       ...transfers.map(
-        (transfer) => _buildTransferCard(transfer, transferItems, products),
+        (transfer) =>
+            _buildTransferCard(transfer, transferItems, products, locations),
       ),
       if (countSessions.isNotEmpty) const SizedBox(height: 12),
-      if (countSessions.isNotEmpty) const Text('جلسات الجرد'),
+      if (countSessions.isNotEmpty) Text(AppLocalizations.of(context).businessInventorySessions),
       ...countSessions.map(
-        (session) => _buildCountCard(session, countItems, products),
+        (session) => _buildCountCard(session, countItems, products, locations),
       ),
     ];
   }
@@ -2639,6 +2687,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     Map<String, dynamic> transfer,
     List<Map<String, dynamic>> transferItems,
     List<Map<String, dynamic>> products,
+    List<Map<String, dynamic>> locations,
   ) {
     final transferId = transfer['id']?.toString();
     final status = transfer['status']?.toString() ?? 'UNKNOWN';
@@ -2651,25 +2700,25 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         TextButton(
           onPressed: () => _queueTransferAction(
             _operationQueue().sendStockTransfer(transferId!),
-            'أُدرج إرسال التحويل في قائمة المزامنة.',
+            AppLocalizations.of(context).businessTransferSynced,
           ),
-          child: const Text('إرسال'),
+          child: Text(AppLocalizations.of(context).businessSend),
         ),
       );
     } else if (status == 'IN_TRANSIT' || status == 'PARTIALLY_RECEIVED') {
       actions.add(
         TextButton(
           onPressed: () => _receiveStockTransfer(transfer, items, products),
-          child: const Text('استلام'),
+          child: Text(AppLocalizations.of(context).businessReceive),
         ),
       );
       actions.add(
         TextButton(
           onPressed: () => _queueTransferAction(
             _operationQueue().cancelStockTransfer(transferId!),
-            'أُدرج إلغاء التحويل في قائمة المزامنة.',
+            AppLocalizations.of(context).businessTransferCancelled,
           ),
-          child: const Text('إلغاء المتبقي'),
+          child: Text(AppLocalizations.of(context).businessCancelTransfer),
         ),
       );
     }
@@ -2677,8 +2726,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       child: ListTile(
         title: Text(_text(transfer, 'transfer_number')),
         subtitle: Text(
-          '${_text(transfer, 'source_location_id')} ← '
-          '${_text(transfer, 'destination_location_id')} · $status',
+          '${_locationName(locations, transfer['source_location_id'])} ← '
+          '${_locationName(locations, transfer['destination_location_id'])} · ${_statusLabel(status)}',
         ),
         trailing: actions.isEmpty ? null : Wrap(spacing: 4, children: actions),
       ),
@@ -2689,6 +2738,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     Map<String, dynamic> session,
     List<Map<String, dynamic>> countItems,
     List<Map<String, dynamic>> products,
+    List<Map<String, dynamic>> locations,
   ) {
     final sessionId = session['id']?.toString();
     final status = session['status']?.toString() ?? 'UNKNOWN';
@@ -2703,7 +2753,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           return TextButton(
             onPressed: () => _recordInventoryCount(item, product),
             child: Text(
-              'عدّ ${product == null ? _text(item, 'product_id') : _text(product, 'name')}',
+              AppLocalizations.of(context).businessCountTitle(
+                product == null ? _text(item, 'product_id') : _text(product, 'name'),
+              ),
             ),
           );
         }),
@@ -2712,9 +2764,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         TextButton(
           onPressed: () => _queueCountAction(
             _operationQueue().submitInventoryCount(sessionId!),
-            'أُدرج إرسال الجرد للمراجعة.',
+            AppLocalizations.of(context).businessInventorySynced,
           ),
-          child: const Text('إرسال للمراجعة'),
+          child: Text(AppLocalizations.of(context).businessSendForReview),
         ),
       );
     } else if (status == 'SUBMITTED') {
@@ -2722,9 +2774,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         TextButton(
           onPressed: () => _queueCountAction(
             _operationQueue().approveInventoryCount(sessionId!),
-            'أُدرج اعتماد الجرد؛ سيطبّق الخادم فروقات المخزون بعد التحقق.',
+            AppLocalizations.of(context).businessInventoryApproved,
           ),
-          child: const Text('اعتماد'),
+          child: Text(AppLocalizations.of(context).businessApprove),
         ),
       );
     }
@@ -2733,9 +2785,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         TextButton(
           onPressed: () => _queueCountAction(
             _operationQueue().cancelInventoryCount(sessionId!),
-            'أُدرج إلغاء جلسة الجرد.',
+            AppLocalizations.of(context).businessInventoryCancelled,
           ),
-          child: const Text('إلغاء الجرد'),
+          child: Text(AppLocalizations.of(context).businessCancelInventory),
         ),
       );
     }
@@ -2745,8 +2797,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           ListTile(
             title: Text(_text(session, 'count_number')),
             subtitle: Text(
-              '${_text(session, 'location_id')} · '
-              '${_text(session, 'count_mode')} · $status',
+              '${_locationName(locations, session['location_id'])} · '
+              '${_countModeLabel(_text(session, 'count_mode'))} · ${_statusLabel(status)}',
             ),
           ),
           if (actions.isNotEmpty) Wrap(spacing: 4, children: actions),
@@ -2766,7 +2818,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     } on FormatException catch (error) {
       _showMessage(error.message);
     } on ArgumentError catch (error) {
-      _showMessage(error.message?.toString() ?? 'قيمة غير صالحة.');
+      _showMessage(error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount);
     }
   }
 
@@ -2781,15 +2833,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     } on FormatException catch (error) {
       _showMessage(error.message);
     } on ArgumentError catch (error) {
-      _showMessage(error.message?.toString() ?? 'قيمة غير صالحة.');
+      _showMessage(error.message?.toString() ?? AppLocalizations.of(context).businessInvalidAmount);
     }
   }
 
   Widget _accountSearchField() => TextField(
     key: const Key('owner-account-search'),
-    decoration: const InputDecoration(
+    decoration: InputDecoration(
       prefixIcon: Icon(Icons.search),
-      labelText: 'بحث بالاسم أو الهاتف أو الرمز',
+      labelText: AppLocalizations.of(context).businessSearchByNamePhoneCode,
       border: OutlineInputBorder(),
     ),
     onChanged: (value) =>
@@ -2823,13 +2875,18 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('كشف حساب $accountType — $accountName'),
+        title: Text(
+          AppLocalizations.of(context).businessAccountStatement(
+            accountType,
+            accountName,
+          ),
+        ),
         content: SizedBox(
           width: 640,
           height: 420,
           child: orderedEntries.isEmpty
-              ? const Center(
-                  child: Text('لا توجد حركات حساب محلية لهذا الطرف.'),
+              ? Center(
+                  child: Text(AppLocalizations.of(context).businessNoAccountMovements),
                 )
               : ListView.separated(
                   itemCount: orderedEntries.length,
@@ -2838,11 +2895,13 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                     final entry = orderedEntries[index];
                     final balance = entry['balance'];
                     return ListTile(
-                      title: Text(_text(entry, 'type')),
+                      title: Text(_entryTypeLabel(_text(entry, 'type'))),
                       subtitle: Text(
                         '${_text(entry, 'description')}\n'
-                        '${_text(entry, 'created_at')} · '
-                        'مرجع: ${_text(entry, 'reference_id')}',
+                        '${formatLtrIdentifier(formatDisplayDateTime(entry['created_at']))} · ' +
+                        AppLocalizations.of(context).businessReferenceLabel(
+                          _text(entry, 'reference_id'),
+                        ),
                       ),
                       isThreeLine: true,
                       trailing: Column(
@@ -2852,8 +2911,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                           Text(_amount(entry['amount'])),
                           Text(
                             balance == null
-                                ? 'الرصيد: —'
-                                : 'الرصيد: ${_amount(balance)}',
+                                ? AppLocalizations.of(context).businessBalanceEmpty
+                                : AppLocalizations.of(context).businessBalanceLabel(
+                                    _amount(balance),
+                                  ),
                           ),
                         ],
                       ),
@@ -2864,7 +2925,7 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إغلاق'),
+            child: Text(AppLocalizations.of(context).businessClose),
           ),
         ],
       ),
@@ -2879,8 +2940,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final payments = records['customer_payments']!;
     final ledgers = records['customer_ledgers']!;
     return [
-      _summary('العملاء النشطون', _activeCount(allCustomers).toString()),
-      _summary('دفعات مسجلة', payments.length.toString()),
+      _summary(AppLocalizations.of(context).businessActiveCustomers, _activeCount(allCustomers).toString()),
+      _summary(AppLocalizations.of(context).businessPaymentsRecorded, payments.length.toString()),
       _accountSearchField(),
       if (customers.isEmpty) _emptyState(),
       ...customers.map((customer) {
@@ -2892,25 +2953,27 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           child: ListTile(
             title: Text(_text(customer, 'name')),
             subtitle: Text(
-              'الهاتف: ${_text(customer, 'phone')} · '
-              'الدين: ${_amount(customer['current_debt'])} · '
-              'الرصيد الدائن: ${_amount(customer['credit_balance'])}',
+              AppLocalizations.of(context).businessCustomerSubtitle(
+                formatLtrIdentifier(_text(customer, 'phone')),
+                _amount(customer['current_debt']),
+                _amount(customer['credit_balance']),
+              ),
             ),
             trailing: Wrap(
               children: [
                 IconButton(
                   key: Key('customer-statement-$customerId'),
-                  tooltip: 'كشف حساب العميل',
+                  tooltip: AppLocalizations.of(context).businessCustomerStatement,
                   onPressed: () => _showAccountStatement(
                     accountName: _text(customer, 'name'),
-                    accountType: 'العميل',
+                    accountType: AppLocalizations.of(context).businessCustomer,
                     entries: statement,
                   ),
                   icon: const Icon(Icons.receipt_long_outlined),
                 ),
                 IconButton(
                   key: Key('customer-edit-$customerId'),
-                  tooltip: 'تعديل بيانات العميل',
+                  tooltip: AppLocalizations.of(context).businessEditCustomer,
                   onPressed: () => _editCustomer(customer),
                   icon: const Icon(Icons.edit_outlined),
                 ),
@@ -2945,12 +3008,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     }
 
     return [
-      _summary('الموردون النشطون', _activeCount(allSuppliers).toString()),
+      _summary(AppLocalizations.of(context).businessActiveSuppliers, _activeCount(allSuppliers).toString()),
       _summary(
-        'المشتريات غير المحذوفة',
+        AppLocalizations.of(context).businessUnreceivedPurchases,
         purchases.where((row) => row['deleted_at'] == null).length.toString(),
       ),
-      _summary('دفعات الموردين', supplierPayments.length.toString()),
+      _summary(AppLocalizations.of(context).businessSupplierPayments, supplierPayments.length.toString()),
       _accountSearchField(),
       if (suppliers.isEmpty && purchases.isEmpty) _emptyState(),
       ...purchases.map((purchase) {
@@ -2996,12 +3059,17 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
             key: Key('owner-purchase-details-${purchaseId ?? ''}'),
             title: Text(_text(purchase, 'purchase_number')),
             subtitle: Text(
-              'المورد: ${supplier == null ? '—' : _text(supplier, 'name')} · الإجمالي: ${_amount(purchase['total_amount'])} · المتبقي: ${_amount(purchase['remaining_amount'])} · الحالة: ${_text(purchase, 'status')}',
+              AppLocalizations.of(context).businessPurchaseSummary(
+                supplier == null ? '—' : _text(supplier, 'name'),
+                _amount(purchase['total_amount']),
+                _amount(purchase['remaining_amount']),
+                _statusLabel(_text(purchase, 'status')),
+              ),
             ),
             children: [
               if (lines.isEmpty)
-                const ListTile(
-                  title: Text('لا توجد تفاصيل أصناف محلية لهذا الشراء.'),
+                ListTile(
+                  title: Text(AppLocalizations.of(context).businessNoPurchaseDetails),
                 ),
               ...lines.map((line) {
                 final lineId = line['id']?.toString();
@@ -3019,7 +3087,12 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                   dense: true,
                   title: Text(productName(line['product_id'])),
                   subtitle: Text(
-                    'المطلوب: ${_amount(line['quantity'])} · المقبول: ${_sum(relatedLineReceipts.map((row) => row['accepted_quantity']))} · المرفوض: ${_sum(relatedLineReceipts.map((row) => row['rejected_quantity']))} · المغلق: ${_sum(relatedLineClosures.map((row) => row['quantity']))}',
+                    AppLocalizations.of(context).businessPurchaseLineSummary(
+                      _amount(line['quantity']),
+                      _sum(relatedLineReceipts.map((row) => row['accepted_quantity'])),
+                      _sum(relatedLineReceipts.map((row) => row['rejected_quantity'])),
+                      _sum(relatedLineClosures.map((row) => row['quantity'])),
+                    ),
                   ),
                 );
               }),
@@ -3027,16 +3100,27 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.inventory_2_outlined),
-                  title: Text('سجلات الاستلام: ${purchaseReceipts.length}'),
+                  title: Text(
+                    AppLocalizations.of(context).businessReceiptsTitle(
+                      purchaseReceipts.length.toString(),
+                    ),
+                  ),
                   subtitle: Text(
-                    'الكمية المقبولة: ${_sum(relatedReceiptItems.map((row) => row['accepted_quantity']))} · المرفوضة: ${_sum(relatedReceiptItems.map((row) => row['rejected_quantity']))}',
+                    AppLocalizations.of(context).businessReceiptSummary(
+                      _sum(relatedReceiptItems.map((row) => row['accepted_quantity'])),
+                      _sum(relatedReceiptItems.map((row) => row['rejected_quantity'])),
+                    ),
                   ),
                 ),
               if (purchaseClosures.isNotEmpty)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.lock_outline),
-                  title: Text('إغلاقات المتبقي: ${purchaseClosures.length}'),
+                  title: Text(
+                    AppLocalizations.of(context).businessClosuresTitle(
+                      purchaseClosures.length.toString(),
+                    ),
+                  ),
                   subtitle: Text(
                     purchaseClosures
                         .map((row) => _text(row, 'reason'))
@@ -3048,7 +3132,11 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.edit_note),
-                  title: Text('تعديلات موثقة: ${purchaseAmendments.length}'),
+                  title: Text(
+                    AppLocalizations.of(context).businessAmendmentsTitle(
+                      purchaseAmendments.length.toString(),
+                    ),
+                  ),
                   subtitle: Text(
                     purchaseAmendments
                         .map((row) => _text(row, 'reason'))
@@ -3060,9 +3148,15 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.assignment_return_outlined),
-                  title: Text('مرتجعات المشتريات: ${purchaseReturns.length}'),
+                  title: Text(
+                    AppLocalizations.of(context).businessPurchaseReturnsTitle(
+                      purchaseReturns.length.toString(),
+                    ),
+                  ),
                   subtitle: Text(
-                    'إجمالي قيمة المرتجعات المسجلة: ${_sum(relatedReturnItems.map((row) => row['line_total']))}',
+                    AppLocalizations.of(context).businessReturnsTotal(
+                      _sum(relatedReturnItems.map((row) => row['line_total'])),
+                    ),
                   ),
                 ),
             ],
@@ -3070,9 +3164,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
         );
       }),
       if (suppliers.isNotEmpty)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 12),
-          child: Text('أرصدة الموردين'),
+          child: Text(AppLocalizations.of(context).businessSuppliersBalances),
         ),
       ...suppliers.map((supplier) {
         final supplierId = supplier['id']?.toString();
@@ -3083,23 +3177,26 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
           child: ListTile(
             title: Text(_text(supplier, 'name')),
             subtitle: Text(
-              'الهاتف: ${_text(supplier, 'phone')} · الدين: ${_amount(supplier['current_debt'])}',
+              AppLocalizations.of(context).businessSupplierSubtitle(
+                formatLtrIdentifier(_text(supplier, 'phone')),
+                _amount(supplier['current_debt']),
+              ),
             ),
             trailing: Wrap(
               children: [
                 IconButton(
                   key: Key('supplier-statement-${supplierId ?? ''}'),
-                  tooltip: 'كشف حساب المورد',
+                  tooltip: AppLocalizations.of(context).businessSupplierStatement,
                   onPressed: () => _showAccountStatement(
                     accountName: _text(supplier, 'name'),
-                    accountType: 'المورد',
+                    accountType: AppLocalizations.of(context).businessSupplier,
                     entries: statement,
                   ),
                   icon: const Icon(Icons.receipt_long_outlined),
                 ),
                 IconButton(
                   key: Key('supplier-edit-${supplierId ?? ''}'),
-                  tooltip: 'تعديل بيانات المورد',
+                  tooltip: AppLocalizations.of(context).businessEditSupplier,
                   onPressed: () => _editSupplier(supplier),
                   icon: const Icon(Icons.edit_outlined),
                 ),
@@ -3115,10 +3212,10 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final expenses = records['expenses']!;
     final revenues = records['revenues']!;
     return [
-      _summary('المصروفات', _sum(expenses.map((row) => row['amount']))),
-      _summary('الإيرادات الأخرى', _sum(revenues.map((row) => row['amount']))),
+      _summary(AppLocalizations.of(context).businessSummaryExpenses, _sum(expenses.map((row) => row['amount']))),
+      _summary(AppLocalizations.of(context).businessSummaryOtherRevenue, _sum(revenues.map((row) => row['amount']))),
       _summary(
-        'قيود دفتر الأستاذ',
+        AppLocalizations.of(context).businessAccounting,
         records['journal_entries']!.length.toString(),
       ),
       if (expenses.isEmpty && revenues.isEmpty) _emptyState(),
@@ -3160,29 +3257,31 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     final expenses = records['expenses']!;
     final otherRevenues = records['revenues']!;
     return [
-      _summary('مبيعات', _sum(sales.map((row) => row['total_amount']))),
-      _summary('مرتجعات بيع', _sum(returns.map((row) => row['total_amount']))),
-      _summary('مشتريات', _sum(purchases.map((row) => row['total_amount']))),
-      _summary('مصروفات', _sum(expenses.map((row) => row['amount']))),
-      _summary('إيرادات أخرى', _sum(otherRevenues.map((row) => row['amount']))),
-      const Padding(
+      _summary(AppLocalizations.of(context).businessSummarySales, _sum(sales.map((row) => row['total_amount']))),
+      _summary(AppLocalizations.of(context).businessSummarySalesReturns, _sum(returns.map((row) => row['total_amount']))),
+      _summary(AppLocalizations.of(context).businessSummaryPurchases, _sum(purchases.map((row) => row['total_amount']))),
+      _summary(AppLocalizations.of(context).businessExpenses, _sum(expenses.map((row) => row['amount']))),
+      _summary(AppLocalizations.of(context).businessOtherRevenue, _sum(otherRevenues.map((row) => row['amount']))),
+      Padding(
         padding: EdgeInsets.only(top: 8),
         child: Text(
-          'هذا ملخص محلي للسجلات المتزامنة، وليس بديلاً عن التقارير '
-          'المحاسبية المعتمدة أو حساب صافي الربح.',
+          AppLocalizations.of(context).businessLocalSummaryNote,
         ),
       ),
     ];
   }
 
   Widget _summary(String title, String value) => Card(
-    child: ListTile(title: Text(title), trailing: Text(value)),
+    child: ListTile(
+      title: Text(title, overflow: TextOverflow.ellipsis),
+      trailing: Text(value, overflow: TextOverflow.ellipsis),
+    ),
   );
 
-  Widget _emptyState() => const Card(
+  Widget _emptyState() => Card(
     child: Padding(
       padding: EdgeInsets.all(16),
-      child: Text('لا توجد سجلات محلية. نفّذ مزامنة بعد اعتماد الجهاز.'),
+      child: Text(AppLocalizations.of(context).businessNoLocalRecords),
     ),
   );
 
@@ -3230,7 +3329,8 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     return value == null || value.toString().isEmpty ? '—' : value.toString();
   }
 
-  String _amount(Object? value) => _decimal(value).toString();
+  String _amount(Object? value) =>
+      formatDisplayDecimal(_decimal(value));
 
   String _unitFactorAmount(Object? value) {
     final text = switch (value) {
@@ -3238,7 +3338,9 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
       final num number => number.toString(),
       _ => value.toString(),
     };
-    return FixedDecimal.parse(text, scale: 6, precision: 18).toString();
+    return formatDisplayDecimal(
+      FixedDecimal.parse(text, scale: 6, precision: 18),
+    );
   }
 
   FixedDecimal _decimal(Object? value) {
@@ -3255,6 +3357,128 @@ class _OwnerBusinessModulePageState extends State<OwnerBusinessModulePage> {
     for (final value in values) {
       total += _decimal(value);
     }
-    return total.toString();
+    return formatDisplayDecimal(total);
+  }
+
+  String _locationName(
+    List<Map<String, dynamic>> locations,
+    Object? locationId,
+  ) {
+    final location = _findById(locations, locationId);
+    return location == null ? '—' : _text(location, 'name');
+  }
+
+  Widget _productMeta(String label, String value) {
+    return Text(
+      '$label: $value',
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  String _statusLabel(String status) {
+    final l10n = AppLocalizations.of(context);
+    return switch (status) {
+      'DRAFT' => l10n.businessStatusDraft,
+      'IN_TRANSIT' => l10n.businessStatusInTransit,
+      'PARTIALLY_RECEIVED' => l10n.businessStatusPartiallyReceived,
+      'RECEIVED' => l10n.businessStatusReceived,
+      'CLOSED' => l10n.businessStatusClosed,
+      'COUNTING' => l10n.businessStatusCounting,
+      'SUBMITTED' => l10n.businessStatusSubmitted,
+      'APPROVED' => l10n.businessStatusApproved,
+      'CANCELLED' => l10n.businessStatusCancelled,
+      'DELETED' => l10n.businessStatusDeleted,
+      'PAID' => l10n.businessStatusPaid,
+      'PARTIAL' => l10n.businessStatusPartial,
+      'CREDIT' => l10n.businessStatusCredit,
+      'UNPAID' => l10n.businessStatusUnpaid,
+      'REFUNDED' => l10n.businessStatusRefunded,
+      _ => status,
+    };
+  }
+
+  String _countModeLabel(String mode) {
+    final l10n = AppLocalizations.of(context);
+    return switch (mode) {
+      'FULL' => l10n.businessCountModeFull,
+      'PARTIAL' => l10n.businessCountModePartial,
+      _ => mode,
+    };
+  }
+
+  String _alertTypeLabel(String type) {
+    final l10n = AppLocalizations.of(context);
+    return switch (type) {
+      'LOW_STOCK' => l10n.businessAlertLowStock,
+      _ => type,
+    };
+  }
+
+  String _entryTypeLabel(String type) {
+    final l10n = AppLocalizations.of(context);
+    return switch (type) {
+      'SALE' => l10n.businessEntryTypeSale,
+      'INVOICE' => l10n.businessEntryTypeInvoice,
+      'PAYMENT' => l10n.businessEntryTypePayment,
+      'PURCHASE' => l10n.businessEntryTypePurchase,
+      'RETURN' => l10n.businessEntryTypeReturn,
+      _ => type,
+    };
+  }
+
+  String _operationLabel(SyncOperationType type) {
+    final l10n = AppLocalizations.of(context);
+    return switch (type) {
+      SyncOperationType.productCreate => l10n.businessOperationProductCreate,
+      SyncOperationType.productUpdate => l10n.businessOperationProductUpdate,
+      SyncOperationType.productPriceUpdate =>
+        l10n.businessOperationProductPriceUpdate,
+      SyncOperationType.productUnitUpsert =>
+        l10n.businessOperationProductUnitUpsert,
+      SyncOperationType.supplierCreate => l10n.businessOperationSupplierCreate,
+      SyncOperationType.supplierUpdate => l10n.businessOperationSupplierUpdate,
+      SyncOperationType.purchaseCreate => l10n.businessOperationPurchaseCreate,
+      SyncOperationType.purchaseReceipt =>
+        l10n.businessOperationPurchaseReceipt,
+      SyncOperationType.purchaseReturn => l10n.businessOperationPurchaseReturn,
+      SyncOperationType.purchaseAmendment =>
+        l10n.businessOperationPurchaseAmendment,
+      SyncOperationType.purchaseCloseRemaining =>
+        l10n.businessOperationPurchaseCloseRemaining,
+      SyncOperationType.supplierPayment =>
+        l10n.businessOperationSupplierPayment,
+      SyncOperationType.customerCreate => l10n.businessOperationCustomerCreate,
+      SyncOperationType.customerUpdate => l10n.businessOperationCustomerUpdate,
+      SyncOperationType.customerPayment =>
+        l10n.businessOperationCustomerPayment,
+      SyncOperationType.customerReturnSettlement =>
+        l10n.businessOperationCustomerReturnSettlement,
+      SyncOperationType.expenseCreate => l10n.businessOperationExpenseCreate,
+      SyncOperationType.revenueCreate => l10n.businessOperationRevenueCreate,
+      SyncOperationType.stockAdjustment =>
+        l10n.businessOperationStockAdjustment,
+      SyncOperationType.stockTransferCreate =>
+        l10n.businessOperationStockTransferCreate,
+      SyncOperationType.stockTransferSend =>
+        l10n.businessOperationStockTransferSend,
+      SyncOperationType.stockTransferReceive =>
+        l10n.businessOperationStockTransferReceive,
+      SyncOperationType.stockTransferCancel =>
+        l10n.businessOperationStockTransferCancel,
+      SyncOperationType.inventoryCountCreate =>
+        l10n.businessOperationInventoryCountCreate,
+      SyncOperationType.inventoryCountRecord =>
+        l10n.businessOperationInventoryCountRecord,
+      SyncOperationType.inventoryCountSubmit =>
+        l10n.businessOperationInventoryCountSubmit,
+      SyncOperationType.inventoryCountApprove =>
+        l10n.businessOperationInventoryCountApprove,
+      SyncOperationType.inventoryCountCancel =>
+        l10n.businessOperationInventoryCountCancel,
+      _ => l10n.businessOperationOther,
+    };
   }
 }

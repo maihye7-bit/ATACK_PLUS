@@ -1,4 +1,6 @@
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/atack_database.dart';
+import 'package:atack_plus/src/display_format.dart';
 import 'package:atack_plus/src/fixed4.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/local_business_store.dart';
@@ -43,35 +45,32 @@ class _SellerBusinessPageState extends State<SellerBusinessPage>
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('المبيعات والمرتجعات'),
-          bottom: TabBar(
-            controller: _tabs,
-            tabs: const [
-              Tab(text: 'بيع جديد'),
-              Tab(text: 'مرتجع مبيعات'),
-            ],
-          ),
-        ),
-        body: TabBarView(
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).sellerSalesReturns),
+        bottom: TabBar(
           controller: _tabs,
-          children: [
-            _SaleTab(
-              storeId: widget.storeId,
-              userId: widget.userId,
-              store: _store,
-              database: widget.database,
-            ),
-            _ReturnTab(
-              storeId: widget.storeId,
-              userId: widget.userId,
-              store: _store,
-            ),
+          tabs: [
+            Tab(text: AppLocalizations.of(context).sellerNewSale),
+            Tab(child: Text(AppLocalizations.of(context).sellerReturnProcess)),
           ],
         ),
+      ),
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+          _SaleTab(
+            storeId: widget.storeId,
+            userId: widget.userId,
+            store: _store,
+            database: widget.database,
+          ),
+          _ReturnTab(
+            storeId: widget.storeId,
+            userId: widget.userId,
+            store: _store,
+          ),
+        ],
       ),
     );
   }
@@ -203,7 +202,7 @@ class _SaleTabState extends State<_SaleTab> {
   Future<void> _composeSale(_LocalBusinessData data) async {
     final locationId = _defaultLocationId(data);
     if (locationId == null) {
-      _showMessage('لا يوجد مستودع نشط متاح محلياً. نفّذ المزامنة أولاً.');
+      _showMessage(AppLocalizations.of(context).sellerNoWarehouse);
       return;
     }
     final draft = await showDialog<_SaleDraft>(
@@ -245,7 +244,7 @@ class _SaleTabState extends State<_SaleTab> {
         paidAmount: Fixed4.parse(draft.payload['paid_amount']! as String),
       );
     } on LocalSaleException catch (error) {
-      _showMessage(_localSaleMessage(error.code));
+      _showMessage(_localSaleMessage(context, error.code));
       return;
     }
     final pending = await widget.store.pendingOperations(widget.storeId);
@@ -253,7 +252,7 @@ class _SaleTabState extends State<_SaleTab> {
     setState(() {
       _data = Future.value(data.withPendingOperations(pending));
     });
-    _showMessage('حُفظت الفاتورة محلياً وستُرسل عند المزامنة.');
+    _showMessage(AppLocalizations.of(context).sellerSaveInvoiceSuccess);
   }
 
   String? _defaultLocationId(_LocalBusinessData data) {
@@ -288,7 +287,7 @@ class _SaleTabState extends State<_SaleTab> {
       future: _data,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(child: Text('تعذر قراءة الكتالوج المحلي.'));
+                      return Center(child: Text(AppLocalizations.of(context).sellerReadCatalogError));
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -300,27 +299,27 @@ class _SaleTabState extends State<_SaleTab> {
             FilledButton.icon(
               onPressed: () => _composeSale(data),
               icon: const Icon(Icons.point_of_sale),
-              label: const Text('إنشاء فاتورة بيع دون اتصال'),
+              label: Text(AppLocalizations.of(context).sellerOfflineInvoice),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: _refresh,
               icon: const Icon(Icons.refresh),
-              label: const Text('تحديث البيانات المحلية'),
+              label: Text(AppLocalizations.of(context).sellerUpdateLocalData),
             ),
             const SizedBox(height: 12),
             Text(
-              'المنتجات المحلية: ${data.products.where((row) => row['is_active'] != false).length}',
+              AppLocalizations.of(context).sellerLocalProductsCount(data.products.where((row) => row['is_active'] != false).length),
             ),
             Text(
-              'فواتير بانتظار المزامنة: ${data.pending.where((op) => op.operationType == SyncOperationType.saleInvoice).length}',
+              AppLocalizations.of(context).sellerPendingInvoicesCount(data.pending.where((op) => op.operationType == SyncOperationType.saleInvoice).length),
             ),
             if (data.products.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
-                    'لا يوجد كتالوج محلي. اتصل بالإنترنت ونفّذ المزامنة أولاً.',
+                    AppLocalizations.of(context).sellerNoLocalCatalog,
                   ),
                 ),
               ),
@@ -412,7 +411,7 @@ class _SaleDialogState extends State<_SaleDialog> {
   void _addLine() {
     final unit = _selectedUnit;
     if (unit == null) {
-      setState(() => _error = 'اختر صنفاً ووحدة بيع.');
+      setState(() => _error = AppLocalizations.of(context).sellerSelectProductAndUnit);
       return;
     }
     _addUnitLine(unit);
@@ -421,7 +420,7 @@ class _SaleDialogState extends State<_SaleDialog> {
   void _addBarcodeLine() {
     final barcode = _productSearchController.text.trim();
     if (barcode.isEmpty) {
-      setState(() => _error = 'امسح باركود المنتج أو أدخله أولاً.');
+      setState(() => _error = AppLocalizations.of(context).sellerScanBarcodeFirst);
       return;
     }
     final matches = widget.products
@@ -435,8 +434,8 @@ class _SaleDialogState extends State<_SaleDialog> {
     if (matches.length != 1) {
       setState(
         () => _error = matches.isEmpty
-            ? 'الباركود غير موجود في بيانات المتجر المحلية.'
-            : 'الباركود مكرر في البيانات المحلية؛ حدّث قائمة المنتجات.',
+            ? AppLocalizations.of(context).sellerBarcodeNotFound
+            : AppLocalizations.of(context).sellerBarcodeDuplicate
       );
       return;
     }
@@ -447,7 +446,7 @@ class _SaleDialogState extends State<_SaleDialog> {
           candidate.productId == productId && candidate.unitId == primaryUnitId,
     );
     if (unit.length != 1) {
-      setState(() => _error = 'الوحدة أو السعر الأساسي غير متاح محلياً.');
+      setState(() => _error = AppLocalizations.of(context).sellerUnitNotConfigured);
       return;
     }
     _addUnitLine(unit.single);
@@ -464,7 +463,7 @@ class _SaleDialogState extends State<_SaleDialog> {
     try {
       final quantity = Fixed4.parse(_quantityController.text);
       if (quantity <= Fixed4.zero) {
-        setState(() => _error = 'يجب أن تكون الكمية أكبر من صفر.');
+        setState(() => _error = AppLocalizations.of(context).sellerQuantityPositive);
         return;
       }
       setState(() {
@@ -480,26 +479,26 @@ class _SaleDialogState extends State<_SaleDialog> {
           ),
         );
         _quantityController.text = '1';
-        _paidController.text = _total.toString();
+        _paidController.text = formatDisplayNumber(_total);
         _error = null;
       });
     } on FormatException {
-      setState(() => _error = 'أدخل كمية عشرية صحيحة حتى أربع منازل.');
+      setState(() => _error = AppLocalizations.of(context).sellerQuantityDecimal);
     } on RangeError {
-      setState(() => _error = 'قيمة الكمية خارج النطاق المسموح.');
+      setState(() => _error = AppLocalizations.of(context).sellerQuantityRange);
     }
   }
 
   void _removeLine(int index) {
     setState(() {
       _cart.removeAt(index);
-      _paidController.text = _total.toString();
+      _paidController.text = formatDisplayNumber(_total);
     });
   }
 
   void _submit() {
     if (_cart.isEmpty) {
-      setState(() => _error = 'أضف صنفاً واحداً على الأقل.');
+      setState(() => _error = AppLocalizations.of(context).sellerAtLeastOneItem);
       return;
     }
     try {
@@ -511,12 +510,12 @@ class _SaleDialogState extends State<_SaleDialog> {
       );
       if (paid < Fixed4.zero || paid > total) {
         setState(
-          () => _error = 'المبلغ المدفوع يجب أن يكون بين صفر والإجمالي.',
+          () => _error = AppLocalizations.of(context).sellerPaidRange,
         );
         return;
       }
       if (paid < total && _selectedCustomerId == null) {
-        setState(() => _error = 'اختر عميلاً للبيع الآجل.');
+        setState(() => _error = AppLocalizations.of(context).sellerSelectCustomer);
         return;
       }
 
@@ -555,9 +554,9 @@ class _SaleDialogState extends State<_SaleDialog> {
         ),
       );
     } on FormatException {
-      setState(() => _error = 'أدخل مبلغاً عشرياً صحيحاً حتى أربع منازل.');
+      setState(() => _error = AppLocalizations.of(context).sellerAmountDecimal);
     } on RangeError {
-      setState(() => _error = 'قيمة المبلغ خارج النطاق المسموح.');
+      setState(() => _error = AppLocalizations.of(context).sellerAmountRange);
     }
   }
 
@@ -567,11 +566,11 @@ class _SaleDialogState extends State<_SaleDialog> {
     final visibleUnits = _visibleUnits;
     if (_selectedUnitKey == null && units.isNotEmpty && _productQuery.isEmpty) {
       _selectedUnitKey = units.first.key;
-      _paidController.text = _total.toString();
+      _paidController.text = formatDisplayNumber(_total);
     }
     final selectedUnit = _selectedUnit;
     return AlertDialog(
-      title: const Text('فاتورة بيع جديدة'),
+      title: Text(AppLocalizations.of(context).sellerNewInvoice),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
@@ -583,8 +582,8 @@ class _SaleDialogState extends State<_SaleDialog> {
                 key: const Key('seller-product-search'),
                 controller: _productSearchController,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: 'ابحث عن المنتج أو امسح الباركود',
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context).sellerSearchProduct,
                   prefixIcon: Icon(Icons.search),
                 ),
                 onChanged: (value) {
@@ -603,18 +602,21 @@ class _SaleDialogState extends State<_SaleDialog> {
                 child: TextButton.icon(
                   onPressed: _addBarcodeLine,
                   icon: const Icon(Icons.barcode_reader),
-                  label: const Text('إضافة بالباركود'),
+                  label: Text(AppLocalizations.of(context).sellerAddByBarcode),
                 ),
               ),
               DropdownButtonFormField<String>(
                 initialValue: _visibleSelectedUnitKey,
-                decoration: const InputDecoration(labelText: 'الصنف والوحدة'),
+                isExpanded: true,
+                decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerUnitPrice),
                 items: visibleUnits
                     .map(
                       (unit) => DropdownMenuItem(
                         value: unit.key,
                         child: Text(
-                          '${unit.productName} · ${unit.unitId} · ${unit.price}',
+                          '${unit.productName} · ${unit.unitId} · ${formatDisplayNumber(unit.price)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     )
@@ -625,7 +627,7 @@ class _SaleDialogState extends State<_SaleDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'سعر البيع المعتمد: ${selectedUnit?.price ?? '—'} دج',
+                                  AppLocalizations.of(context).sellerApprovedPrice(selectedUnit == null ? '—' : formatDisplayNumber(selectedUnit.price)),
                 key: const Key('seller-approved-sale-price'),
               ),
               const SizedBox(height: 8),
@@ -637,12 +639,12 @@ class _SaleDialogState extends State<_SaleDialog> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(labelText: 'الكمية'),
+                      decoration: InputDecoration(labelText: AppLocalizations.of(context).businessQuantity),
                     ),
                   ),
                   const SizedBox(width: 8),
                   IconButton.filledTonal(
-                    tooltip: 'إضافة الصنف',
+                    tooltip: AppLocalizations.of(context).sellerAddItem,
                     onPressed: _addLine,
                     icon: const Icon(Icons.add),
                   ),
@@ -654,7 +656,7 @@ class _SaleDialogState extends State<_SaleDialog> {
                   dense: true,
                   title: Text(entry.$2.productName),
                   subtitle: Text(
-                    '${entry.$2.quantity} × ${entry.$2.unitPrice} '
+                    '${formatDisplayNumber(entry.$2.quantity)} × ${formatDisplayNumber(entry.$2.unitPrice)} '
                     '(${entry.$2.unitId})',
                   ),
                   trailing: IconButton(
@@ -664,21 +666,26 @@ class _SaleDialogState extends State<_SaleDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text('الإجمالي: ${_total.toString()} دج'),
+              Text(AppLocalizations.of(context).sellerTotalAmount(formatDisplayNumber(_total))),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _selectedCustomerId ?? '',
-                decoration: const InputDecoration(
-                  labelText: 'العميل (مطلوب للبيع الآجل)',
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context).sellerCustomerCreditLabel,
                 ),
                 items: [
-                  const DropdownMenuItem(value: '', child: Text('بيع نقدي')),
+                  DropdownMenuItem(value: '', child: Text(AppLocalizations.of(context).sellerCash)),
                   ...widget.customers
                       .where((customer) => customer['is_active'] != false)
                       .map(
                         (customer) => DropdownMenuItem(
                           value: customer['id']! as String,
-                          child: Text(customer['name']! as String),
+                          child: Text(
+                            customer['name']! as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                 ],
@@ -694,9 +701,9 @@ class _SaleDialogState extends State<_SaleDialog> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'المبلغ المقبوض',
-                  suffixText: 'دج',
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context).sellerPaidAmount,
+                  suffixText: AppLocalizations.of(context).currencySymbol,
                 ),
               ),
               if (_error != null) ...[
@@ -713,9 +720,9 @@ class _SaleDialogState extends State<_SaleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('إلغاء'),
+          child: Text(AppLocalizations.of(context).sellerCancel),
         ),
-        FilledButton(onPressed: _submit, child: const Text('حفظ محلياً')),
+        FilledButton(onPressed: _submit, child: Text(AppLocalizations.of(context).businessSave)),
       ],
     );
   }
@@ -773,8 +780,8 @@ class _ReturnTabState extends State<_ReturnTab> {
       _data = Future.value(data.withPendingOperations(pending));
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('حُفظ المرتجع محلياً وسيُرسل عند المزامنة.'),
+      SnackBar(
+        content: Text(AppLocalizations.of(context).sellerReturnSuccess),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -786,7 +793,7 @@ class _ReturnTabState extends State<_ReturnTab> {
       future: _data,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(child: Text('تعذر قراءة سجل الفواتير المحلي.'));
+          return Center(child: Text(AppLocalizations.of(context).sellerReadInvoicesError));
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -798,17 +805,17 @@ class _ReturnTabState extends State<_ReturnTab> {
             FilledButton.icon(
               onPressed: () => _composeReturn(data),
               icon: const Icon(Icons.assignment_return_outlined),
-              label: const Text('تسجيل مرتجع مبيعات'),
+              label: Text(AppLocalizations.of(context).sellerRegisterReturn),
             ),
             const SizedBox(height: 12),
             Text(
-              'فواتير البيع المتاحة محلياً: ${data.invoices.where((row) => row['type'] == 'SALE' && row['status'] != 'CANCELLED').length}',
+              AppLocalizations.of(context).sellerAvailableInvoicesCount(data.invoices.where((row) => row['type'] == 'SALE' && row['status'] != 'CANCELLED').length),
             ),
             if (data.invoices.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('لا توجد فواتير محلية. نفّذ المزامنة أولاً.'),
+                  child: Text(AppLocalizations.of(context).sellerNoInvoices),
                 ),
               ),
           ],
@@ -965,7 +972,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
     final lineId = _invoiceItemId;
     final reason = _reasonController.text.trim();
     if (invoiceId == null || lineId == null || reason.isEmpty) {
-      setState(() => _error = 'اختر الفاتورة والصنف وأدخل سبب المرتجع.');
+      setState(() => _error = AppLocalizations.of(context).sellerReturnSelect);
       return;
     }
     try {
@@ -973,7 +980,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       final line = _eligibleLines.firstWhere((item) => item['id'] == lineId);
       final remaining = Fixed4.parse(_remaining(line));
       if (quantity <= Fixed4.zero || quantity > remaining) {
-        setState(() => _error = 'الكمية تتجاوز المتبقي غير المرتجع.');
+      setState(() => _error = AppLocalizations.of(context).sellerReturnQtyExceeds);
         return;
       }
       final product = widget.products.firstWhere(
@@ -982,7 +989,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       );
       final productId = line['product_id'];
       if (productId is! String || product.isEmpty) {
-        setState(() => _error = 'بيانات المنتج غير متاحة محلياً.');
+        setState(() => _error = AppLocalizations.of(context).sellerItemUnavailable);
         return;
       }
       final operationId = _uuid.v4();
@@ -1012,11 +1019,11 @@ class _ReturnDialogState extends State<_ReturnDialog> {
         ),
       );
     } on FormatException {
-      setState(() => _error = 'أدخل كمية عشرية صحيحة حتى أربع منازل.');
+      setState(() => _error = AppLocalizations.of(context).sellerQuantityDecimal);
     } on RangeError {
-      setState(() => _error = 'قيمة الكمية خارج النطاق المسموح.');
+      setState(() => _error = AppLocalizations.of(context).sellerQuantityRange);
     } on StateError {
-      setState(() => _error = 'تعذر مطابقة سطر الفاتورة.');
+      setState(() => _error = AppLocalizations.of(context).sellerMatchInvoiceLineError);
     }
   }
 
@@ -1034,7 +1041,7 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       _invoiceItemId = lines.isEmpty ? null : lines.first['id']! as String;
     }
     return AlertDialog(
-      title: const Text('مرتجع مبيعات'),
+              title: Text(AppLocalizations.of(context).sellerReturnTitle),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
@@ -1044,14 +1051,19 @@ class _ReturnDialogState extends State<_ReturnDialog> {
             children: [
               DropdownButtonFormField<String>(
                 initialValue: _invoiceId,
-                decoration: const InputDecoration(
-                  labelText: 'الفاتورة الأصلية',
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context).salesInvoice,
                 ),
                 items: invoices
                     .map(
                       (invoice) => DropdownMenuItem(
                         value: invoice['id']! as String,
-                        child: Text(invoice['invoice_number']! as String),
+                        child: Text(
+                          invoice['invoice_number']! as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -1063,24 +1075,25 @@ class _ReturnDialogState extends State<_ReturnDialog> {
               ),
               const SizedBox(height: 8),
               if (_anonymousInvoice)
-                const InputDecorator(
-                  decoration: InputDecoration(labelText: 'تسوية المرتجع'),
+                InputDecorator(
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerReturnSettle),
                   child: Text(
-                    'التزام على المتجر — يسوّيه المالك نقداً مرة واحدة',
+                    AppLocalizations.of(context).sellerSettlementNote,
                   ),
                 )
               else
                 DropdownButtonFormField<String>(
                   initialValue: _refundMethod,
-                  decoration: const InputDecoration(labelText: 'تسوية المرتجع'),
-                  items: const [
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerSettlementType),
+                  items: [
                     DropdownMenuItem(
                       value: 'CREDIT',
-                      child: Text('رصيد دائن للعميل'),
+                      child: Text(AppLocalizations.of(context).sellerCreditCustomer),
                     ),
                     DropdownMenuItem(
                       value: 'CASH',
-                      child: Text('خصم الدين ثم صرف المتبقي نقداً'),
+                      child: Text(AppLocalizations.of(context).sellerDiscountThenCash),
                     ),
                   ],
                   onChanged: (value) =>
@@ -1089,7 +1102,8 @@ class _ReturnDialogState extends State<_ReturnDialog> {
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _invoiceItemId,
-                decoration: const InputDecoration(labelText: 'سطر الفاتورة'),
+                isExpanded: true,
+                decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerInvoiceLine),
                 items: lines.map((line) {
                   final product = widget.products.firstWhere(
                     (item) => item['id'] == line['product_id'],
@@ -1098,7 +1112,9 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                   return DropdownMenuItem(
                     value: line['id']! as String,
                     child: Text(
-                      '${product['name'] ?? 'منتج'} · متبقٍ ${_remaining(line)}',
+                      AppLocalizations.of(context).sellerRemainingQty(product['name'] ?? AppLocalizations.of(context).sellerProduct, formatDisplayNumber(_remaining(line))),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   );
                 }).toList(),
@@ -1110,18 +1126,19 @@ class _ReturnDialogState extends State<_ReturnDialog> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'كمية المرتجع'),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerReturnQty),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _condition,
-                decoration: const InputDecoration(labelText: 'حالة البضاعة'),
-                items: const [
-                  DropdownMenuItem(value: 'GOOD', child: Text('صالحة للبيع')),
-                  DropdownMenuItem(value: 'DEFECTIVE', child: Text('معيبة')),
+                isExpanded: true,
+                decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerReturnCondition),
+                items: [
+                  DropdownMenuItem(value: 'GOOD', child: Text(AppLocalizations.of(context).sellerGoodCondition)),
+                  DropdownMenuItem(value: 'DEFECTIVE', child: Text(AppLocalizations.of(context).sellerDefective)),
                   DropdownMenuItem(
                     value: 'UNSALEABLE',
-                    child: Text('غير قابلة للبيع'),
+                    child: Text(AppLocalizations.of(context).sellerUnusable),
                   ),
                 ],
                 onChanged: (value) =>
@@ -1131,15 +1148,15 @@ class _ReturnDialogState extends State<_ReturnDialog> {
               TextField(
                 controller: _reasonController,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'سبب المرتجع'),
+                decoration: InputDecoration(labelText: AppLocalizations.of(context).sellerReturnReason),
               ),
               const SizedBox(height: 8),
               Text(
                 _effectiveRefundMethod == 'CASH'
-                    ? 'يُخصم المرتجع من الدين القائم أولاً، ويُصرف المتبقي نقداً.'
+                    ? AppLocalizations.of(context).sellerReturnDeductThenCash
                     : _effectiveRefundMethod == 'OWNER_SETTLEMENT'
-                    ? 'يُسجل المبلغ التزاماً على المتجر، ولا يُصرف إلا مرة واحدة من المالك.'
-                    : 'يُخصم المرتجع من الدين أولاً، ويُسجل المتبقي رصيداً دائناً للعميل.',
+                    ? AppLocalizations.of(context).sellerReturnStoreCommitment
+                    : AppLocalizations.of(context).sellerReturnDeductDebt,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
@@ -1155,9 +1172,9 @@ class _ReturnDialogState extends State<_ReturnDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('إلغاء'),
+          child: Text(AppLocalizations.of(context).sellerCancel),
         ),
-        FilledButton(onPressed: _submit, child: const Text('حفظ محلياً')),
+        FilledButton(onPressed: _submit, child: Text(AppLocalizations.of(context).businessSave)),
       ],
     );
   }
@@ -1289,20 +1306,20 @@ String _multiplyPrice(String price, String factor) {
       .toString();
 }
 
-String _localSaleMessage(String code) {
+String _localSaleMessage(BuildContext context, String code) {
   switch (code) {
     case LocalBusinessStore.insufficientStockCode:
-      return 'المخزون المحلي المتاح غير كافٍ لهذا الصنف. حدّث المزامنة قبل تسجيل البيع.';
+      return AppLocalizations.of(context).sellerStockInsufficient;
     case LocalBusinessStore.missingStockCode:
-      return 'لا يوجد رصيد محلي لهذا الصنف في المستودع المحدد. نفّذ المزامنة أولاً.';
+      return AppLocalizations.of(context).sellerNoStockAvailable;
     case LocalBusinessStore.unknownProductCode:
-      return 'الصنف غير متاح في الكتالوج المحلي. حدّث المزامنة أولاً.';
+      return AppLocalizations.of(context).sellerCatalogUnavailable;
     case LocalBusinessStore.unknownUnitCode:
-      return 'وحدة البيع غير مهيأة محلياً لهذا الصنف.';
+      return AppLocalizations.of(context).sellerUnitUnavailable;
     case LocalBusinessStore.creditRequiresCustomerCode:
-      return 'اختر عميلاً للبيع الآجل.';
+      return AppLocalizations.of(context).sellerSelectCustomer;
     default:
-      return 'تعذر حفظ الفاتورة محلياً. تحقق من البيانات وأعد المحاولة.';
+      return AppLocalizations.of(context).sellerSaveInvoiceError;
   }
 }
 

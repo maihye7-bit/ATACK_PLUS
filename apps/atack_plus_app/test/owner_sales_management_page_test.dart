@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/offline_store.dart';
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/owner_sales_management_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,6 +145,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('ar'),
         home: OwnerSalesManagementPage(
           storeId: _storeId,
           ownerUserId: _ownerId,
@@ -164,7 +168,7 @@ void main() {
     expect(find.text('إدارة المبيعات والفواتير'), findsOneWidget);
     expect(find.text('INV-0001'), findsOneWidget);
     expect(find.text('البائع الأول'), findsWidgets);
-    expect(find.text('120.0000'), findsWidgets);
+    expect(find.text('120'), findsWidgets);
 
     await tester.tap(find.text('INV-0001'));
     // Wait for the dialog route transition with bounded pumps; do not require
@@ -182,7 +186,13 @@ void main() {
     );
     expect(find.text('منظف أرضيات'), findsOneWidget);
     expect(find.text('RET-0001'), findsOneWidget);
-    expect(find.text('متبقي: 100.0000'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('المتبقي: 100'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('owner sales uses cached seller names while offline', (
@@ -221,6 +231,9 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('ar'),
         home: OwnerSalesManagementPage(
           storeId: _storeId,
           ownerUserId: _ownerId,
@@ -266,6 +279,9 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('ar'),
         home: OwnerSalesManagementPage(
           storeId: _storeId,
           ownerUserId: _ownerId,

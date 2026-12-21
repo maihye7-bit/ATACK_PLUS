@@ -344,7 +344,10 @@ class SyncEngine {
 
   Future<SyncRunResult> synchronize() async {
     if (!_rpcGateway.isAuthenticated) {
-      throw const AccountAuthFailure('سجّل الدخول قبل بدء المزامنة.');
+      throw const AccountAuthFailure(
+        'سجّل الدخول قبل بدء المزامنة.',
+        code: 'syncNotAuthenticated',
+      );
     }
 
     final stageDiagnostics = <SyncStageDiagnostic>[];

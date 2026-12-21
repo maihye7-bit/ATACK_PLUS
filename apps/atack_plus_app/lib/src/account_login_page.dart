@@ -1,4 +1,5 @@
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/app_design_system.dart';
 import 'package:atack_plus/src/seller_identity.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,9 +56,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     } on FormatException catch (error) {
       _showError(error.message);
     } on PostgrestException {
-      _showError(
-        'تعذر الاتصال بخدمة الحسابات. تحقق من الاتصال ثم أعد المحاولة.',
-      );
+      if (mounted) {
+        _showError(AppLocalizations.of(context).loginConnectionError);
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -72,30 +73,27 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
-            final form = Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: _buildCard(),
-                ),
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 900;
+          final form = Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: _buildCard(),
               ),
-            );
-            if (!wide) return form;
-            return Row(
-              children: [
-                const Expanded(flex: 5, child: _BrandPanel()),
-                Expanded(flex: 6, child: form),
-              ],
-            );
-          },
-        ),
+            ),
+          );
+          if (!wide) return form;
+          return Row(
+            children: [
+              const Expanded(flex: 5, child: _BrandPanel()),
+              Expanded(flex: 6, child: form),
+            ],
+          );
+        },
       ),
     );
   }
@@ -118,7 +116,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
               const _CompactBrand(),
               const SizedBox(height: 24),
               Text(
-                _ownerLogin ? 'دخول مالك المتجر' : 'دخول البائع',
+                _ownerLogin ? AppLocalizations.of(context).loginTitleOwner : AppLocalizations.of(context).loginTitleSeller,
                 key: const Key('login-title'),
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -127,9 +125,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
               ),
               const SizedBox(height: 16),
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('بائع')),
-                  ButtonSegment(value: true, label: Text('مالك')),
+                segments: [
+                  ButtonSegment(value: false, label: Text(AppLocalizations.of(context).loginSegmentSeller)),
+                  ButtonSegment(value: true, label: Text(AppLocalizations.of(context).loginSegmentOwner)),
                 ],
                 selected: {_ownerLogin},
                 onSelectionChanged: _isSubmitting
@@ -140,9 +138,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
               ),
               const SizedBox(height: 22),
               if (_ownerLogin) ...[
-                const Text(
-                  'البريد الإلكتروني',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                Text(
+                  AppLocalizations.of(context).loginEmailLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 9),
                 TextFormField(
@@ -153,8 +151,8 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                   autofillHints: const [AutofillHints.email],
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  decoration: const InputDecoration(
-                    hintText: 'name@example.com',
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(context).loginEmailHint,
                     prefixIcon: Icon(Icons.email_outlined),
                   ),
                   validator: (value) {
@@ -162,15 +160,15 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                     final email = value?.trim() ?? '';
                     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                         .hasMatch(email)) {
-                      return 'أدخل بريداً إلكترونياً صالحاً';
+                      return AppLocalizations.of(context).loginEmailInvalid;
                     }
                     return null;
                   },
                 ),
               ] else ...[
-                const Text(
-                  'رقم الهاتف',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                Text(
+                  AppLocalizations.of(context).loginPhoneLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 9),
                 TextFormField(
@@ -180,8 +178,8 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                   textInputAction: TextInputAction.next,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  decoration: const InputDecoration(
-                    hintText: 'مثال: 0550123456',
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(context).loginPhoneHint,
                     prefixIcon: Icon(Icons.phone_outlined),
                   ),
                   validator: (value) {
@@ -189,7 +187,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                       try {
                         SellerIdentity.normalizePhone(value ?? '');
                       } on FormatException {
-                        return 'تحقق من صيغة رقم الهاتف';
+                        return AppLocalizations.of(context).loginPhoneInvalid;
                       }
                     }
                     return null;
@@ -197,9 +195,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                 ),
               ],
               const SizedBox(height: 18),
-              const Text(
-                'كلمة المرور',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              Text(
+                AppLocalizations.of(context).loginPasswordLabel,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 9),
               TextFormField(
@@ -209,13 +207,13 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  hintText: 'أدخل كلمة المرور',
+                  hintText: AppLocalizations.of(context).loginPasswordHint,
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
                     key: const Key('password-visibility-toggle'),
                     tooltip: _obscurePassword
-                        ? 'إظهار كلمة المرور'
-                        : 'إخفاء كلمة المرور',
+                        ? AppLocalizations.of(context).loginPasswordShow
+                        : AppLocalizations.of(context).loginPasswordHide,
                     onPressed: () {
                       setState(() => _obscurePassword = !_obscurePassword);
                     },
@@ -227,7 +225,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                   ),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) return 'أدخل كلمة المرور';
+                  if (value == null || value.isEmpty) return AppLocalizations.of(context).loginPasswordRequired;
                   return null;
                 },
               ),
@@ -250,9 +248,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                           height: 22,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text(
-                          'تسجيل الدخول',
-                          style: TextStyle(
+                      : Text(
+                          AppLocalizations.of(context).loginSubmit,
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
@@ -260,8 +258,8 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'الدخول متاح للمالك الذي أُنشئ إدارياً ولحسابات البائعين التي ينشئها المالك.',
+              Text(
+                AppLocalizations.of(context).loginFooter,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: AppColors.textMuted,
@@ -282,7 +280,7 @@ class _CompactBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       children: [
         _BrandMark(size: 66),
         SizedBox(height: 14),
@@ -297,7 +295,7 @@ class _CompactBrand extends StatelessWidget {
         ),
         SizedBox(height: 5),
         Text(
-          'إدارة تجارة الجملة والمواد المنزلية',
+          AppLocalizations.of(context).brandSubtitle,
           style: TextStyle(color: AppColors.textSecondary),
         ),
       ],
@@ -313,7 +311,7 @@ class _BrandPanel extends StatelessWidget {
     return Container(
       color: AppColors.dark,
       padding: const EdgeInsets.all(48),
-      child: const Column(
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -330,7 +328,7 @@ class _BrandPanel extends StatelessWidget {
           ),
           SizedBox(height: 16),
           Text(
-            'منصة واحدة لإدارة البيع بالجملة والمخزون والمبيعات.',
+            AppLocalizations.of(context).brandPanelText,
             style: TextStyle(
               color: AppColors.glass,
               fontSize: 18,

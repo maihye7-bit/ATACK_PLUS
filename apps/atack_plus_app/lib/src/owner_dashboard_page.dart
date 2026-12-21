@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/app_design_system.dart';
+import 'package:atack_plus/src/app_locale.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
@@ -80,12 +82,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       setState(() {
         _syncResult = result;
         _syncMessage = result.conflictedOperations > 0
-            ? 'انتهت المزامنة مع ${result.conflictedOperations} تعارضات تحتاج إلى مراجعة.'
+            ? AppLocalizations.of(context).syncErrorConflicts(result.conflictedOperations)
             : result.pendingOperations > 0
-            ? 'انتهت دورة المزامنة وبقيت ${result.pendingOperations} عمليات قيد الانتظار.'
+            ? AppLocalizations.of(context).syncPendingOperations(result.pendingOperations)
             : result.failedOperations > 0
-            ? 'انتهت المزامنة مع ${result.failedOperations} عمليات مرفوضة تحتاج إلى تصحيح.'
-            : 'اكتملت المزامنة دون عمليات معلقة أو تعارضات.';
+            ? AppLocalizations.of(context).syncErrorOperationsRefused(result.failedOperations)
+            : AppLocalizations.of(context).syncCompletedNoPendingNoConflict;
       });
     } on PostgrestException catch (error, stackTrace) {
       developer.log(
@@ -98,8 +100,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (!mounted) return;
       setState(
         () => _syncMessage = error.code == '401' || error.code == '403'
-            ? 'انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط.'
-            : 'تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.',
+            ? AppLocalizations.of(context).syncSessionExpired
+            : AppLocalizations.of(context).syncServerFailed,
       );
     } on AccountAuthFailure catch (error, stackTrace) {
       developer.log(
@@ -108,7 +110,13 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) setState(() => _syncMessage = error.message);
+      if (mounted) {
+        setState(
+          () => _syncMessage = error.code == 'syncNotAuthenticated'
+              ? AppLocalizations.of(context).syncSessionExpired
+              : AppLocalizations.of(context).syncUnexpectedError,
+        );
+      }
     } on SocketException catch (error, stackTrace) {
       developer.log(
         'Owner sync failed with SocketException.',
@@ -119,7 +127,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (mounted) {
         setState(
           () => _syncMessage =
-              'لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+              AppLocalizations.of(context).syncNoConnection,
         );
       }
     } on TimeoutException catch (error, stackTrace) {
@@ -132,7 +140,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (mounted) {
         setState(
           () => _syncMessage =
-              'انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+              AppLocalizations.of(context).syncTimeout,
         );
       }
     } on FormatException catch (error, stackTrace) {
@@ -142,7 +150,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) setState(() => _syncMessage = error.message);
+      if (mounted) {
+        setState(() => _syncMessage = AppLocalizations.of(context).syncUnexpectedError);
+      }
     } on StateError catch (error, stackTrace) {
       developer.log(
         'Owner sync failed with StateError: ${error.message}',
@@ -150,7 +160,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) setState(() => _syncMessage = error.message);
+      if (mounted) {
+        setState(() => _syncMessage = AppLocalizations.of(context).syncUnexpectedError);
+      }
     } catch (error, stackTrace) {
       developer.log(
         'Owner sync failed with an unexpected error.',
@@ -161,7 +173,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (mounted) {
         setState(
           () => _syncMessage =
-              'حدث خطأ غير متوقع أثناء المزامنة. راجع سجل التشخيص.',
+              AppLocalizations.of(context).syncUnexpectedError,
         );
       }
     } finally {
@@ -178,18 +190,82 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إغلاق'),
+            child: Text(AppLocalizations.of(context).businessClose),
           ),
         ],
       ),
     );
   }
 
+  Locale _effectiveLocale(AppLocaleSettings settings, AppLocaleMode mode) {
+    return switch (mode) {
+      AppLocaleMode.french => const Locale('fr'),
+      AppLocaleMode.arabic => const Locale('ar'),
+      AppLocaleMode.system =>
+        settings.locale ??
+            resolveAppLocale(WidgetsBinding.instance.platformDispatcher.locales),
+    };
+  }
+
+  Future<void> _showLanguagePicker() async {
+    final settings = AppLocaleScope.of(context);
+    final selected = await showDialog<AppLocaleMode>(
+      context: context,
+      builder: (dialogContext) {
+        final l10n = AppLocalizations.of(dialogContext);
+        final current = settings.mode;
+        return AlertDialog(
+          key: const Key('language-dialog'),
+          title: Text(l10n.languagePickerTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final mode in AppLocaleMode.values)
+                _LanguageOptionTile(
+                  key: Key('language-option-${mode.storageValue}'),
+                  label: switch (mode) {
+                    AppLocaleMode.system => l10n.languageOptionSystem,
+                    AppLocaleMode.french => l10n.languageOptionFrench,
+                    AppLocaleMode.arabic => l10n.languageOptionArabic,
+                  },
+                  selected: mode == current,
+                  onTap: () => Navigator.of(dialogContext).pop(mode),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              key: const Key('language-dialog-close'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.close),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || selected == null || selected == settings.mode) return;
+    final saved = await settings.setMode(selected);
+    if (!mounted) return;
+    final l10n = await AppLocalizations.delegate.load(
+      saved ? _effectiveLocale(settings, selected) : _effectiveLocale(settings, settings.mode),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            saved ? l10n.languageChangeConfirmed : l10n.languageSaveError,
+          ),
+        ),
+      );
+  }
+
   Future<void> _showAppInfo() {
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('معلومات التطبيق'),
+        title: Text(AppLocalizations.of(context).menuAppInfo),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,10 +279,10 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text('الإصدار 1.0.0 (1)', style: Theme.of(context).textTheme.bodyMedium),
+            Text(AppLocalizations.of(context).appVersion, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'إدارة المبيعات والمخزون والمحاسبة.',
+              AppLocalizations.of(context).appDescription,
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -214,7 +290,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إغلاق'),
+            child: Text(AppLocalizations.of(context).businessClose),
           ),
         ],
       ),
@@ -226,129 +302,122 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     final sections = <_OwnerSection>[
       _OwnerSection(
         key: const Key('owner-section-sales'),
-        title: 'المبيعات والفواتير',
+        title: AppLocalizations.of(context).ownerSectionSales,
         icon: Icons.point_of_sale,
         onTap: widget.onOpenSales,
       ),
       _OwnerSection(
         key: const Key('owner-section-products'),
-        title: 'المنتجات',
+        title: AppLocalizations.of(context).ownerSectionProducts,
         icon: Icons.inventory_2_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.products),
       ),
       _OwnerSection(
         key: const Key('owner-section-inventory'),
-        title: 'المخزون والمستودعات',
+        title: AppLocalizations.of(context).ownerSectionInventory,
         icon: Icons.warehouse_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.inventory),
       ),
       _OwnerSection(
         key: const Key('owner-section-customers'),
-        title: 'العملاء والديون',
+        title: AppLocalizations.of(context).ownerSectionCustomers,
         icon: Icons.groups_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.customers),
       ),
       _OwnerSection(
         key: const Key('owner-section-purchases'),
-        title: 'المشتريات والموردون',
+        title: AppLocalizations.of(context).ownerSectionPurchases,
         icon: Icons.local_shipping_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.purchases),
       ),
       _OwnerSection(
         key: const Key('owner-section-finance'),
-        title: 'المصروفات والإيرادات',
+        title: AppLocalizations.of(context).ownerSectionFinance,
         icon: Icons.account_balance_wallet_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.finance),
       ),
       _OwnerSection(
         key: const Key('owner-section-reports'),
-        title: 'التقارير المحاسبية',
+        title: AppLocalizations.of(context).ownerSectionReports,
         icon: Icons.assessment_outlined,
         onTap: () => widget.onOpenModule(OwnerBusinessModule.reports),
       ),
       _OwnerSection(
         key: const Key('owner-section-sellers'),
-        title: 'إدارة البائعين والأجهزة',
+        title: AppLocalizations.of(context).ownerSectionSellers,
         icon: Icons.manage_accounts_outlined,
         onTap: _openSellerManagement,
       ),
     ];
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        key: _scaffoldKey,
-        backgroundColor: AppColors.background,
-        drawer: _OwnerMenu(
-          ownerName: widget.account.fullName,
-          onOpenSellers: _openSellerManagement,
-          onOpenDevices: _openSellerManagement,
-          onShowSettings: () => _showNotice(
-            'الإعدادات',
-            'لا توجد إعدادات عامة متاحة بعد.',
-          ),
-          onShowLanguage: () => _showNotice(
-            'اللغة',
-            'واجهة التطبيق حالياً بالعربية فقط. اختيار اللغة العربية أو الفرنسية '
-                'واتباع لغة الجهاز سيُضاف في مرحلة لاحقة.',
-          ),
-          onShowBackup: () =>
-              _showNotice('النسخ الاحتياطي', 'النسخ الاحتياطي غير متاح بعد.'),
-          onShowAppInfo: _showAppInfo,
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: AppColors.background,
+      drawer: _OwnerMenu(
+        ownerName: widget.account.fullName,
+        onOpenSellers: _openSellerManagement,
+        onOpenDevices: _openSellerManagement,
+        onShowSettings: () => _showNotice(
+          AppLocalizations.of(context).noSettings,
+          '',
         ),
-        appBar: AppBar(
-          leading: IconButton(
-            key: const Key('owner-menu-button'),
-            tooltip: 'القائمة',
-            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-            icon: const Icon(Icons.menu),
-          ),
-          title: const Text('لوحة المالك'),
-          actions: [
-            IconButton(
-              tooltip: 'تسجيل الخروج',
-              onPressed: widget.onSignedOut,
-              icon: const Icon(Icons.logout),
-            ),
-          ],
+                  onShowLanguage: _showLanguagePicker,
+        onShowBackup: () =>
+            _showNotice(AppLocalizations.of(context).menuBackup, AppLocalizations.of(context).backupNotAvailable),
+        onShowAppInfo: _showAppInfo,
+      ),
+      appBar: AppBar(
+        leading: IconButton(
+          key: const Key('owner-menu-button'),
+          tooltip: AppLocalizations.of(context).dashboardMenu,
+          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+          icon: const Icon(Icons.menu),
         ),
-        body: DecoratedBox(
-          decoration: const BoxDecoration(gradient: AppGradients.page),
-          child: SafeArea(
-            top: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1440),
-                child: LayoutBuilder(
-                  builder: (context, pageConstraints) {
-                    final width = pageConstraints.maxWidth;
-                    final horizontal = width >= 1100
-                        ? 32.0
-                        : width >= 680
-                        ? 24.0
-                        : 16.0;
-                    return ListView(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontal,
-                        vertical: 20,
+        title: Text(AppLocalizations.of(context).ownerDashboard),
+        actions: [
+          IconButton(
+            tooltip: AppLocalizations.of(context).sellerLogoutTooltip,
+            onPressed: widget.onSignedOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppGradients.page),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1440),
+              child: LayoutBuilder(
+                builder: (context, pageConstraints) {
+                  final width = pageConstraints.maxWidth;
+                  final horizontal = width >= 1100
+                      ? 32.0
+                      : width >= 680
+                      ? 24.0
+                      : 16.0;
+                  return ListView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontal,
+                      vertical: 20,
+                    ),
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).greetingName(widget.account.fullName),
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      children: [
-                        Text(
-                          'مرحباً، ${widget.account.fullName}',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildSyncPanel(),
-                        const SizedBox(height: AppSpacing.xl),
-                        _SectionLabel(label: 'الأقسام'),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildSectionGrid(sections, width - horizontal * 2),
-                      ],
-                    );
-                  },
-                ),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildSyncPanel(),
+                      const SizedBox(height: AppSpacing.xl),
+                      _SectionLabel(label: AppLocalizations.of(context).sectionLabel),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildSectionGrid(sections, width - horizontal * 2),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -384,18 +453,18 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   }
 
   String _stageTitle(String stage) => switch (stage) {
-    'snapshot' => 'تهيئة البيانات المحلية',
-    'push' => 'إرسال العمليات',
-    'pull' => 'استقبال تحديثات الخادم',
+    'snapshot' => AppLocalizations.of(context).syncPhaseInit,
+    'push' => AppLocalizations.of(context).syncPhasePush,
+    'pull' => AppLocalizations.of(context).syncPhasePull,
     _ => stage,
   };
 
   String _stageStatus(String status) => switch (status) {
-    'completed' => 'مكتملة',
-    'skipped' => 'تم تجاوزها',
-    'completed_with_attention' => 'مكتملة مع عناصر تحتاج متابعة',
-    'failed' => 'فاشلة',
-    'pending' => 'قيد الانتظار',
+    'completed' => AppLocalizations.of(context).syncStatusCompleted,
+    'skipped' => AppLocalizations.of(context).syncStatusSkipped,
+    'completed_with_attention' => AppLocalizations.of(context).syncStatusCompletedAttention,
+    'failed' => AppLocalizations.of(context).syncStatusFailed,
+    'pending' => AppLocalizations.of(context).syncStatusPending,
     _ => status,
   };
 
@@ -425,7 +494,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
-                    'تعذر قراءة بيانات اعتماد الجهاز الآمنة.',
+                    AppLocalizations.of(context).deviceCredentialReadError,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.error,
                     ),
@@ -454,12 +523,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'المزامنة',
+                            AppLocalizations.of(context).syncButtonLabel,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'الجهاز غير معتمد للمزامنة.',
+                            AppLocalizations.of(context).sellerDeviceNotApproved,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -471,7 +540,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                   key: const Key('owner-sync-manage-devices'),
                   onPressed: _openSellerManagement,
                   icon: const Icon(Icons.devices_other, size: 18),
-                  label: const Text('إدارة الأجهزة'),
+                  label: Text(AppLocalizations.of(context).devicesManagementLabel),
                 );
                 if (stacked) {
                   return Column(
@@ -508,7 +577,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.sync, size: 19),
-      label: Text(_isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
+      label: Text(_isSyncing ? AppLocalizations.of(context).syncInProgress : AppLocalizations.of(context).actionSync),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -521,7 +590,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
-                    'الجهاز معتمد للمزامنة.',
+                    AppLocalizations.of(context).deviceAuthorized,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -559,17 +628,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
         if (_syncResult case final result?) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'عمليات أُرسلت: ${result.syncedOperations} · '
-            'فاشلة: ${result.failedOperations} · '
-            'تعارضات محفوظة: ${result.conflictedOperations} · '
-            'قيد الانتظار: ${result.pendingOperations} · '
-            'أحداث مستلمة: ${result.pulledEvents}',
+            AppLocalizations.of(context).syncResultSummary(
+              result.syncedOperations,
+              result.failedOperations,
+              result.conflictedOperations,
+              result.pendingOperations,
+              result.pulledEvents,
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           if (result.stageDiagnostics.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Text(
-              'تشخيص مراحل المزامنة',
+              AppLocalizations.of(context).syncDiagnostics,
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -755,7 +826,9 @@ class _OwnerMenu extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'لوحة المالك · $ownerName',
+                            AppLocalizations.of(context).ownerDashboardName(
+                              ownerName,
+                            ),
                             style: Theme.of(context).textTheme.bodySmall,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -771,48 +844,47 @@ class _OwnerMenu extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                 children: [
-                  const _MenuSectionLabel(label: 'يعمل الآن'),
+                  _MenuSectionLabel(label: AppLocalizations.of(context).workingNow),
                   _MenuTile(
                     tileKey: const Key('menu-devices-sync'),
                     icon: Icons.devices_other_outlined,
-                    label: 'إدارة الأجهزة والمزامنة',
+                    label: AppLocalizations.of(context).menuDevicesSync,
                     onTap: onOpenDevices,
                   ),
                   _MenuTile(
                     tileKey: const Key('menu-sellers'),
                     icon: Icons.manage_accounts_outlined,
-                    label: 'إدارة البائعين والصلاحيات',
+                    label: AppLocalizations.of(context).menuSellersPermissions,
                     onTap: onOpenSellers,
+                  ),
+                  _MenuTile(
+                    tileKey: const Key('menu-language'),
+                    icon: Icons.translate,
+                    label: AppLocalizations.of(context).languageMenuLabel,
+                    onTap: onShowLanguage,
                   ),
                   _MenuTile(
                     tileKey: const Key('menu-app-info'),
                     icon: Icons.info_outline,
-                    label: 'معلومات التطبيق',
+                    label: AppLocalizations.of(context).menuAppInfo,
                     onTap: onShowAppInfo,
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Divider(height: 1),
                   ),
-                  const _MenuSectionLabel(label: 'مؤجل — غير متاح بعد'),
+                  _MenuSectionLabel(label: AppLocalizations.of(context).deferredNotAvailable),
                   _MenuTile(
                     tileKey: const Key('menu-settings'),
                     icon: Icons.settings_outlined,
-                    label: 'الإعدادات',
+                    label: AppLocalizations.of(context).menuSettings,
                     deferred: true,
                     onTap: onShowSettings,
                   ),
                   _MenuTile(
-                    tileKey: const Key('menu-language'),
-                    icon: Icons.translate,
-                    label: 'اللغة',
-                    deferred: true,
-                    onTap: onShowLanguage,
-                  ),
-                  _MenuTile(
                     tileKey: const Key('menu-backup'),
                     icon: Icons.backup_outlined,
-                    label: 'النسخ الاحتياطي',
+                    label: AppLocalizations.of(context).menuBackup,
                     deferred: true,
                     onTap: onShowBackup,
                   ),
@@ -822,6 +894,33 @@ class _OwnerMenu extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LanguageOptionTile extends StatelessWidget {
+  const _LanguageOptionTile({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      selected: selected,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: selected ? AppColors.primaryStrong : AppColors.textMuted,
+      ),
+      title: Text(label),
+      onTap: onTap,
     );
   }
 }
@@ -909,8 +1008,8 @@ class _MenuTile extends StatelessWidget {
                       color: AppColors.warningLight,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
-                    child: const Text(
-                      'قريباً',
+                    child: Text(
+                      AppLocalizations.of(context).syncPending,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,

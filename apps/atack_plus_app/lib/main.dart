@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:atack_plus/src/account_auth_service.dart';
 import 'package:atack_plus/src/account_login_page.dart';
 import 'package:atack_plus/src/app_config.dart';
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/app_design_system.dart';
+import 'package:atack_plus/src/app_locale.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
@@ -21,9 +24,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = AppConfig.fromEnvironment();
-  final configError = config.validationError;
-  if (configError != null) {
-    runApp(AtackPlusApp(configurationError: configError));
+  final configIssue = config.validationIssue;
+  if (configIssue != null) {
+    runApp(AtackPlusApp(configIssue: configIssue));
     return;
   }
 
@@ -46,35 +49,104 @@ Future<void> main() async {
   );
 }
 
-class AtackPlusApp extends StatelessWidget {
+class AtackPlusApp extends StatefulWidget {
   const AtackPlusApp({
     this.service,
     this.database,
     this.configurationError,
+    this.configIssue,
+    this.localeStore,
     super.key,
   });
 
   final AccountAuthService? service;
   final AtackDatabase? database;
   final String? configurationError;
+  final AppConfigIssue? configIssue;
+
+  /// Override for tests. Defaults to the platform preferences store.
+  final LocalePreferenceStore? localeStore;
+
+  @override
+  State<AtackPlusApp> createState() => _AtackPlusAppState();
+}
+
+class _AtackPlusAppState extends State<AtackPlusApp> {
+
+  late final AppLocaleSettings _localeSettings;
+  bool _localeReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _localeSettings = AppLocaleSettings(
+      store: widget.localeStore ?? SharedPreferencesLocalePreferenceStore(),
+    );
+    _loadLocale();
+  }
+
+  Future<void> _loadLocale() async {
+    try {
+      await _localeSettings.load();
+    } catch (_) {
+      // Keep the default mode when the preference cannot be read.
+    }
+    if (!mounted) return;
+    setState(() => _localeReady = true);
+  }
+
+  @override
+  void dispose() {
+    _localeSettings.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = buildAppTheme();
-    return MaterialApp(
-      title: 'ATACK PLUS',
-      debugShowCheckedModeBanner: false,
-      theme: theme,
-      themeMode: ThemeMode.light,
-      home: configurationError != null
-          ? _ConfigurationErrorPage(message: configurationError!)
-          : service == null
-          ? const _ConfigurationErrorPage(message: 'خدمة المصادقة غير مهيأة.')
-          : database == null
-          ? const _ConfigurationErrorPage(
-              message: 'قاعدة البيانات المحلية غير مهيأة.',
-            )
-          : _AuthGate(service: service!, database: database!),
+    return AppLocaleScope(
+      controller: _localeSettings,
+      child: ListenableBuilder(
+        listenable: _localeSettings,
+        builder: (context, _) {
+          if (!_localeReady) {
+            // Hold the first frame until the saved language is known, so the
+            // app never shows a wrong-language frame.
+            return const SizedBox.expand(key: Key('app-locale-loading'));
+          }
+          return MaterialApp(
+            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            themeMode: ThemeMode.light,
+            locale: _localeSettings.locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localeListResolutionCallback: (locales, supportedLocales) =>
+                resolveAppLocale(locales),
+            home: widget.configurationError != null
+                ? _ConfigurationErrorPage(rawMessage: widget.configurationError!)
+                : widget.configIssue != null
+                ? _ConfigurationErrorPage(
+                    kind: widget.configIssue == AppConfigIssue.invalidUrl
+                        ? _ConfigurationErrorKind.invalidUrl
+                        : _ConfigurationErrorKind.missingKey,
+                  )
+                : widget.service == null
+                ? const _ConfigurationErrorPage(
+                    kind: _ConfigurationErrorKind.missingAuthService,
+                  )
+                : widget.database == null
+                ? const _ConfigurationErrorPage(
+                    kind: _ConfigurationErrorKind.missingDatabase,
+                  )
+                : _AuthGate(
+                    service: widget.service!,
+                    database: widget.database!,
+                  ),
+          );
+        },
+      ),
     );
   }
 }
@@ -90,6 +162,7 @@ class _AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<_AuthGate> {
+
   late Future<AuthenticatedAccount?> _initialAccount;
   AuthenticatedAccount? _account;
 
@@ -224,6 +297,7 @@ class _SellerHomePage extends StatefulWidget {
 }
 
 class _SellerHomePageState extends State<_SellerHomePage> {
+
   late Future<SyncDeviceCredential?> _deviceCredential;
   String? _pairedDeviceId;
   bool _isSyncing = false;
@@ -238,6 +312,7 @@ class _SellerHomePageState extends State<_SellerHomePage> {
 
   Future<void> _synchronize(SyncDeviceCredential credential) async {
     if (_isSyncing) return;
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _isSyncing = true;
       _syncMessage = null;
@@ -251,37 +326,48 @@ class _SellerHomePageState extends State<_SellerHomePage> {
       if (mounted) {
         setState(() {
           _syncResult = result;
-          _syncMessage = 'اكتملت المزامنة.';
+          _syncMessage = l10n.syncCompleted;
         });
       }
     } on PostgrestException catch (error) {
       if (mounted) {
         setState(
           () => _syncMessage = error.code == '401' || error.code == '403'
-              ? 'انتهت صلاحية الجلسة أو اعتماد الجهاز. سجّل الدخول مجدداً واطلب من المالك إعادة الربط.'
-              : 'تعذرت المزامنة من الخادم. بقيت العمليات المحلية محفوظة لإعادة المحاولة.',
+              ? l10n.syncSessionExpired
+              : l10n.syncServerFailed,
         );
       }
     } on AccountAuthFailure catch (error) {
-      if (mounted) setState(() => _syncMessage = error.message);
+      developer.log(
+        'Seller sync failed with AccountAuthFailure: ${error.message}',
+        name: 'ATACK_PLUS.sync.seller',
+        error: error,
+      );
+      if (mounted) {
+        setState(
+          () => _syncMessage = error.code == 'syncNotAuthenticated'
+              ? AppLocalizations.of(context).syncSessionExpired
+              : AppLocalizations.of(context).syncUnexpectedError,
+        );
+      }
     } on SocketException {
       if (mounted) {
         setState(
           () => _syncMessage =
-              'لا يوجد اتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+              l10n.syncNoConnection,
         );
       }
     } on TimeoutException {
       if (mounted) {
         setState(
           () => _syncMessage =
-              'انتهت مهلة الاتصال. بقيت العمليات المحلية في قائمة الانتظار.',
+              l10n.syncTimeout,
         );
       }
-    } on FormatException catch (error) {
-      if (mounted) setState(() => _syncMessage = error.message);
-    } on StateError catch (error) {
-      if (mounted) setState(() => _syncMessage = error.message);
+    } on FormatException {
+      if (mounted) setState(() => _syncMessage = l10n.syncUnexpectedError);
+    } on StateError {
+      if (mounted) setState(() => _syncMessage = l10n.syncUnexpectedError);
     } finally {
       if (mounted) setState(() => _isSyncing = false);
     }
@@ -289,157 +375,166 @@ class _SellerHomePageState extends State<_SellerHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('حساب البائع'),
-          actions: [
-            IconButton(
-              tooltip: 'تسجيل الخروج',
-              onPressed: widget.onSignedOut,
-              icon: const Icon(Icons.logout),
-            ),
-          ],
-        ),
-        body: FutureBuilder<SyncDeviceCredential?>(
-          future: _deviceCredential,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Center(
-                child: Text('تعذر قراءة بيانات اعتماد الجهاز الآمنة.'),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final credential = snapshot.data;
-            if (credential == null) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'لم يعتمد مالك المتجر هذا الجهاز بعد. سجّل خروجك واطلب من المالك تسجيل الدخول هنا وربط الجهاز بحسابك.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              );
-            }
-            if (_pairedDeviceId != credential.deviceId) {
-              _pairedDeviceId = credential.deviceId;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _synchronize(credential);
-              });
-            }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).sellerAccountTitle),
+        actions: [
+          IconButton(
+            tooltip: AppLocalizations.of(context).logout,
+            onPressed: widget.onSignedOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: FutureBuilder<SyncDeviceCredential?>(
+        future: _deviceCredential,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(AppLocalizations.of(context).deviceCredentialReadError),
+            );
+          }
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final credential = snapshot.data;
+          if (credential == null) {
             return Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.verified_user, size: 52),
-                      const SizedBox(height: 12),
-                      Text(
-                        'مرحباً ${widget.account.fullName}',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: _isSyncing
-                            ? null
-                            : () => _synchronize(credential),
-                        icon: _isSyncing
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.sync),
-                        label: Text(
-                          _isSyncing ? 'جارٍ المزامنة...' : 'مزامنة الآن',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SellerBusinessPage(
-                              storeId: widget.account.storeId,
-                              userId: widget.account.userId,
-                              database: widget.database,
-                            ),
-                          ),
-                        ),
-                        icon: const Icon(Icons.point_of_sale),
-                        label: const Text('المبيعات والمرتجعات'),
-                      ),
-                      if (_syncMessage != null) ...[
-                        const SizedBox(height: 12),
-                        Text(_syncMessage!, textAlign: TextAlign.center),
-                      ],
-                      if (_syncResult case final result?) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'عمليات أُرسلت: ${result.syncedOperations} · '
-                          'تعارضات محفوظة: ${result.conflictedOperations} · '
-                          'قيد الانتظار: ${result.pendingOperations} · '
-                          'أحداث مستلمة: ${result.pulledEvents}',
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ],
-                  ),
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  AppLocalizations.of(context).sellerDeviceNotApproved,
+                  textAlign: TextAlign.center,
                 ),
               ),
             );
-          },
-        ),
+          }
+          if (_pairedDeviceId != credential.deviceId) {
+            _pairedDeviceId = credential.deviceId;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _synchronize(credential);
+            });
+          }
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.verified_user, size: 52),
+                    const SizedBox(height: 12),
+                    Text(
+                      AppLocalizations.of(context).greetingName(widget.account.fullName),
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _isSyncing
+                          ? null
+                          : () => _synchronize(credential),
+                      icon: _isSyncing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.sync),
+                      label: Text(
+                        _isSyncing ? AppLocalizations.of(context).syncing : AppLocalizations.of(context).syncNow,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SellerBusinessPage(
+                            storeId: widget.account.storeId,
+                            userId: widget.account.userId,
+                            database: widget.database,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.point_of_sale),
+                      label: Text(AppLocalizations.of(context).salesReturnsTitle),
+                    ),
+                    if (_syncMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(_syncMessage!, textAlign: TextAlign.center),
+                    ],
+                    if (_syncResult case final result?) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        AppLocalizations.of(context).sellerSyncSummary(result.syncedOperations, result.conflictedOperations, result.pendingOperations, result.pulledEvents),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class _ConfigurationErrorPage extends StatelessWidget {
-  const _ConfigurationErrorPage({required this.message});
+enum _ConfigurationErrorKind {
+  invalidUrl,
+  missingKey,
+  missingAuthService,
+  missingDatabase,
+}
 
-  final String message;
+class _ConfigurationErrorPage extends StatelessWidget {
+
+  const _ConfigurationErrorPage({this.kind, this.rawMessage});
+
+  final _ConfigurationErrorKind? kind;
+  final String? rawMessage;
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.settings_outlined, size: 48),
-                      const SizedBox(height: 16),
-                      Text(
-                        'إعداد الاتصال مطلوب',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(message, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'شغّل التطبيق مع --dart-define=SUPABASE_URL=... و --dart-define=SUPABASE_PUBLISHABLE_KEY=... .',
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.ltr,
-                      ),
-                    ],
-                  ),
+    final l10n = AppLocalizations.of(context);
+    final message = rawMessage ?? switch (kind) {
+      _ConfigurationErrorKind.invalidUrl => l10n.configErrorInvalidUrl,
+      _ConfigurationErrorKind.missingKey => l10n.configErrorMissingKey,
+      _ConfigurationErrorKind.missingAuthService => l10n.configErrorMissingAuth,
+      _ConfigurationErrorKind.missingDatabase =>
+        l10n.configErrorMissingDatabase,
+      null => '',
+    };
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.settings_outlined, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      AppLocalizations.of(context).configRequiredTitle,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(message, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    Text(
+                      AppLocalizations.of(context).configRequiredHint,
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -451,6 +546,7 @@ class _ConfigurationErrorPage extends StatelessWidget {
 }
 
 class _SessionErrorPage extends StatelessWidget {
+
   const _SessionErrorPage({required this.onRetry, required this.onSignOut});
 
   final VoidCallback onRetry;
@@ -458,29 +554,26 @@ class _SessionErrorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'تعذر التحقق من الحساب. تحقق من الاتصال وإعدادات الخادم.',
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: onRetry,
-                  child: const Text('إعادة المحاولة'),
-                ),
-                TextButton(
-                  onPressed: onSignOut,
-                  child: const Text('تسجيل الخروج'),
-                ),
-              ],
-            ),
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                AppLocalizations.of(context).sessionCheckError,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: onRetry,
+                child: Text(AppLocalizations.of(context).retry),
+              ),
+              TextButton(
+                onPressed: onSignOut,
+                child: Text(AppLocalizations.of(context).logout),
+              ),
+            ],
           ),
         ),
       ),

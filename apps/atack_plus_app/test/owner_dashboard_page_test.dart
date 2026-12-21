@@ -2,15 +2,69 @@ import 'dart:async' show TimeoutException;
 import 'dart:io' show SocketException;
 import 'dart:ui' show Size;
 
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/app_locale.dart';
 import 'package:atack_plus/src/owner_business_module_page.dart';
 import 'package:atack_plus/src/owner_dashboard_page.dart';
 import 'package:atack_plus/src/sync_device_credential_storage.dart';
 import 'package:atack_plus/src/sync_engine.dart';
 import 'package:flutter/foundation.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show ListView, MaterialApp;
+import 'package:material_ui/material_ui.dart'
+    show BuildContext, Icons, ListView, Locale, MaterialApp, State, StatefulWidget, Widget;
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+
+class _MemoryLocaleStore implements LocalePreferenceStore {
+  AppLocaleMode mode = AppLocaleMode.system;
+
+  @override
+  Future<AppLocaleMode> load() async => mode;
+
+  @override
+  Future<void> save(AppLocaleMode value) async {
+    mode = value;
+  }
+}
+
+class _LocalizedApp extends StatefulWidget {
+  const _LocalizedApp({required this.home});
+
+  final Widget home;
+
+  @override
+  State<_LocalizedApp> createState() => _LocalizedAppState();
+}
+
+class _LocalizedAppState extends State<_LocalizedApp> {
+  late final AppLocaleSettings _settings;
+
+  @override
+  void initState() {
+    super.initState();
+    _settings = AppLocaleSettings(store: _MemoryLocaleStore());
+  }
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppLocaleScope(
+      controller: _settings,
+      child: MaterialApp(
+        locale: const Locale('ar'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: widget.home,
+      ),
+    );
+  }
+}
 
 Future<void> _scrollUntilVisible(WidgetTester tester, Finder finder) async {
   final list = find.byType(ListView);
@@ -44,7 +98,7 @@ void main() {
     var sellerManagementOpened = false;
     OwnerBusinessModule? openedModule;
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => null,
@@ -107,7 +161,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => null,
@@ -188,7 +242,7 @@ void main() {
     var sellerManagementOpened = false;
     var credentialLoaded = false;
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async {
@@ -232,7 +286,7 @@ void main() {
     );
     SyncDeviceCredential? synchronizedCredential;
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -307,7 +361,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -349,7 +403,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -396,7 +450,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -431,7 +485,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -462,7 +516,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -493,7 +547,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -524,7 +578,7 @@ void main() {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => credential,
@@ -553,7 +607,7 @@ void main() {
   ) async {
     var sellerManagementOpened = false;
     await tester.pumpWidget(
-      MaterialApp(
+      _LocalizedApp(
         home: OwnerDashboardPage(
           account: account,
           loadDeviceCredential: () async => null,
@@ -586,12 +640,23 @@ void main() {
     }
     expect(find.text('يعمل الآن'), findsOneWidget);
     expect(find.text('مؤجل — غير متاح بعد'), findsOneWidget);
-    expect(find.text('قريباً'), findsNWidgets(3));
+    expect(find.text('قريباً'), findsNWidgets(2));
 
     await tester.tap(find.byKey(const Key('menu-language')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('واجهة التطبيق حالياً بالعربية فقط.'), findsOneWidget);
-    await tester.tap(find.text('إغلاق'));
+    expect(find.byKey(const Key('language-dialog')), findsOneWidget);
+    expect(find.text('لغة الواجهة'), findsOneWidget);
+    expect(find.text('اتباع لغة الجهاز'), findsOneWidget);
+    expect(find.text('Français'), findsOneWidget);
+    expect(find.text('العربية'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('language-option-system')),
+        matching: find.byIcon(Icons.radio_button_checked),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('language-dialog-close')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('owner-menu-button')));

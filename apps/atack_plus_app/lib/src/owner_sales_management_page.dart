@@ -1,4 +1,6 @@
+import 'package:atack_plus/l10n/app_localizations.dart';
 import 'package:atack_plus/src/account_auth_service.dart';
+import 'package:atack_plus/src/display_format.dart';
 import 'package:atack_plus/src/atack_database.dart';
 import 'package:atack_plus/src/fixed_decimal.dart';
 import 'package:atack_plus/src/offline_store.dart';
@@ -125,7 +127,35 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     for (final value in values) {
       total += _decimal(value);
     }
-    return total.toString();
+    return formatDisplayDecimal(total);
+  }
+
+  String _number(Map<String, dynamic> row, String key) =>
+      formatDisplayNumber(row[key]);
+
+  String _statusLabel(String status) {
+    final l10n = AppLocalizations.of(context);
+    return switch (status) {
+      'DRAFT' => l10n.businessStatusDraft,
+      'CANCELLED' => l10n.businessStatusCancelled,
+      'DELETED' => l10n.businessStatusDeleted,
+      'PAID' => l10n.businessStatusPaid,
+      'PARTIAL' => l10n.businessStatusPartial,
+      'CREDIT' => l10n.businessStatusCredit,
+      'UNPAID' => l10n.businessStatusUnpaid,
+      'REFUNDED' => l10n.businessStatusRefunded,
+      _ => status,
+    };
+  }
+
+  String _refundMethodLabel(String method) {
+    final l10n = AppLocalizations.of(context);
+    return switch (method) {
+      'CASH' => l10n.businessCash,
+      'CREDIT' => l10n.salesRefundCredit,
+      'OWNER_SETTLEMENT' => l10n.salesRefundOwnerSettlement,
+      _ => method,
+    };
   }
 
   String _text(Map<String, dynamic> row, String key) {
@@ -141,11 +171,11 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
   }
 
   String _sellerName(Object? sellerId, List<SellerProfile> sellers) {
-    if (sellerId == widget.ownerUserId) return 'المالك';
+    if (sellerId == widget.ownerUserId) return AppLocalizations.of(context).salesOwner;
     for (final seller in sellers) {
       if (seller.userId == sellerId) return seller.fullName;
     }
-    return 'بائع غير معروف (${sellerId?.toString() ?? '—'})';
+    return AppLocalizations.of(context).salesUnknownSeller;
   }
 
   List<Map<String, dynamic>> _visibleSales(
@@ -188,53 +218,50 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('إدارة المبيعات والفواتير'),
-          actions: [
-            IconButton(
-              tooltip: 'تحديث البيانات المحلية',
-              onPressed: _reload,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: FutureBuilder<_OwnerSalesData>(
-          future: _data,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('تعذر قراءة المبيعات المحلية.'),
-                    OutlinedButton(
-                      onPressed: _reload,
-                      child: const Text('إعادة المحاولة'),
-                    ),
-                  ],
-                ),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final loaded = snapshot.data!;
-            final records = loaded.snapshot.records;
-            return _buildSalesList(
-              invoices: records['invoices'] ?? [],
-              invoiceItems: records['invoice_items'] ?? [],
-              products: records['products'] ?? [],
-              customers: records['customers'] ?? [],
-              returns: records['sales_returns'] ?? [],
-              returnItems: records['return_items'] ?? [],
-              sellers: loaded.sellers.profiles,
-              sellerProfilesUnavailable: loaded.sellers.unavailable,
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).salesManagementTitle),
+        actions: [
+          IconButton(
+            tooltip: AppLocalizations.of(context).salesUpdateLocalData,
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: FutureBuilder<_OwnerSalesData>(
+        future: _data,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLocalizations.of(context).salesReadSalesError),
+                  OutlinedButton(
+                    onPressed: _reload,
+                    child: Text(AppLocalizations.of(context).salesRetry),
+                  ),
+                ],
+              ),
             );
-          },
-        ),
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final loaded = snapshot.data!;
+          final records = loaded.snapshot.records;
+          return _buildSalesList(
+            invoices: records['invoices'] ?? [],
+            invoiceItems: records['invoice_items'] ?? [],
+            products: records['products'] ?? [],
+            customers: records['customers'] ?? [],
+            returns: records['sales_returns'] ?? [],
+            returnItems: records['return_items'] ?? [],
+            sellers: loaded.sellers.profiles,
+            sellerProfilesUnavailable: loaded.sellers.unavailable,
+          );
+        },
       ),
     );
   }
@@ -261,33 +288,32 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'عرض إداري لفواتير المتجر المحلية. الأرقام تعكس آخر بيانات '
-          'وصلت إلى هذا الجهاز، وليست دليلاً على اكتمال المزامنة.',
+        Text(
+                      AppLocalizations.of(context).salesManagementSubtitle,
         ),
         if (sellerProfilesUnavailable)
-          const Text(
-            'تعذر تحميل أسماء البائعين؛ تظهر معرفاتهم حتى يتوفر الاتصال.',
+          Text(
+            AppLocalizations.of(context).salesLoadSellersError,
           ),
         const SizedBox(height: 12),
         Card(
           child: ListTile(
-            title: const Text('عدد الفواتير المعروضة'),
+            title: Text(AppLocalizations.of(context).salesInvoicesCount),
             trailing: Text(sales.length.toString()),
           ),
         ),
         Card(
           child: ListTile(
-            title: const Text('إجمالي قيمة الفواتير المعروضة'),
-            subtitle: const Text('قبل خصم المرتجعات'),
+            title: Text(AppLocalizations.of(context).salesTotalValue),
+            subtitle: Text(AppLocalizations.of(context).salesBeforeDiscount),
             trailing: Text(_sum(sales.map((row) => row['total_amount']))),
           ),
         ),
         TextField(
           key: const Key('owner-sales-search'),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             prefixIcon: Icon(Icons.search),
-            labelText: 'بحث برقم الفاتورة أو العميل أو البائع',
+            labelText: AppLocalizations.of(context).salesSearchPlaceholder,
             border: OutlineInputBorder(),
           ),
           onChanged: (value) => setState(() => _query = value.trim()),
@@ -296,9 +322,10 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
         DropdownButtonFormField<String>(
           key: const Key('owner-sales-seller-filter'),
           initialValue: _sellerFilter,
-          decoration: const InputDecoration(labelText: 'تصفية حسب البائع'),
+          isExpanded: true,
+          decoration: InputDecoration(labelText: AppLocalizations.of(context).salesFilterBySeller),
           items: [
-            const DropdownMenuItem(value: '', child: Text('جميع البائعين')),
+            DropdownMenuItem(value: '', child: Text(AppLocalizations.of(context).salesAllSellers)),
             ...sellerIds.map(
               (id) => DropdownMenuItem(
                 value: id,
@@ -309,15 +336,15 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
           onChanged: (value) => setState(() => _sellerFilter = value ?? ''),
         ),
         const SizedBox(height: 12),
-        const Text('ملخص المبيعات حسب المستخدم'),
+        Text(AppLocalizations.of(context).salesSummaryByUser),
         ..._sellerSummary(invoices, sellers),
         const SizedBox(height: 12),
-        const Text('فواتير البيع'),
+        Text(AppLocalizations.of(context).salesInvoices),
         if (sales.isEmpty)
-          const Card(
+          Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text('لا توجد فواتير مطابقة في البيانات المحلية.'),
+              child: Text(AppLocalizations.of(context).salesNoMatchingInvoices),
             ),
           ),
         ...sales.map((invoice) {
@@ -326,15 +353,35 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
             child: ListTile(
               title: Text(_text(invoice, 'invoice_number')),
               subtitle: Text(
-                'العميل: ${customer == null ? '—' : _text(customer, 'name')} · البائع: ${_sellerName(invoice['created_by'], sellers)}\nالتاريخ: ${_text(invoice, 'invoice_date')} · الحالة: ${_text(invoice, 'status')}',
+                AppLocalizations.of(context).salesCustomer +
+                    ': ' +
+                    (customer == null ? '—' : _text(customer, 'name')) +
+                    ' · ' +
+                    AppLocalizations.of(context).salesSeller +
+                    ': ' +
+                    _sellerName(invoice['created_by'], sellers) +
+                    '\n' +
+                    AppLocalizations.of(context).salesDate +
+                    ': ' +
+                    formatLtrIdentifier(
+                      formatDisplayDateTime(invoice['invoice_date']),
+                    ) +
+                    ' · ' +
+                    AppLocalizations.of(context).salesStatus +
+                    ': ' +
+                    _statusLabel(_text(invoice, 'status')),
               ),
               isThreeLine: true,
               trailing: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(_text(invoice, 'total_amount')),
-                  Text('متبقي: ${_text(invoice, 'remaining_amount')}'),
+                  Text(_number(invoice, 'total_amount')),
+                  Text(
+                    AppLocalizations.of(context).salesRemaining +
+                        ': ' +
+                        _number(invoice, 'remaining_amount'),
+                  ),
                 ],
               ),
               onTap: () => _showInvoiceDetails(
@@ -373,7 +420,11 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
       return Card(
         child: ListTile(
           title: Text(_sellerName(id, sellers)),
-          subtitle: Text('عدد الفواتير: ${rows.length}'),
+          subtitle: Text(
+            AppLocalizations.of(context).salesCount +
+                ': ' +
+                rows.length.toString(),
+          ),
           trailing: Text(_sum(rows.map((row) => row['total_amount']))),
         ),
       );
@@ -399,41 +450,77 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('الفاتورة ${_text(invoice, 'invoice_number')}'),
+        title: Text(
+          AppLocalizations.of(context).salesInvoice +
+              ' ' +
+              _text(invoice, 'invoice_number'),
+        ),
         content: SizedBox(
-          width: 680,
-          height: 460,
+          width: MediaQuery.of(context).size.width < 720
+              ? MediaQuery.of(context).size.width - 48
+              : 680,
+          height: MediaQuery.of(context).size.height < 720
+              ? MediaQuery.of(context).size.height * 0.7
+              : 460,
           child: ListView(
             children: [
               Text(
-                'العميل: ${customer == null ? '—' : _text(customer, 'name')}',
+                AppLocalizations.of(context).salesCustomer +
+                    ': ' +
+                    (customer == null ? '—' : _text(customer, 'name')),
               ),
-              Text('البائع: ${_sellerName(invoice['created_by'], sellers)}'),
-              Text('الحالة: ${_text(invoice, 'status')}'),
-              Text('الإجمالي: ${_text(invoice, 'total_amount')}'),
-              Text('المدفوع: ${_text(invoice, 'paid_amount')}'),
-              Text('المتبقي: ${_text(invoice, 'remaining_amount')}'),
+              Text(
+                AppLocalizations.of(context).salesSeller +
+                    ': ' +
+                    _sellerName(invoice['created_by'], sellers),
+              ),
+              Text(
+                AppLocalizations.of(context).salesStatus +
+                    ': ' +
+                    _statusLabel(_text(invoice, 'status')),
+              ),
+              Text(
+                AppLocalizations.of(context).salesTotal +
+                    ': ' +
+                    _number(invoice, 'total_amount'),
+              ),
+              Text(
+                AppLocalizations.of(context).salesPaid +
+                    ': ' +
+                    _number(invoice, 'paid_amount'),
+              ),
+              Text(
+                AppLocalizations.of(context).salesRemaining +
+                    ': ' +
+                    _number(invoice, 'remaining_amount'),
+              ),
               const Divider(),
-              const Text('الأصناف'),
-              if (lines.isEmpty) const Text('لا توجد تفاصيل أصناف محلية.'),
+              Text(AppLocalizations.of(context).salesItems),
+              if (lines.isEmpty) Text(AppLocalizations.of(context).salesNoItems),
               ...lines.map((line) {
                 final product = _findById(products, line['product_id']);
                 return ListTile(
                   title: Text(
                     product == null
-                        ? _text(line, 'product_id')
+                        ? AppLocalizations.of(context).salesUnknownProduct
                         : _text(product, 'name'),
                   ),
                   subtitle: Text(
-                    'الكمية: ${_text(line, 'quantity')} · سعر الوحدة: ${_text(line, 'unit_price')}',
+                    AppLocalizations.of(context).salesQuantity +
+                        ': ' +
+                        _number(line, 'quantity') +
+                        ' · ' +
+                        AppLocalizations.of(context).salesUnitPrice +
+                        ': ' +
+                        _number(line, 'unit_price'),
                   ),
-                  trailing: Text(_text(line, 'line_total')),
+                  trailing: Text(_number(line, 'line_total')),
                 );
               }),
               const Divider(),
-              const Text('المرتجعات المرتبطة'),
+              Text(AppLocalizations.of(context).salesRelatedReturns),
               if (invoiceReturns.isEmpty)
-                const Text('لا توجد مرتجعات مسجلة محلياً لهذه الفاتورة.'),
+                Text(AppLocalizations.of(context).salesNoReturns),
               ...invoiceReturns.map((returnRow) {
                 final returnId = returnRow['id']?.toString();
                 final count = returnItems
@@ -442,9 +529,12 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
                 return ListTile(
                   title: Text(_text(returnRow, 'return_number')),
                   subtitle: Text(
-                    '${_text(returnRow, 'reason')} · أصناف: $count · ${_text(returnRow, 'refund_method')}',
+                    '${_text(returnRow, 'reason')} · '
+                    '${AppLocalizations.of(context).salesItems}: $count\n'
+                    '${_refundMethodLabel(_text(returnRow, 'refund_method'))}',
                   ),
-                  trailing: Text(_text(returnRow, 'total_amount')),
+                  isThreeLine: true,
+                  trailing: Text(_number(returnRow, 'total_amount')),
                 );
               }),
             ],
@@ -453,7 +543,7 @@ class _OwnerSalesManagementPageState extends State<OwnerSalesManagementPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إغلاق'),
+            child: Text(AppLocalizations.of(context).salesClose),
           ),
         ],
       ),
