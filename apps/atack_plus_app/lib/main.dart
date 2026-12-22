@@ -120,7 +120,10 @@ class _AtackPlusAppState extends State<AtackPlusApp> {
             theme: theme,
             themeMode: ThemeMode.light,
             locale: _localeSettings.locale,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
             supportedLocales: AppLocalizations.supportedLocales,
             localeListResolutionCallback: (locales, supportedLocales) =>
                 resolveAppLocale(locales),
